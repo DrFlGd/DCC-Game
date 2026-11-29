@@ -1,10 +1,55 @@
 # Procedural Generation — floors, rooms and depth scaling
 
-- **Status:** Implemented with deviations. §1 is the prototype base. Wave 2A added room counts by depth (§3, `run.rooms_by_depth`). Wave 2E added special rooms (§4), the room interior rules (§5, partly), the feasibility re-roll (§6, partly) and the full map (§7). See [Implementation status](#implementation-status-wave-2e). Code: [`floor_generator.gd`](../../game/scripts/floor_generator.gd), [`room_contents.gd`](../../game/scripts/room_contents.gd), [`enemy_system.gd`](../../game/scripts/enemy_system.gd), [`floor_map.gd`](../../game/scripts/ui/floor_map.gd).
-- **Last updated:** 2026-10-25
+- **Status:** Implemented with deviations. **Gameplay rework PR 4 changed the room counts, the special-room mix and the interiors: see [Gameplay rework PR 4](#gameplay-rework-pr-4-current-rules) first; where it disagrees with a later section, PR 4 wins.** §1 is the prototype base. Wave 2A added room counts by depth (§3, `run.rooms_by_depth`). Wave 2E added special rooms (§4), the room interior rules (§5, partly), the feasibility re-roll (§6, partly) and the full map (§7). See [Implementation status](#implementation-status-wave-2e). Code: [`floor_generator.gd`](../../game/scripts/floor_generator.gd), [`room_contents.gd`](../../game/scripts/room_contents.gd), [`enemy_system.gd`](../../game/scripts/enemy_system.gd), [`floor_map.gd`](../../game/scripts/ui/floor_map.gd).
+- **Last updated:** 2026-11-29 (gameplay rework PR 4)
 - **Roadmap:** Phase 1A
 - **Decisions covered:** D-06 (floor size, room shapes, branch/loop distribution). Uses D-13 and D-16 (accepted).
 - **Related:** [Collapse system](COLLAPSE_SYSTEM.md) · [Encounter rules](ENCOUNTER_RULES.md) · [Biomes](BIOMES_AND_TILESETS.md) · [Game design](GAME_DESIGN.md)
+
+## Gameplay rework PR 4 (current rules)
+
+PR 4 makes floors smaller and denser: fewer rooms, more of them worth entering. Config: `run` and `generation.special_rooms` in [`prototype_rules.json`](../../game/data/prototype_rules.json); code: [`floor_generator.gd`](../../game/scripts/floor_generator.gd).
+
+**Room counts (D-06, revised).** `run.rooms_by_depth` = **11, 12, 12, 13, 13, 14** for floors 1–6, then +2 per floor (`rooms_per_extra_depth`), capped at 24 (`max_rooms`). Hidden secret rooms come on top and are not counted (`floor.room_count` is the visible count). The spine is still `min(max(round(0.35 × rooms), 5), rooms − 3)`, so floors 1–6 have a 5-room spine.
+
+| Depth | Rooms | Treasure | Challenge | Shrine | Elite | Trap | Guild hall | Secret (hidden) | Plain fights* |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 11 | 1 | 1 | 1 | 0 | 0 | 1 | 1 | 4 |
+| 2 | 12 | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 4 |
+| 3 | 12 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 4 |
+| 4–6 | 13 / 13 / 14 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 4 / 4 / 5 |
+
+\* normal rooms; start, boss and exit make up the rest. Counts come from `generation.special_rooms.counts_by_depth` (later rows override earlier ones) and `secret_by_depth`. About every third room off the mandatory route is not a plain fight (rooms_test checks the ratio over 60 seeds per depth).
+
+**Room mix (kinds).**
+
+| Kind | Contents | Doors lock? | First-entry ticks |
+| --- | --- | --- | ---: |
+| `normal` | 2–3 spawn waves ([ENCOUNTER_RULES §3.1](ENCOUNTER_RULES.md#31-waves-gameplay-rework-pr-4)), props, a room-clear reward | while hostiles remain | 2 |
+| `elite` | 3 waves at ×1.5 budget, the elite in the last wave | yes | 3 (+1 on clear) |
+| `challenge` | an **altar**; doors stay open until it is used, then 3 waves at ×1.6 budget; clearing it leaves a `challenge_room` chest (2 rolls, never common) | after the altar | 2 |
+| `shrine` | one shrine with two seeded **trade-offs** (blood pact, borrowed time, tithe, cursed gift; `RoomServices.SHRINE_OFFERS`) | no | 1 |
+| `trap` | a **gauntlet** (spike lines, rolling debris, timed plates, plus the 2–4 pressure plates) between the doors and a `trap_room` chest on the farthest walkable cell; no enemies | no | 1 |
+| `treasure` | one chest (`treasure_room`) | no | 2 |
+| `guild_hall` | rest station + shop (at least one per floor) | no | 0, +3 |
+| `secret` | hidden behind a **cracked wall** of its host; a chest (`secret_room`, never common) and 10–18 credits; a few crates | no | 0 |
+
+**Placement rules** (on top of §4.2; assignment order `treasure, elite, challenge, trap, shrine`, then secrets):
+
+- Every special stays off the spine (never on the mandatory route).
+- **challenge:** never next to the start or an elite room; dead ends weigh ×2.
+- **trap:** never next to the guild hall; dead ends are now allowed and weigh ×2 (a gauntlet ends in its chest).
+- **elite:** at least `elite_min_hops` (2) hops from the start.
+- **guild hall:** at least `guild_min_hops` (2) hops from the start; a floor where that fails re-rolls (check `guild_reachable`).
+- **secret:** one per floor, on a free grid cell that touches exactly one room (its host: normal, elite, challenge, trap, shrine or treasure) and nothing else. The host gets `secret = {direction, room}`; the link joins `host.neighbors` only when the wall is opened (`FloorGenerator.has_hidden_secret`, `links_with_secret`). The host's interior keeps that door lane free and reachable, so the opened wall always leads somewhere.
+- **Feasibility:** a floor whose mix needed relaxation level 3 (a kind dropped) fails the new `mix` check and re-rolls. Over 200 seeds per depth no floor fails, with about 1.1 attempts on average.
+
+**Interiors.**
+
+- **Props** ([`props.gd`](../../game/scripts/props.gd), `prototype_rules.json` `props`): crates, barrels and explosive barrels, placed after the obstacles on their own RNG stream (`seed + room × 7919 + 52361`), outside the staging area and door lanes. Per kind `[min, max]`: normal crate 1–3, barrel 0–2, **explosive 0–3**; elite and challenge 1–3 explosives; boss 0–2; treasure, secret, start and shrine crates only. Props are obstacles until destroyed, and every prop is only placed if every door stays reachable with all props standing (nothing ever has to be broken).
+- **Gauntlets** ([`gauntlet.gd`](../../game/scripts/gauntlet.gd), `gauntlet`): placed after obstacles and plates on their own stream (`+ 27449`). The chest goes on the walkable cell with the longest path from every door (at least 10 steps in tests). 1–3 spike lines are whole columns (or rows) between the doors and the chest; 1–2 rollers bounce along lanes between them; 3–5 timed plates sit on the chest approach. Devices never block movement.
+- **Challenge altar:** cell (17, 7), just north of the centre. **Secret chest:** a staging-ring cell.
+- Obstacle caps: `challenge` 26, `secret` 6 (`room_obstacle_caps`).
 
 ## Implementation status (Wave 2E)
 
@@ -65,6 +110,8 @@ The existing algorithm stays. The changes below are **append-only to the RNG seq
 
 ## 3. Depth scaling — D-06
 
+**Superseded by PR 4:** floors 1–6 now have 11–14 rooms ([PR 4 rules](#gameplay-rework-pr-4-current-rules)); the table below is the Wave 2A design, kept for history.
+
 **Proposed default (D-06):** the test range is **22–44 rooms for the six slice floors**, and **50–80 for depth 7+**. The roadmap's original 40–80 hypothesis is therefore first tested at depths 5–9. Rooms stay single-cell 36×20 in the slice.
 
 | Depth | Band | Rooms | Spine | `link_probability` | Biome | Start ticks (see [collapse](COLLAPSE_SYSTEM.md#4-starting-budget-and-depth-scaling)) |
@@ -81,6 +128,8 @@ The existing algorithm stays. The changes below are **append-only to the RNG seq
 Config shape: `generation.depth_table[]` with the fields `{depth, room_count, link_probability, biome}`. Depths beyond the table reuse its last row.
 
 ## 4. Special room kinds
+
+**PR 4:** challenge and secret rooms were added and the counts, contents and placement rules changed; see [PR 4 rules](#gameplay-rework-pr-4-current-rules). The tables below are the Wave 2E design.
 
 | Kind | Purpose | Contents | Locks? | Collapse (see [§5 of collapse](COLLAPSE_SYSTEM.md#5-room-type-policy-table)) |
 | --- | --- | --- | --- | --- |

@@ -5,18 +5,18 @@
   "license": "original generated art (see game/assets/README.md); no third-party pixels",
   "role": "boss",
   "cell": [
-    64,
-    64
+    72,
+    72
   ],
   "pivot": [
-    32,
-    58
+    36,
+    62
   ],
   "body": [
-    11,
-    22,
-    53,
-    61
+    8,
+    14,
+    64,
+    66
   ],
   "rows": [
     "S",

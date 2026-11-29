@@ -464,9 +464,11 @@ def brass_usher(pose):
 
 # --- The table -------------------------------------------------------------------------------
 
-def _e(sprite_id, build, cell, pivot, height, role, legacy_frame, phases=(1,), folder=None):
+def _e(sprite_id, build, cell, pivot, height, role, legacy_frame, phases=(1,), folder=None, scale=1.0):
+    """One roster row. `scale` enlarges the whole model about its ground point
+    (gameplay size: enemies.json `render`), `cell` must hold every frame."""
     return {"id": sprite_id, "build": build, "cell": cell, "pivot": pivot, "height": height,
-            "role": role, "phases": list(phases),
+            "role": role, "phases": list(phases), "scale": scale,
             "folder": folder or os.path.join("assets", "enemies", sprite_id),
             "legacy": ("facing_8.png", legacy_frame)}
 
@@ -478,22 +480,22 @@ ROSTER = [
             folder=os.path.join("assets", "characters", "companion")), legacy=None),
     dict(_e("camera_drone", drone, 24, (12, 21), 12, "show", 24,
             folder=os.path.join("assets", "characters", "camera_drone")), legacy=None),
-    _e("rat", rat_scavenger, 32, (16, 24), 8, "chaser", 32),
-    _e("spitting_rat", spitting_rat, 32, (16, 24), 8, "ranged", 32),
-    _e("hulking_rat", hulking_rat, 32, (15, 25), 11, "tank", 32),
+    _e("rat", rat_scavenger, 40, (20, 30), 8, "chaser", 32, scale=1.25),
+    _e("spitting_rat", spitting_rat, 40, (20, 30), 8, "ranged", 32, scale=1.25),
+    _e("hulking_rat", hulking_rat, 44, (21, 34), 11, "tank", 32, scale=1.2),
     _e("rat_pup", rat_pup, 32, (16, 22), 6, "chaser", 32),
-    _e("nest_mother", nest_mother, 32, (15, 25), 11, "summoner", 32),
-    _e("shellback_charger", shellback_charger, 32, (15, 25), 9, "charger", 32),
-    _e("spore_puffer", spore_puffer, 32, (16, 26), 12, "zoner", 32),
-    _e("bell_acolyte", bell_acolyte, 32, (16, 28), 17, "support", 32),
-    _e("lobber", lobber, 32, (16, 28), 15, "ranged", 32),
-    _e("rubble_golem", rubble_golem, 48, (24, 41), 24, "tank", 48),
-    _e("brute_boss", armored_brute, 64, (32, 58), 46, "boss", 96, phases=(1, 2, 3)),
-    _e("sump_warden", sump_warden, 64, (32, 58), 44, "boss", 96, phases=(1, 2, 3)),
-    dict(_e("grand_marquee", grand_marquee, 64, (32, 58), 44, "boss", 96, phases=(1, 2, 3)),
+    _e("nest_mother", nest_mother, 40, (19, 31), 11, "summoner", 32, scale=1.15),
+    _e("shellback_charger", shellback_charger, 32, (15, 25), 9, "charger", 32, scale=1.2),
+    _e("spore_puffer", spore_puffer, 32, (16, 26), 12, "zoner", 32, scale=1.2),
+    _e("bell_acolyte", bell_acolyte, 32, (16, 29), 17, "support", 32, scale=1.2),
+    _e("lobber", lobber, 32, (16, 29), 15, "ranged", 32, scale=1.2),
+    _e("rubble_golem", rubble_golem, 48, (24, 42), 24, "tank", 48, scale=1.15),
+    _e("brute_boss", armored_brute, 64, (32, 59), 46, "boss", 96, phases=(1, 2, 3), scale=1.4),
+    _e("sump_warden", sump_warden, 64, (32, 59), 44, "boss", 96, phases=(1, 2, 3), scale=1.45),
+    dict(_e("grand_marquee", grand_marquee, 64, (32, 59), 44, "boss", 96, phases=(1, 2, 3), scale=1.35),
          fixed_angle=90.0),
-    _e("spore_matriarch", spore_matriarch, 64, (32, 56), 28, "miniboss", 64, phases=(1, 2)),
-    _e("brass_usher", brass_usher, 64, (32, 56), 30, "miniboss", 64, phases=(1, 2)),
+    _e("spore_matriarch", spore_matriarch, 64, (32, 56), 28, "miniboss", 64, phases=(1, 2), scale=1.3),
+    _e("brass_usher", brass_usher, 64, (32, 56), 30, "miniboss", 64, phases=(1, 2), scale=1.3),
 ]
 
 

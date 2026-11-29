@@ -5,18 +5,18 @@
   "license": "original generated art (see game/assets/README.md); no third-party pixels",
   "role": "miniboss",
   "cell": [
-    64,
-    64
+    80,
+    80
   ],
   "pivot": [
-    32,
-    56
+    40,
+    49
   ],
   "body": [
-    19,
-    30,
-    45,
-    58
+    24,
+    16,
+    56,
+    51
   ],
   "rows": [
     "S",

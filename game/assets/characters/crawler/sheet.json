@@ -5,18 +5,18 @@
   "license": "original generated art (see game/assets/README.md); no third-party pixels",
   "role": "player",
   "cell": [
-    32,
-    32
+    48,
+    48
   ],
   "pivot": [
-    16,
-    27
+    24,
+    31
   ],
   "body": [
-    10,
-    10,
-    22,
-    29
+    18,
+    14,
+    30,
+    33
   ],
   "rows": [
     "S",

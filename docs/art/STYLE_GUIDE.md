@@ -122,7 +122,9 @@ mood on top (`scripts/art/lighting.gd`, data in `data/lighting.json`):
   0.92, props 0.62). An enemy is never darker than that, whatever the room.
 - **Budget:** at most 32 lights (Full) or 12 (Reduced), trimmed by priority
   (crawler first, projectiles last). One full-room quad, one bounded
-  uniform loop: Compatibility renderer and WebGL 2 safe.
+  uniform loop, evaluated once per world pixel in a 576×320 viewport and
+  stretched over the room: Compatibility renderer and WebGL 2 safe, and the
+  cost does not grow with the window scale.
 - **Setting:** *Lighting: Full / Reduced / Off.* Reduced lifts the ambient
   45 % toward white, drops flicker, spotlight sweeps and projectile lights.
   Off draws the flat-lit room. *High contrast* lifts the ambient 60 % toward
@@ -171,9 +173,9 @@ Bosses' phase sheets share the layout frame for frame.
 ## 7. Readability and the broadcast layer
 
 - **Value split:** floors and walls stay desaturated and mid-dark; enemies
-  are warm and saturated; the crawler is teal / mint; pickups and show
-  objects are gold, magenta and pink. If an enemy reads as "floor", its
-  ramp is wrong.
+  are warm and saturated; the crawler is teal / mint and stands on a thin
+  mint floor ring; pickups and show objects are gold, magenta and pink. If
+  an enemy reads as "floor", its ramp is wrong.
 - **Telegraphs** use reserved colours (`room_renderer.gd`
   `TELEGRAPH_COLORS`; high-contrast versions in `accessibility.gd`): melee
   `#ff5a4f`, area `#ffb347`, dash `#ff8c2a`, ranged `#d778dc`, puddle

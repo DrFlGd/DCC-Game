@@ -872,6 +872,7 @@ func _draw_actors() -> void:
     for foe in state.get("enemies", []):
         _draw_enemy_under(foe)
     _draw_actor_shadow(player.world_position + Vector2(0, 24.0 * FOOT), 6.0)
+    _draw_player_ring(player.world_position + Vector2(0, 24.0 * FOOT))
     _draw_pickups()
     # 2. The y-sorted pass (3/4 depth): standing things by their base y.
     var sorted: Array = []
@@ -973,6 +974,16 @@ func _draw_actor_shadow(ground: Vector2, half_width: float) -> void:
         var a: float = TAU * float(k) / 12.0
         points.append(ground + Vector2(cos(a) * half_width, sin(a) * half_width * 0.42))
     _c.draw_colored_polygon(points, Color(0.02, 0.01, 0.05, 0.38))
+
+
+## The crawler's floor ring: a thin mint ellipse at its feet, so the player
+## reads at a glance on every biome floor (STYLE_GUIDE §7).
+func _draw_player_ring(ground: Vector2) -> void:
+    var points := PackedVector2Array()
+    for k in range(17):
+        var a: float = TAU * float(k) / 16.0
+        points.append(ground + Vector2(cos(a) * 8.0, sin(a) * 3.4))
+    _c.draw_polyline(points, Color(0.44, 0.88, 0.75, 0.55), 1.0)
 
 
 ## Under an enemy: its shadow, elite aura, boss telegraphs and its wind-up

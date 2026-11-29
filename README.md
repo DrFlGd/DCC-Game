@@ -162,7 +162,6 @@ data/canon/                schema for the research catalogue (empty apart from a
 - **Balance is bot-tuned, not playtested.** The clock, bosses and encounter budgets were tuned with a dodging auto-play bot over many seeded runs ([BALANCE.md](docs/design/BALANCE.md)); loot rates, ratings weights and perk values come from the design docs. The first human playtest follows [PLAYTEST.md](docs/PLAYTEST.md).
 - **Partial biome coverage.** Two dungeon biomes and the guild interior have art. Floors 5–6 reuse tinted crypt art, and there are no new biome hazards after floor 4.
 - **Not built yet:** the companion is a flagged prototype, and there are no classes, no meta-progression and no weapon swap.
-- **CI is paused.** GitHub Actions is billing-blocked on this repository until that is fixed. The workflows are written and checked, and the tests and a Linux export pass locally, but they have not run on GitHub yet. The browser previews (`web-preview.yml`) also need Actions and GitHub Pages switched on.
 - **Saved data has moved.** Settings and the profile live under Godot's `app_userdata/DCC Game/` folder. The project was renamed from "DCC Game — Technical Prototype", so data saved under the old name is not picked up.
 
 ## Rights and licensing

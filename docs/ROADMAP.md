@@ -81,11 +81,10 @@ Next, in rough priority order. Each item should become one or more pull requests
 3. **Meta-progression (D-08).** Decide whether to have unlocks between runs, then fill the reserved `RunState` hooks (the lifetime profile already records runs, depth, kills and achievements).
 4. **More biomes.** Flooded catacombs (floors 5–6, now tinted crypt art), maintenance tunnels and the bone foundry, each with its art and hazards from [BIOMES_AND_TILESETS §4](design/BIOMES_AND_TILESETS.md#4-biome-specifications); animated doors and tiles.
 5. **Mid-run saves.** Save and resume at floor boundaries (the intermission) first, then optionally at room entry. `RunState` is already the single source of truth, and every random stream is seeded.
-6. **Unblock CI.** Fix Actions billing. Run `godot-ci.yml` and a `workflow_dispatch` of `godot-export.yml` once to prove the template install on GitHub's runners.
-7. **More content.** Band IV–V enemies and bosses for floors 7+, more weapons, items and synergies, and a skill tree beyond 8 skills, possibly with class paths (D-18).
-8. **Companions beyond the prototype.** Playtest the Scrap Hound, then add recruitment, commands, more companion types and companion equipment or skills (D-10).
-9. **Localisation.** Move UI and announcer text to translation tables. The text-scale work already handles longer strings.
-10. **Store packaging.** Signed and notarised macOS builds, a Windows code signature, and itch.io and Steam pages and depots. This waits on D-12 and the rights review.
+6. **More content.** Band IV–V enemies and bosses for floors 7+, more weapons, items and synergies, and a skill tree beyond 8 skills, possibly with class paths (D-18).
+7. **Companions beyond the prototype.** Playtest the Scrap Hound, then add recruitment, commands, more companion types and companion equipment or skills (D-10).
+8. **Localisation.** Move UI and announcer text to translation tables. The text-scale work already handles longer strings.
+9. **Store packaging.** Signed and notarised macOS builds, a Windows code signature, and itch.io and Steam pages and depots. This waits on D-12 and the rights review.
 
 ## 5. Risks still open
 
@@ -96,7 +95,6 @@ Next, in rough priority order. Each item should become one or more pull requests
 | The collapse clock may make seeds unwinnable or discourage exploring. | The feasibility re-roll and route sweep are tested; keep watching skip rates and collapse rates in telemetry. |
 | **Asset rights.** The crypt sampler tiles have no explicit licence. | Keep releases as drafts; switch to `tileset_16x16_original.png` or licensed art before any public build. Note that the GitHub Pages browser build (2026-11-29) is publicly reachable, like the now-public repository. |
 | **IP and distribution (D-12)** are undecided. | All game-facing expression is original; get an owner decision and review before publishing. |
-| CI has never run on GitHub since the billing block. | Local `run_all.sh --clean` and local exports are the gate until Actions is restored. |
 | Content becomes hard to tune as it grows. | Shared JSON schemas, validators in tests, and deterministic seeds. |
 | Deeper floors could become plain HP inflation. | Grow difficulty through roles, combinations, telegraph speed and hazards, within the band guardrails. |
 

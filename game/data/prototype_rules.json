@@ -36,17 +36,17 @@
     "clock": {
       "_doc": "start = round_up(route_factor x sum over the route (pace(kind, depth) + transit_seconds) + slack_seconds + slack_per_room x visible rooms, round_to). pace(kind, depth) = base + per_depth x (depth - 1) from ENCOUNTER_RULES 3.2. Room rates multiply the drain (0 = paused). Gains are seconds bought back.",
       "pace": {
-        "default": [22, 4],
-        "normal": [22, 4],
-        "elite": [33, 6],
-        "challenge": [33, 6],
-        "boss": [45, 8],
+        "default": [18, 3.5],
+        "normal": [18, 3.5],
+        "elite": [30, 4],
+        "challenge": [30, 4],
+        "boss": [45, 3],
         "exit": [0, 0]
       },
       "transit_seconds": 4,
-      "route_factor": 1.15,
-      "slack_seconds": 20,
-      "slack_per_room": 2,
+      "route_factor": 1.08,
+      "slack_seconds": 0,
+      "slack_per_room": 0,
       "round_to": 5,
       "max_start_seconds": 600,
       "room_rates": {
@@ -57,13 +57,18 @@
       },
       "gains": {
         "room_clear": {
-          "default": 8,
-          "elite": 15,
-          "challenge": 15,
+          "default": 5,
+          "elite": 10,
+          "challenge": 10,
           "boss": 0
         },
-        "wave_clear": 2,
-        "secret_found": 10
+        "wave_clear": 1,
+        "secret_found": 8
+      },
+      "earned_cap": {
+        "_doc": "PR 8: per floor, the gains listed in `reasons` buy back at most ratio x the floor's start time (RunState.add_time). A reason ending in ':' covers every reason with that prefix (perk: = time from passive perks). Boss kills, shrines, used items and gains during grace are never capped.",
+        "ratio": 0.2,
+        "reasons": ["room_clear", "wave_clear", "secret_found", "ratings", "perk:"]
       },
       "amber_seconds": 60,
       "low_seconds": [30, 10]

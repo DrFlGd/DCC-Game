@@ -504,6 +504,9 @@ func _probe_combo_blast() -> void:
 
 func _probe_crit_time() -> void:
     _give(["itm_overtime_clause"])
+    # Perk time counts against the floor's earned cap (PR 8); earlier probes
+    # may have spent it, so give this one a fresh cap.
+    rs.floor_capped_earned = 0.0
     var before: float = rs.clock
     _crit(_foe(Vector2(160, 192)))
     check(rs.clock >= before + 0.99, "overtime clause: a crit adds a second")

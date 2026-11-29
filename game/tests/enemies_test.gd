@@ -156,12 +156,13 @@ func _plan_for(seed_value: int, room_id: int, kind: String, depth: int) -> Dicti
 func _test_budgets_and_composition() -> void:
     var defs: Dictionary = catalogue["enemies"]
     var cfg: Dictionary = Enemies.settings(catalogue)
-    # Gameplay rework PR 4: budget (14 + 5 x depth) x intensity x kind, spent in waves.
-    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 19, "depth 1 standard budget 19")
-    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 57, "depth 6 heavy budget 57")
+    # Gameplay rework PR 4: budget (14 + per_depth x depth) x intensity x kind, spent
+    # in waves; PR 8 raised per_depth from 5 to 6 (BALANCE.md).
+    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 20, "depth 1 standard budget 20")
+    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 65, "depth 6 heavy budget 65")
     # PR 7: bosses fight alone (adds come from their summon patterns).
     check(Enemies.threat_budget(catalogue, "boss", 1) == 0, "boss rooms have no escort budget")
-    check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 30, "depth 1 challenge budget 30")
+    check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 32, "depth 1 challenge budget 32")
     check(Enemies.threat_budget(catalogue, "start", 3) == 0, "start rooms get no budget")
     check(Enemies.threat_budget(catalogue, "trap", 3) == 0, "trap gauntlets hold no enemies")
     check(Enemies.wave_count(catalogue, "normal", "light") == 2
@@ -268,6 +269,9 @@ func _test_boss_and_elite_rooms() -> void:
                 check(boss_id == "sump_warden", "depths 3-4 boss is the sump warden")
             else:
                 check(boss_id == "grand_marquee", "depths 5-6 boss is the grand marquee")
+            # PR 8: the second floor of each pair is a rematch (tougher boss).
+            check(picks[0].has("rematch") == (depth % 2 == 0),
+                "depth %d boss %s a rematch" % [depth, "is" if depth % 2 == 0 else "is not"])
             check(bool(defs[boss_id]["boss"]) and Enemies.is_scripted(defs[boss_id]),
                 "boss pool entries are scripted bosses")
     check(seen_options.size() == 3, "three bosses across depths 1-6: %s" % [seen_options.keys()])
@@ -430,7 +434,7 @@ func _test_spawn_constraints() -> void:
 
 func _test_scaling_and_elites() -> void:
     var scavenger: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2.ZERO, 3)
-    check(int(scavenger["veteran"]) == 2 and int(scavenger["max_hp"]) == 25, "veteran HP x1.25^2 (16 -> 25)")
+    check(int(scavenger["veteran"]) == 2 and int(scavenger["max_hp"]) == 34, "veteran HP x1.25^2 (22 -> 34)")
     check(int(scavenger["xp"]) == 56 and int(scavenger["threat"]) == 4, "veteran XP x1.5^2, threat +2")
     check(int(scavenger["attack_bonus_add"]) == 2 and int(scavenger["damage_bonus_add"]) == 2,
         "veteran attack and damage bonus")
@@ -461,10 +465,20 @@ func _test_scaling_and_elites() -> void:
     var front: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.LEFT, "slot": "melee"})
     var back: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.RIGHT, "slot": "melee"})
     check(front < back / 3 and back == 38, "riot shield: front %d vs back %d" % [front, back])
-    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 720
+    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 800
         and int(Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 1)["max_hp"]) == 650
-        and int(Enemies.make_instance(catalogue, "grand_marquee", Enemies.MID, 3)["max_hp"]) == 820,
-        "boss HP: brute 650, warden 720, marquee 820")
+        and int(Enemies.make_instance(catalogue, "grand_marquee", Enemies.MID, 3)["max_hp"]) == 950,
+        "boss HP: brute 650, warden 800, marquee 950")
+    # PR 8: a rematch scales HP, adds to damage and attack rolls and shortens pauses.
+    var rematch: Dictionary = Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)
+    Enemies.apply_rematch(rematch, {"hp_mult": 1.15, "damage_add": 2, "pause_mult": 0.8})
+    check(int(rematch["max_hp"]) == 920 and int(rematch["hp"]) == 920, "rematch HP 800 x1.15 = 920")
+    check(int(rematch["damage_bonus_add"]) == 2 and int(rematch["attack_bonus_add"]) == 2
+        and is_equal_approx(float(rematch["pause_mult"]), 0.8) and bool(rematch["rematch"]),
+        "rematch damage, attack and pause")
+    var bad := catalogue.duplicate(true)
+    bad["encounters"]["boss_pool"][1]["options"][0]["rematch"] = {"hp_mult": 3.0}
+    check(not Enemies.validate_catalogue(bad).is_empty(), "validator rejects a rematch hp_mult over 1.5")
     var golem_plain: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2(100, 100), 3)
     check(is_equal_approx(Enemies.apply_knockback(golem_plain, Vector2.RIGHT, 40.0, {}), 10.0),
         "knockback scaled by knockback_resist 0.75")

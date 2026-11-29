@@ -33,8 +33,8 @@ func run_tests() -> void:
         "route weights (generator only)")
     check(collapse.room_rate("guild_hall") == 0.0 and collapse.room_rate("normal") == 1.0,
         "guild hall pauses the clock")
-    check(collapse.clear_seconds("normal") == 8.0, "a room clear buys time back")
-    check(collapse.door_label("boss", false) == "" and collapse.door_label("normal", false) == "+8s",
+    check(collapse.clear_seconds("normal") == 5.0, "a room clear buys time back")
+    check(collapse.door_label("boss", false) == "" and collapse.door_label("normal", false) == "+5s",
         "doors never cost time (D-03, PR 5)")
 
     # D-16: the room is 36x20 tiles with walls (34x18 walkable) on the 640x360

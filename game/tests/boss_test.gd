@@ -631,7 +631,7 @@ func _test_boss_down() -> void:
     check(downs.size() == 1, "Events.boss_down fires once")
     if downs.size() == 1:
         var info: Dictionary = downs[0][1]
-        var bonus: float = 20.0 + 5.0 * float(maxi(0, rs.depth - 1))
+        var bonus: float = 10.0 + 2.0 * float(maxi(0, rs.depth - 1))
         var booked := 0.0
         for entry in rs.clock_ledger.slice(ledger_start):
             if String(entry.get("reason", "")) == "boss_down":

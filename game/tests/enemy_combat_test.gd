@@ -165,13 +165,14 @@ func _test_boss_phases() -> void:
     check(String(brute["boss_state"]["mode"]) == "roar", "the boss roars")
     var warden: Dictionary = _spawn("sump_warden", Enemies.MID, 2, "", "warden_test")
     _arena([warden], Vector2(40, 40))
-    game.combat.apply_damage(warden, 252)
+    # PR 8: the warden has 800 HP (65 % = 520, 30 % = 240).
+    game.combat.apply_damage(warden, 280)
     check(int(warden["phase"]) == 0, "warden phase 1 at 65 %")
     game.combat.apply_damage(warden, 1)
     check(int(warden["phase"]) == 1, "warden phase 2 below 65 %")
     warden["invulnerable"] = 0.0
-    game.combat.apply_damage(warden, 252)
-    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 215, "warden phase 3 below 30 %")
+    game.combat.apply_damage(warden, 280)
+    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 239, "warden phase 3 below 30 %")
 
 
 func _test_elites() -> void:

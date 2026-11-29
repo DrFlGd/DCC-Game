@@ -257,7 +257,7 @@ func _start_floor(depth: int) -> void:
     var generated: Dictionary = Generator.generate(RunState.floor_seed(depth), room_count,
         {"depth": depth, "config": RunState.config})
     var route: int = RunRules.mandatory_route_cost(generated, rules)
-    var budget: int = route + RunRules.slack(generated["rooms"].size(), RunState.config)
+    var budget: int = route + RunRules.slack(RunRules.visible_rooms(generated), RunState.config)
     RunState.reset_for_floor(depth, budget)
     RunState.floor = generated
     clock.reset_floor()

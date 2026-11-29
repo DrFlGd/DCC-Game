@@ -87,7 +87,7 @@ func _run() -> void:
         "room_entered(room_id, kind, ledger, first_visit)")
     check(int(entered[2]["cost"]) == 2 and int(entered[2]["after"]) == rs.ticks,
         "ledger entry carried by room_entered")
-    check(_last("ticks_changed") == [26, 24, "normal first entry (cost 2, grant 0)"],
+    check(_last("ticks_changed") == [13, 11, "normal first entry (cost 2, grant 0)"],
         "ticks_changed(before, after, reason)")
     check(String(_last("message")[0]).begins_with("Room %d [normal]" % target), "HUD message")
 

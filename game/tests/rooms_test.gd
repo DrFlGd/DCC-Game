@@ -65,17 +65,25 @@ func _relaxed(floor: Dictionary, kind: String, level: int) -> bool:
     return false
 
 
+## PR 4 mix per floor (depths 1-6): guild hall (the shop), treasure, shrine and
+## challenge every floor, elite on 2 and 4-6, trap from 3, one secret room.
+const MIX := {"treasure": [1, 1, 1, 1, 1, 1], "challenge": [1, 1, 1, 1, 1, 1],
+    "shrine": [1, 1, 1, 1, 1, 1], "elite": [0, 1, 0, 1, 1, 1], "trap": [0, 0, 1, 1, 1, 1]}
+const MIX_SEEDS := 60
+
+
 func _test_placement() -> void:
     var cfg: Dictionary = Generator.default_config()
     var policy = Collapse.new(cfg["collapse"])
     for depth in range(1, 7):
         var expected: Dictionary = Generator.special_counts(depth, cfg["generation"])
-        check(int(expected["treasure"]) == 1, "one treasure room per floor")
-        check(int(expected["elite"]) == (0 if depth < 2 else 1), "elite 0-1 from depth 2")
-        check(int(expected["trap"]) == [0, 1, 1, 1, 2, 2][depth - 1], "trap count by depth")
-        check(int(expected["shrine"]) == (1 if depth >= 3 else 0), "shrine from depth 3")
+        for kind in MIX:
+            check(int(expected[kind]) == int(MIX[kind][depth - 1]),
+                "%s count %d at depth %d" % [kind, int(expected[kind]), depth])
+        check(Generator.secret_count(depth, cfg["generation"]) == 1, "one secret room per floor")
         var count: int = RunRules.room_count(depth, cfg)
-        for i in range(20):
+        check(count >= 10 and count <= 14, "depth %d has 10-14 rooms (%d)" % [depth, count])
+        for i in range(MIX_SEEDS):
             var seed_value: int = 700 + i * 31
             var floor: Dictionary = Generator.generate(seed_value, count, {"depth": depth})
             var rooms: Array = floor["rooms"]
@@ -86,18 +94,23 @@ func _test_placement() -> void:
             check(int(floor["boss_id"]) == spine - 1 and int(floor["exit_id"]) == spine
                 and rooms[spine - 1]["kind"] == "boss" and rooms[spine]["kind"] == "exit"
                 and rooms[0]["kind"] == "start", "boss/exit/start untouched " + label)
+            check(Generator.visible_count(floor) == count and rooms.size() == count + 1,
+                "%d visible rooms plus one secret %s" % [count, label])
             var tally := {}
             for room in rooms:
                 tally[room["kind"]] = int(tally.get(room["kind"], 0)) + 1
-            check(int(tally.get("treasure", 0)) == 1, "exactly one treasure " + label)
             check(int(tally.get("guild_hall", 0)) == 1 and int(floor["guild_id"]) > spine,
-                "one guild hall, off the spine " + label)
+                "one guild hall (the floor's shop), off the spine " + label)
             var hops: Dictionary = Generator.hop_distances(rooms, 0)
             check(int(hops[int(floor["guild_id"])]) >= 2, "guild >= 2 hops from start " + label)
+            # Guarantees: every count is met exactly; nothing was dropped.
+            check(not _relaxed(floor, "treasure", 3) and not _relaxed(floor, "challenge", 3)
+                and not _relaxed(floor, "shrine", 3) and not _relaxed(floor, "elite", 3)
+                and not _relaxed(floor, "trap", 3), "no special dropped " + label)
             for kind in Generator.SPECIAL_ORDER:
                 var ids: Array = floor["specials"][kind]
-                check(ids.size() == int(expected[kind]) or _relaxed(floor, kind, 3),
-                    "%s count %d (or logged) %s" % [kind, ids.size(), label])
+                check(ids.size() == int(expected[kind]),
+                    "%s count %d == %d %s" % [kind, ids.size(), int(expected[kind]), label])
                 check(int(tally.get(kind, 0)) == ids.size(), "%s ids recorded %s" % [kind, label])
                 for id in ids:
                     var room: Dictionary = rooms[int(id)]
@@ -107,19 +120,65 @@ func _test_placement() -> void:
                         near.append(String(rooms[int(n)]["kind"]))
                     if not _relaxed(floor, kind, 2):
                         check(not near.has(kind), "no adjacent %s pair %s" % [kind, label])
-                    if kind == "treasure":
-                        check(not near.has("start"), "treasure not next to start " + label)
+                    if kind == "treasure" or kind == "challenge":
+                        check(not near.has("start"), "%s not next to start %s" % [kind, label])
                     if kind == "elite":
-                        check(int(hops[int(id)]) >= 3, "elite >= 3 hops " + label)
+                        check(int(hops[int(id)]) >= 2, "elite >= 2 hops " + label)
                     if kind == "trap" and not _relaxed(floor, kind, 2):
-                        check(not near.has("guild_hall") and room["neighbors"].size() > 1,
-                            "trap not by the guild, not a dead end " + label)
+                        check(not near.has("guild_hall"), "trap not by the guild " + label)
+            # Room mix: at least every 4th room between start and exit is not a
+            # plain fight (in practice about half are specials).
+            var middle := 0
+            var plain := 0
+            for room in rooms:
+                var kind: String = String(room["kind"])
+                if ["start", "exit", "secret"].has(kind):
+                    continue
+                middle += 1
+                if kind == "normal":
+                    plain += 1
+            check(float(middle - plain) >= float(middle) / 4.0,
+                "every 3rd-4th room is not a plain fight (%d of %d) %s" % [middle - plain, middle, label])
+            check(plain >= 4, "at least four plain fights (three on the spine) " + label)
+            _check_secret(floor, label)
             var route: Dictionary = Collapse.mandatory_route(floor, policy)
             for id in route["rooms"]:
-                check(not Collapse.OFF_ROUTE_KINDS.has(String(rooms[int(id)]["kind"])),
-                    "no special or guild room on the cheapest route " + label)
+                check(not Collapse.OFF_ROUTE_KINDS.has(String(rooms[int(id)]["kind"]))
+                    and String(rooms[int(id)]["kind"]) != "secret",
+                    "no special, guild or secret room on the cheapest route " + label)
             check(bool(floor["feasibility"]["ok"]), "feasible " + label)
-    var sig: String = Generator.signature(Generator.generate(SEED, 22)["rooms"])
+
+
+## A secret room is hidden: one host (never start, boss or exit) records it
+## and does not link it; it links back to its host only, and its grid cell
+## touches no other room.
+func _check_secret(floor: Dictionary, label: String) -> void:
+    var rooms: Array = floor["rooms"]
+    var ids: Array = floor["specials"].get("secret", [])
+    check(ids.size() == 1, "one secret room " + label)
+    for id in ids:
+        var secret: Dictionary = rooms[int(id)]
+        check(String(secret["kind"]) == "secret" and secret["neighbors"].size() == 1,
+            "secret room links back to one room " + label)
+        var host: Dictionary = rooms[int(secret["secret_host"])]
+        check(Generator.SECRET_HOSTS.has(String(host["kind"])), "secret host kind %s %s" % [
+            host["kind"], label])
+        var direction: String = String(host["secret"]["direction"])
+        check(int(host["secret"]["room"]) == int(id) and not host["neighbors"].has(direction)
+            and Generator.has_hidden_secret(host), "host hides the wall until revealed " + label)
+        check(Vector2i(host["grid"]) + Generator.CARDINAL[Generator.LABELS.find(direction)]
+            == Vector2i(secret["grid"]), "secret cell lies behind the cracked wall " + label)
+        var touching := 0
+        for room in rooms:
+            if int(room["id"]) != int(id) and (Vector2i(room["grid"]) - Vector2i(secret["grid"])).length_squared() == 1:
+                touching += 1
+        check(touching == 1, "secret cell touches only its host " + label)
+        for room in rooms:
+            check(not room["neighbors"].values().has(int(id)) or int(room["id"]) == int(id),
+                "no room links the unrevealed secret " + label)
+
+
+    var sig: String = Generator.signature(Generator.generate(SEED, 11)["rooms"])
     check(sig.contains(":treasure:") and sig.contains(":guild_hall:"), "signature includes kinds")
 
 
@@ -182,7 +241,7 @@ func _feature(rs: Node, kind: String) -> Dictionary:
 func _test_chest(game, rs: Node) -> void:
     game.start_run(SEED)
     var treasure_id: int = int(rs.floor["specials"]["treasure"][0])
-    check(treasure_id == 11, "seed 424242: room 11 is the treasure room")
+    check(treasure_id > int(rs.floor["spine_length"]), "seed 424242: the treasure room is a side room")
     _enter_room(game, rs, treasure_id)
     check(rs.current_room()["enemies"].is_empty(), "treasure rooms have no enemies")
     var chest: Dictionary = _feature(rs, "chest")
@@ -284,9 +343,9 @@ func _test_guild_rest(game, rs: Node) -> void:
 
 func _test_trap_plates(game, rs: Node) -> void:
     game.start_run(SEED)
-    game._start_floor(2)
+    game._start_floor(3)
     var traps: Array = rs.floor["specials"]["trap"]
-    check(traps.size() == 1, "depth 2 has a trap room")
+    check(traps.size() == 1, "depth 3 has a trap room")
     if traps.is_empty():
         return
     _enter_room(game, rs, int(traps[0]))

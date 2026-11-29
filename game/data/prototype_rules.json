@@ -2,9 +2,9 @@
   "seed": 424242,
   "run": {
     "target_depth": 6,
-    "rooms_by_depth": [22, 26, 30, 34, 40, 44],
-    "rooms_per_extra_depth": 6,
-    "max_rooms": 80,
+    "rooms_by_depth": [11, 12, 12, 13, 13, 14],
+    "rooms_per_extra_depth": 2,
+    "max_rooms": 24,
     "intermission_heal_ratio": 0.5,
     "starting_loadout": ["wpn_crowbar", "wpn_nail_pistol"]
   },
@@ -43,11 +43,17 @@
       },
       "shrine": {
         "first_entry_cost": 1
+      },
+      "challenge": {
+        "first_entry_cost": 2
+      },
+      "secret": {
+        "first_entry_cost": 0
       }
     },
     "budget": {
-      "min_slack": 8,
-      "slack_ratio": 0.45,
+      "min_slack": 3,
+      "slack_ratio": 0.25,
       "max_start_ticks": 70,
       "guild_max_ratio": 0.5
     },
@@ -91,25 +97,33 @@
           "min_depth": 1,
           "treasure": 1,
           "elite": 0,
+          "challenge": 1,
           "trap": 0,
-          "shrine": 0
-        },
-        {
-          "min_depth": 2,
-          "elite": 1,
-          "trap": 1
-        },
-        {
-          "min_depth": 3,
           "shrine": 1
         },
         {
-          "min_depth": 5,
-          "trap": 2
+          "min_depth": 2,
+          "elite": 1
+        },
+        {
+          "min_depth": 3,
+          "elite": 0,
+          "trap": 1
+        },
+        {
+          "min_depth": 4,
+          "elite": 1,
+          "trap": 1
+        }
+      ],
+      "secret_by_depth": [
+        {
+          "min_depth": 1,
+          "count": 1
         }
       ],
       "guild_min_hops": 2,
-      "elite_min_hops": 3
+      "elite_min_hops": 2
     },
     "feasibility": {
       "max_attempts": 20,
@@ -144,7 +158,9 @@
     "shrine": 14,
     "trap": 21,
     "elite": 32,
-    "boss": 26
+    "boss": 26,
+    "challenge": 26,
+    "secret": 6
   },
   "interaction": {
     "radius": 26,

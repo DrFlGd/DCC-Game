@@ -433,7 +433,7 @@ func advance_clock(delta: float) -> void:
 func floor_stats() -> Dictionary:
     var result: Dictionary = {
         "depth": depth, "rooms_explored": visited.size(),
-        "rooms_total": floor.get("rooms", []).size(), "budget": floor_budget,
+        "rooms_total": int(floor.get("room_count", floor.get("rooms", []).size())), "budget": floor_budget,
         "ticks_left": ticks, "boss_defeated": boss_defeated,
         "grace_triggered": int(grace.get("count", 0)),
         "grace_outcome": String(grace.get("outcome", "")),
@@ -497,7 +497,7 @@ func summary() -> Dictionary:
         "seed": seed, "depth": depth, "outcome": outcome, "cause": cause,
         "target_depth": int(config.get("run", {}).get("target_depth", 6)),
         "floor_budget": floor_budget, "floors": floor_history.duplicate(true),
-        "rooms_total": floor.get("rooms", []).size(), "level": level,
+        "rooms_total": int(floor.get("room_count", floor.get("rooms", []).size())), "level": level,
         "xp": xp, "hp": hp, "max_hp": max_hp, "ticks": ticks,
         "rooms_visited": visited.size(), "boss_defeated": boss_defeated,
         "ability_scores": ability_scores.duplicate(true),

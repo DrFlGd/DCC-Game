@@ -21,7 +21,7 @@ The user-provided 16px sampler contains 12 sprites in an 8×2 atlas, including f
 
 ## Props, collision, and reachability
 
-[`room_contents.gd`](../../game/scripts/room_contents.gd) deterministically scatters **rubble and pillars** using the run seed and room ID. The initial count target (`obstacle_count: 38`) is configured in [`prototype_rules.json`](../../game/data/prototype_rules.json).
+[`room_contents.gd`](../../game/scripts/room_contents.gd) deterministically scatters **rubble and pillars** using the run seed and room ID. The initial count target (`obstacle_count: 38`; 40 since PR 2 and 32 since gameplay rework PR 8) is configured in [`prototype_rules.json`](../../game/data/prototype_rules.json).
 
 The generator:
 

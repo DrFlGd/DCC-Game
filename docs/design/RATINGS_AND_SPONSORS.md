@@ -88,7 +88,7 @@ Points before the combo multiplier (`style.events`):
 
 ### 4.1 Ratings to time
 
-On every room clear the clock gains `rewards.room_clear_seconds[tier]` (0 / 2 / 4 / 7 / 10 s), on top of the clock's own room-clear and wave-clear seconds ([COLLAPSE_SYSTEM §5](COLLAPSE_SYSTEM.md#5-gains-and-the-clock-ledger)). It is written to the clock ledger with the source `ratings` and shows as a "+Ns" float on the HUD clock.
+On every room clear the clock gains `rewards.room_clear_seconds[tier]` (0 / 1 / 2 / 3 / 5 s since PR 8, was 0 / 2 / 4 / 7 / 10 s; it counts against the floor's earned-time cap, [COLLAPSE_SYSTEM §5](COLLAPSE_SYSTEM.md#5-gains-and-the-clock-ledger)), on top of the clock's own room-clear and wave-clear seconds ([COLLAPSE_SYSTEM §5](COLLAPSE_SYSTEM.md#5-gains-and-the-clock-ledger)). It is written to the clock ledger with the source `ratings` and shows as a "+Ns" float on the HUD clock.
 
 ### 4.2 Sponsor crates
 
@@ -163,7 +163,7 @@ On the first visit to a combat room (`challenges.kinds`: normal, elite, challeng
 - 0.5 s of slow motion at 0.3× and a screen flash.
 - The final phase is rated (no-hit, speed).
 - `boss_down` ratings are scaled by the clean phases.
-- The clock gains 20 + 5 × (depth − 1) s (`clock_ledger` reason `boss_down`).
+- The clock gains 10 + 2 × (depth − 1) s (`clock_ledger` reason `boss_down`; PR 8, was 20 + 5 × (depth − 1); never capped).
 - A BOSS DOWN banner replaces ROOM CLEAR.
 - The sponsor loot box drops where the boss fell.
 - `Events.boss_down(definition_id, {seconds, time_bonus, ratings, clean_phases, melee})` fires.

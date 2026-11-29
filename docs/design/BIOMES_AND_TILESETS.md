@@ -1,7 +1,7 @@
 # Biomes and Tilesets — D-15 catalogue
 
 - **Status:** **Implemented (Wave 3B)** for the catalogue, biome-by-depth, the slot-name renderer and two art-complete biomes: `stone_crypt` (sampler rows 0–1 plus generated rows 2–5) and `fungal_cavern` (generated placeholder art, spore clouds and luminous puddles), with `guild_interior` as the guild-hall shell. `flooded_catacombs`, `maintenance_tunnels` and `bone_foundry` run on the **fallback path** (stone-crypt art × `fallback_tint`, no biome hazards yet). See [§0](#0-implementation-status-wave-3b).
-- **Last updated:** 2026-10-26
+- **Last updated:** 2026-11-29 (art direction PR: §0.1)
 - **Roadmap:** Phase 1E (D-15), §5A follow-up
 - **Decisions covered:** D-15. Uses D-13 (16×16 native tiles) and D-16 (36×20-tile rooms).
 - **Related:** [Procedural generation](PROCEDURAL_GENERATION.md#8-biome-assignment) · [Enemy tiers](ENEMY_TIERS.md) · [Encounter rules](ENCOUNTER_RULES.md) · [Asset conventions](../../game/assets/README.md)
@@ -17,6 +17,27 @@
 - **Hazards:** biome `hazards[]` become floor **patches** (`room_contents.gd` `biome_patches`, a third RNG stream so obstacles, features and plates never move): `{kind, tile, status, damage, telegraph, duration, rearm, radius, color, cells [min, max], per_room [min, max], room_kinds}`. `RoomServices` steps them (`Hazards.step_patches`): standing on a patch spawns a hazards.gd entry with the biome's status, then it re-arms. `fungal_cavern`: **spore clouds** (2–6 cells, 0.4 s puff, `poisoned`, re-arm 3 s) and **luminous puddles** (1–3 cells, `slowed`). Deep water, slag channels, steam vents and conveyors (new cell classes, §7) are **not** implemented. Collapse debris takes the biome's `grace_hazard` kind/colour/status (fungal: `spore_burst`).
 - **Enemy affinity ([ENCOUNTER_RULES R11](ENCOUNTER_RULES.md)):** `biome_affinity {biome_id: weight}` per archetype in `enemies.json`; `stone_crypt` lists none, so depth 1–2 encounters are unchanged.
 - **Deferred:** `palette_swap.gdshader` (the atlases are pre-rendered per biome instead), animated lights, irregular rooms using `corner_in_*`, destructibles with HP, the three fallback biomes' art and hazards, intrusion rooms, integer-scale rendering (§8).
+
+### 0.1 Art direction PR: 3/4 walls, lighting and pack drop-in
+
+- **3/4 walls:** `wall_face` / `wall_face_lit` are the north wall (a 5 px cap over a
+  brick face) and fill the north wall ring (row −1, just above the floor); `wall_edge_e` / `wall_edge_w`, `wall_south` and `corner_out_*` are **caps**
+  (the wall's lit top surface). The renderer draws side and south caps again 4 px
+  higher in a y-sorted pass (side caps keyed by their row, the south wall and its
+  doors always in front), so actors walking along a wall tuck behind it. Room
+  geometry, collision and the 36×20 size are unchanged.
+- **Palette:** every generated atlas uses only the 32 master colours
+  ([STYLE_GUIDE §2](../art/STYLE_GUIDE.md#2-palette)); the crypt keeps the sampler's
+  floor and prop shapes, remapped.
+- **Lighting:** each biome has an `ambient` and a `torch` colour in
+  [`data/lighting.json`](../../game/data/lighting.json) (crypt cool violet, fungal teal,
+  flooded blue, maintenance grey, foundry red-brown, guild warm). The old
+  `ambient` overlay and `light` pools in `biomes.json` are still used when the Lighting
+  setting is Off.
+- **Drop-in mapping:** a slot may be `{cell, atlas, variants, layers}` and `tiles.json`
+  may name extra PNGs under `atlases`, so a purchased 16 px pack is mapped, not
+  repacked; `Biomes.validate_tiles(tiles, folder)` checks it
+  ([STYLE_GUIDE §8](../art/STYLE_GUIDE.md#8-asset-pack-shopping-list-and-drop-in-format)).
 
 ## 1. Current prototype behaviour
 

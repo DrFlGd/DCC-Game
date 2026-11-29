@@ -8,3 +8,5 @@ builds/
 # Local screenshot captures (tools/capture.sh) and tool installs
 captures/
 node_modules/
+# Python bytecode (tools/)
+__pycache__/

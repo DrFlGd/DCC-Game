@@ -43,7 +43,9 @@ const WEB_FILL_MIN := 0.8
 ## Setting keys, in the order the settings screen shows them.
 const KEYS := ["resolution", "fullscreen", "master_volume", "music_volume", "sfx_volume",
     "show_damage_numbers", "screen_shake", "text_scale", "high_contrast", "reduced_flash",
-    "colorblind_telegraphs", "aim_assist"]
+    "colorblind_telegraphs", "aim_assist", "lighting", "broadcast_filter"]
+## Art direction PR: dynamic lighting quality (scripts/art/lighting.gd).
+const LIGHTING_MODES := ["full", "reduced", "off"]
 
 static var _shared
 
@@ -72,6 +74,12 @@ var colorblind_telegraphs := false
 ## Gamepad aim snaps to the nearest enemy inside a small cone
 ## (prototype_rules.json input.aim_assist_degrees). Never applies to the mouse.
 var aim_assist := true
+## Art direction PR: "full" (dark ambient, every light), "reduced" (brighter
+## ambient, fewer and steadier lights) or "off" (no lighting pass at all).
+var lighting := "full"
+## The subtle broadcast look (scanlines, vignette, chromatic edge). It is
+## never drawn in high contrast; reduced flash keeps it static.
+var broadcast_filter := true
 ## Remapped controls: {action: PackedStringArray} (see the class comment).
 var bindings: Dictionary = {}
 
@@ -144,8 +152,12 @@ func set_value(key: String, value) -> bool:
                     matched = true
             if not matched:
                 return false
-        "high_contrast", "reduced_flash", "colorblind_telegraphs", "aim_assist":
+        "high_contrast", "reduced_flash", "colorblind_telegraphs", "aim_assist", "broadcast_filter":
             set(key, bool(value))
+        "lighting":
+            if not LIGHTING_MODES.has(String(value)):
+                return false
+            lighting = String(value)
         _:
             return false
     return true

@@ -169,6 +169,7 @@ func explode(prop: Dictionary) -> void:
     var combat = game.combat
     combat.fx.burst(center, BLAST_COLOR, 26, String(prop["id"]).hash())
     combat.fx.burst(center, Color("#fff1c2"), 10, String(prop["id"]).hash() + 7)
+    combat.fx.smoke(center, radius, String(prop["id"]).hash())
     combat.fx.shake(Fx.SHAKE_HEAVY)
     var context := {"source": "env:explosive", "damage_type": "fire", "knockback": knockback,
         "triggers": false}

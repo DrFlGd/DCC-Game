@@ -157,6 +157,8 @@ A file that binds one input to two gameplay actions (hand-edited) falls back to 
 | `reduced_flash` | `false` | Hit flashes become a short subtle tint (≤ 0.05 s, ≤ 30 %, no overbright white), hit-stop is capped at 0.03 s, shake (hits and grace debris) at 25 % of the slider, and the i-frame blink, wind-up pulse and ROOM CLEAR border pulse hold steady |
 | `colorblind_telegraphs` | `false` | Enemy wind-ups add a pattern (arc spokes, lane rungs, circle hatching, line ticks) and a letter for the attack type (M, A, D, R, P, S, +) |
 | `aim_assist` | `true` | Gamepad aim assist (above) |
+| `lighting` | `"full"` | Art direction PR: `full` (up to 32 dynamic lights, flicker, sweeping spotlights), `reduced` (12 lights, a brighter ambient, no flicker, sweeps or projectile lights) or `off` (flat-lit room, no light layers). High contrast lifts the ambient further and keeps actors bright ([Art pipeline](#art-pipeline)) |
+| `broadcast_filter` | `true` | Scanlines, a soft vignette and an edge fringe over the world (never the HUD); hidden while `high_contrast` is on, and the scanlines stop rolling with `reduced_flash` |
 | `screen_shake` | `1.0` | Unchanged slider (0–1); reduced flash caps it |
 
 ## Feel
@@ -195,9 +197,23 @@ Combat feel started in Wave 2D. Gameplay rework PR 3 retuned it: hits always lan
 
 This is the **free sampler**, not the complete tile pack. Its README mentions dedicated bottom corners and a south-wall edge that are **not included in the supplied 12-tile assets**. Since Wave 3B the renderer draws by **slot name** from a per-biome 128×96 atlas: the crypt's rows 0–1 are the sampler, and its south wall, corners, thresholds, door states, decals and props in rows 2–5 are generated placeholders (`tileset_16x16_full.png`).
 
-Player and rat sprite sheets remain separate. The **crawler and ordinary enemies render at 24×24** (about 1.5 terrain tiles), and the **boss at 48×48** (3 tiles). They retain all eight compass facings E, SE, S, SW, W, NW, N, NE. Source frames can be higher resolution; the renderer displays them with nearest-neighbor scaling. The 8 poses are prototype facings, not movement animations.
+**Art direction PR (3/4 view).** The north wall shows a brick face above the room; side and south walls show their caps, drawn 4 px higher in a y-sorted pass, so actors near them tuck behind (the south wall always draws in front). Characters are **generated sheets** drawn at native pixel size with idle, walk, wind-up, strike, hurt and death animations in eight facings (five drawn, three mirrored); see [Art pipeline](#art-pipeline). Room geometry and collision did not change.
 
 See [asset conventions and tile index](assets/README.md) for the complete mapping. Doors show closed toward unvisited rooms, open toward visited ones and a barred `door_locked` leaf while the room is sealed; door animation remains future work.
+
+## Art pipeline
+
+Art direction PR. The look ("the dungeon as a live broadcast"), the 32-colour palette, outlines, lighting, proportions, animation timings, readability rules and the asset-pack shopping list are in [docs/art/STYLE_GUIDE.md](../docs/art/STYLE_GUIDE.md).
+
+- **Generated characters.** `python3 tools/sprites/gen_sprites.py [--only id,id] [--preview DIR]` (Python 3, Pillow, numpy; about 40 s) writes every enemy, mini-boss, boss, the crawler, the companion and the camera drone: `assets/<enemies|characters>/<id>/sheet.png` (+ `sheet_p2.png` / `sheet_p3.png`), `sheet.json` (cell, pivot, facings, animations with frames / fps / loop) and the legacy `facing_8.png`. [`scripts/art/sprite_sheets.gd`](scripts/art/sprite_sheets.gd) plays them: timing comes from `sheet.json`, never from code; an enemy's AI state picks the animation (`RoomRenderer.anim_for`), the boss's phase picks the sheet, and killed enemies leave a corpse that plays its death animation.
+- **Tiles by mapping.** Each biome's `tiles.json` maps the 48 slot names to cells, optionally in extra PNGs, with variants and layers; a bought 16 px pack drops in by editing it (`Biomes.validate_tiles` checks it). `python3 tools/gen_biome_tileset.py --mockups` regenerates the placeholder atlases in the master palette.
+- **Icons by mapping.** Pickups, item kinds and props draw from `assets/items/items.json` (+ `items_16x16.png`), wall posters and banners from `assets/broadcast/decor.json` ([`scripts/art/icon_atlas.gd`](scripts/art/icon_atlas.gd)); regenerate with `python3 tools/sprites/gen_items.py`.
+- **Lighting.** [`scripts/art/lighting.gd`](scripts/art/lighting.gd) and [`data/lighting.json`](data/lighting.json): a per-biome ambient multiplies the floor and walls (`assets/shaders/light_mul.gdshader`, one quad, at most 32 lights in a uniform array; Compatibility and WebGL 2 safe), lights for torches, sconces, the crawler, muzzle flashes, projectiles, explosions, kills, sponsor crates, pickups, hazards, the stairs and the show spotlights in boss, challenge and elite rooms, and additive glows. Standing things are tinted on the CPU from the same light field, never below `actor_min`, so an enemy never disappears in the dark. Presentation only: nothing reads it back into the simulation, and the determinism fixtures are unchanged.
+- **Broadcast layer.** [`scripts/ui/broadcast_overlay.gd`](scripts/ui/broadcast_overlay.gd) (between the world and the HUD): the broadcast filter, a LIVE bug with a viewer count that follows Ratings, lower-third name bars for elites and mini-bosses, and INSTANT REPLAY with letterbox bars after a boss goes down; the HUD's boss intro is an ON AIR lower third; camera drones hover near the crawler; fake-sponsor posters and banners hang on the north wall.
+- **VFX.** `fx.gd` adds kill confetti, dodge dust and explosion smoke in palette colours (RNG-free, like every other cue).
+- **Tests.** `tests/art_test.gd`.
+
+After regenerating, re-import (`godot --headless --path game --editor --quit`) and commit the PNGs with their `.import` files.
 
 ## Biomes
 
@@ -310,7 +326,7 @@ Gameplay rework PR 7. Design: [ENEMY_TIERS §0.2](../docs/design/ENEMY_TIERS.md#
   - Each modifier has an aura tint, an icon, a callout, a `min_depth` and a weight.
   - Elites come in elite rooms' last wave and in normal rooms' final wave (`encounters.elite_chance_by_depth`).
 - **Mini-bosses** (`encounters.miniboss`): on floors 3+, a challenge room's final wave brings a mini-boss 65 % of the time.
-- **Sprites:** placeholder 8-direction sheets made by `tools/gen_placeholder_sprites.py`.
+- **Sprites:** generated sheets v2 (idle, walk, windup, strike, hurt, death; phase sheets per boss) made by `tools/sprites/gen_sprites.py` (art direction PR, see [Art pipeline](#art-pipeline)).
 - **Boss pace:** `godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks none|greedy`.
 
 ## The System
@@ -365,7 +381,8 @@ It runs, failing fast with a summary: the import step, `tests/scripts_parse_test
 | --- | --- |
 | `playfield_test.gd` | D-16: 36×20 rooms (34×18 walkable, 16 px), the 640×360 canvas, integer scaling and presets, the web stretch rule, door cells and centres, and for every room of 12 seeds the full obstacle count, open centre and door-to-door reachability |
 | `smoke_test.gd` | Pure logic: layout, assets, RPG math, catalogue, generation, obstacles, encounters, facing, Input Map |
-| `biomes_test.gd` | `biomes.json` validation and depth bands, biome on every room (depths 1–8, guild halls → guild_interior), atlases 128×96 with complete `tiles.json`, renderer slot lookup and fallback tint, fungal patches as valid hazard entries, affinity weights (depth 1–2 unchanged), a live fungal floor |
+| `biomes_test.gd` | `biomes.json` validation and depth bands, biome on every room (depths 1–8, guild halls → guild_interior), atlases 128×96 with complete `tiles.json` in the master palette, renderer slot lookup and fallback tint, fungal patches as valid hazard entries, affinity weights (depth 1–2 unchanged), a live fungal floor |
+| `art_test.gd` | Art direction PR: every shipped `tiles.json`, `items.json` and `decor.json` validates and broken mappings (tile size, missing PNG, cell outside the grid, unknown atlas, missing slot or icon) are rejected; per-item icons beat kind icons; every enemy, boss, mini-boss and character sheet has the six animations with the style guide's frame counts at its cell size, phase sheets for bosses (3) and mini-bosses (2); playback timing, looping, holds and mirrored facings; the `lighting` setting persists and rejects junk, `off` builds no lights and hides the light layers, the 32 / 12 light budgets, the crawler light kept, the actor floor, high contrast; 3/4 wall draw order; the viewer count |
 | `determinism_test.gd` | Seed 424242 floor signature, kind-masked geometry, obstacle maps, encounters and a scripted combat trace equal captured constants (regenerated in Wave 2E for the special rooms, and in gameplay rework PR 2 for the 36×20 rooms: obstacle maps, encounters and the combat trace changed, the floor signature and geometry did not; in PR 3, only the combat trace, for the hit rule, the tempo and the AI; in PR 4, everything including the geometry, for the 11-room floor, props and waves; and in PR 7, the encounters only, because the boss room now holds the 650 HP scripted brute alone. The obstacle probe includes destructibles and the encounter probe every wave) |
 | `run_state_test.gd` | `RunState`: start_run, multi-level XP, auto stat growth and stat packages, damage/heal clamps, the clock (`add_time`, `drain_clock`, ledger), telemetry, summary |
 | `enemies_test.gd` | Enemy schema v2 (shipped and broken records), roster, budgets within 10 % and composition rules over 20 seeds × depths 1–6, boss/elite rooms, spawn constraints, veteran/elite scaling, phases, twin_shot geometry, dormancy and wind-up state machine, PR 3 tempo data within the role ranges, separation, flanking and strafing |

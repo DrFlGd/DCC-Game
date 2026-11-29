@@ -106,7 +106,7 @@ You can also run the export by hand with *Run workflow* to get the zips as workf
 
 **Regenerating placeholder assets.** All of these scripts are deterministic and need Python 3; the first three also need Pillow:
 - `python3 tools/gen_biome_tileset.py`: biome tile atlases
-- `tools/gen_placeholder_sprites.py`: enemy and companion sprites
+- `tools/sprites/gen_sprites.py` (Pillow + numpy): every character sprite sheet (enemies, bosses, crawler, companion, camera drone); `tools/sprites/gen_items.py`: item, prop and broadcast decor icons
 - `tools/gen_icon.py`: the app icon
 - `tools/gen_sfx.py`: all audio (standard library only)
 

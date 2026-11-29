@@ -1302,6 +1302,7 @@ func _feedback(target, amount: int, context: Dictionary, killed: bool) -> void:
                 key.hash() + int(fx.time * 60.0))
         if killed:
             fx.burst(at, _burst_color(target), 16, key.hash())
+            fx.confetti(at, key.hash())
         if critical and _credits_player(context) and not dot:
             Events.critical_hit.emit(String(target.get("definition", "")), amount, killed)
         if dot or source != "player":
@@ -1382,6 +1383,8 @@ func _apply_knockback(target, context: Dictionary, definition: Dictionary = {}) 
 ## then loadout `on_dodge` effects fire.
 func on_player_dodged(direction: Vector2) -> void:
     _dodge_serial += 1
+    if player != null:
+        fx.dust(player.world_position + Vector2(0.0, 5.0), direction, _dodge_serial)
     Events.dodged.emit(direction)
     var window: float = float(player.dodge_settings.get("iframes", 0.0)) if player != null else 0.0
     if window > 0.0:

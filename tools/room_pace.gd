@@ -39,6 +39,17 @@ extends SceneTree
 ## the pick), so the two runs differ only by perks. Both step the ratings
 ## meter and the BuildSystem (orbitals, streaks) with the room.
 ##   godot --headless --path game --script ../tools/room_pace.gd -- --perks greedy --depths 1-3
+##
+## PR 7 adds --kind boss: the floor's boss fight, from walking in (no intro
+## card) to the kill. With --kind boss the bot also reads the boss's
+## telegraphs like a competent player: it steps out of ground hazards and
+## swipe / slam / charge telegraphs, sidesteps bullets heading its way,
+## walks to the gap of a shockwave ring closing on it and leaves a beam's
+## sweep. It never dodge-rolls. Levels come from BOSS_LEVEL_AT_DEPTH (a
+## typical level at the floor's boss) whenever --perks is given. Prints the
+## fight length (mean / median / p10 / p90), hits taken and damage taken per
+## fight (HP is topped up, so a fight always ends in a kill unless capped).
+##   godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks none --depths 1-6
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const FRAME := 1.0 / 60.0
@@ -71,6 +82,11 @@ var perks := ""
 ## Level on arrival at depth 1..6 for --perks (from PR 5 floor runs: about
 ## two levels on floor 1, one per floor after).
 const LEVEL_AT_DEPTH := [1, 3, 4, 5, 6, 7]
+## PR 7: the level a crawler usually has at the floor's boss.
+const BOSS_LEVEL_AT_DEPTH := [2, 4, 5, 6, 7, 8]
+## Hits and damage the crawler took in the current room (--kind boss).
+var _hits := 0
+var _damage := 0
 const RARITY_RANK := {"common": 0, "uncommon": 1, "rare": 2, "sponsored": 3, "epic": 3, "legendary": 4}
 var _picked: Dictionary = {}
 
@@ -109,6 +125,11 @@ func _run() -> void:
     game = load("res://scenes/Main.tscn").instantiate()
     get_root().add_child(game)
     events.room_cleared.connect(func(_id): cleared = true)
+    events.player_damaged.connect(func(amount, _source):
+        _hits += 1
+        _damage += int(amount))
+    # PR 7: no intro card (the bot walks straight into the fight).
+    game.boss_director.intro_enabled = false
     # Kills award XP; level-ups would open a modal, so XP is not awarded here.
     events.enemy_killed.disconnect(game._on_enemy_killed)
     _rng.seed = 1
@@ -122,6 +143,8 @@ func _run() -> void:
     for depth in depths:
         var times: Array[float] = []
         var waves := 0
+        var hits := 0
+        var damage := 0
         for seed_value in range(1, seeds + 1):
             game.start_run(seed_value * 977)
             if depth > 1:
@@ -137,6 +160,8 @@ func _run() -> void:
                 var result: Dictionary = _play(int(room["id"]))
                 times.append(float(result["seconds"]))
                 waves += int(result["waves"])
+                hits += int(result["hits"])
+                damage += int(result["damage"])
         times.sort()
         var total := 0.0
         for t in times:
@@ -145,9 +170,13 @@ func _run() -> void:
         if count == 0:
             print("depth %d: no %s rooms" % [depth, kind])
             continue
-        print("depth %d: %d rooms, %.1f waves, mean %.1f, median %.1f, p10 %.1f, p90 %.1f%s" % [depth, count,
+        var extra: String = ""
+        if kind == "boss":
+            extra = ", hits %.1f, damage %.1f (max HP %d)" % [float(hits) / float(count),
+                float(damage) / float(count), rs.max_hp]
+        print("depth %d: %d rooms, %.1f waves, mean %.1f, median %.1f, p10 %.1f, p90 %.1f%s%s" % [depth, count,
             float(waves) / float(count), total / float(count), times[count / 2],
-            times[int(count * 0.1)], times[mini(count - 1, int(count * 0.9))], _build_note()])
+            times[int(count * 0.1)], times[mini(count - 1, int(count * 0.9))], extra, _build_note()])
     game.queue_free()
     quit(0)
 
@@ -278,6 +307,8 @@ func _play(id: int) -> Dictionary:
     game._load_room(id)
     cleared = false
     events.room_entered.emit(id, String(room["kind"]), {}, true)
+    _hits = 0
+    _damage = 0
     var state: Dictionary = rs.current_room()
     if not bool(state.get("armed", true)):
         game.waves.arm_room()
@@ -299,7 +330,7 @@ func _play(id: int) -> Dictionary:
                 alive.append([foe["definition"], int(foe["hp"]), Vector2(foe["pos"]).round(), foe.get("state", ""), float(foe.get("dormant", 0.0))])
         print("  capped room %d: alive %s, waves %d, incoming %d, crawler %s" % [id, alive,
             Array(state.get("waves", [])).size(), Array(state.get("incoming", [])).size(), game.player.world_position.round()])
-    return {"seconds": seconds, "waves": int(state.get("wave_total", 0))}
+    return {"seconds": seconds, "waves": int(state.get("wave_total", 0)), "hits": _hits, "damage": _damage}
 
 
 ## True when a shot from `from` would reach `to` without hitting an obstacle.
@@ -364,6 +395,13 @@ func _bot(step: float, state: Dictionary) -> void:
             Input.action_release("melee")
     else:
         axis = (Vector2(272, 144) - at).normalized() if at.distance_to(Vector2(272, 144)) > 24.0 else Vector2.ZERO
+    if kind == "boss" and human:
+        var away: Vector2 = _avoid(at, state)
+        if away != Vector2.ZERO:
+            # Far from the boss (out of its shots' reach) the approach weighs
+            # more, or tracking hazards can pin the bot in a corner for good.
+            var far: bool = nearest != Vector2.INF and at.distance_to(nearest) > 190.0
+            axis = (away + axis * (0.9 if far else 0.25)).normalized()
     var change: Vector2 = player.step_move(axis * game.items.move_speed(), step)
     player.move(change, game.combat.blocked())
     if player.try_fire(game.items.cooldown("ranged")):
@@ -384,12 +422,69 @@ func _bot(step: float, state: Dictionary) -> void:
     game.door_lock.update(step)
 
 
+## PR 7: where a competent player steps to stay out of the boss's attacks
+## (ZERO when nothing threatens): out of hazard circles and telegraphed
+## swipes / slams / charge lanes, sideways off bullets closing in, toward the
+## gap of a shockwave ring about to reach it, off a beam's line.
+func _avoid(at: Vector2, state: Dictionary) -> Vector2:
+    var push := Vector2.ZERO
+    for entry in game.combat.hazards:
+        var center: Vector2 = entry["pos"]
+        var reach: float = float(entry.get("radius", 10.0)) + 9.0
+        if at.distance_to(center) < reach and int(entry.get("damage", 0)) > 0:
+            push += (at - center).normalized() * (1.5 if at.distance_to(center) > 0.5 else 0.0) \
+                + (Vector2.RIGHT if at.distance_to(center) <= 0.5 else Vector2.ZERO)
+    for bullet in game.combat.projectiles:
+        if String(bullet["owner"]) != "enemy":
+            continue
+        var offset: Vector2 = at - Vector2(bullet["pos"])
+        var velocity: Vector2 = bullet["velocity"]
+        if offset.length() > 48.0 or velocity.dot(offset) <= 0.0:
+            continue
+        var side: Vector2 = velocity.normalized().orthogonal()
+        push += side * signf(side.dot(offset) + 0.001) * 1.2
+    for wave in game.combat.bosses.shockwaves:
+        if float(wave.get("delay", 0.0)) > 0.0:
+            continue
+        var offset: Vector2 = at - Vector2(wave["center"])
+        var ahead: float = offset.length() - float(wave["radius"])
+        if ahead < -4.0 or ahead > 40.0:
+            continue
+        var gap_point: Vector2 = Vector2(wave["center"]) + Vector2.RIGHT.rotated(float(wave["gap_center"])) \
+            * offset.length()
+        push += (gap_point - at).normalized() * 2.0
+    for foe in state.get("enemies", []):
+        if not foe.has("boss_state") or int(foe.get("hp", 0)) <= 0:
+            continue
+        var st: Dictionary = foe["boss_state"]
+        for segment in st.get("beams", []):
+            var closest: Vector2 = Geometry2D.get_closest_point_to_segment(at, segment["from"], segment["to"])
+            if closest.distance_to(at) < 30.0:
+                push += (at - closest).normalized() * 1.5
+        for shape in st.get("telegraphs", []):
+            match String(shape.get("kind", "")):
+                "swipe", "slam":
+                    var center: Vector2 = shape.get("center", foe["pos"])
+                    var reach: float = float(shape.get("radius", shape.get("reach", 36.0))) + 12.0
+                    if at.distance_to(center) < reach:
+                        push += (at - center).normalized() * 2.0
+                "charge":
+                    var path: Array = shape.get("path", [])
+                    for k in range(path.size() - 1):
+                        var closest: Vector2 = Geometry2D.get_closest_point_to_segment(at, path[k], path[k + 1])
+                        if closest.distance_to(at) < float(shape.get("width", 24.0)) * 0.5 + 10.0:
+                            push += (at - closest).normalized() * 2.0 if closest.distance_to(at) > 0.5 \
+                                else (Vector2(path[k + 1]) - Vector2(path[k])).normalized().orthogonal() * 2.0
+    return push
+
+
 ## --perks: levels the crawler to LEVEL_AT_DEPTH[depth - 1] through the real
 ## level-up flow and picks every card (see the class comment).
 func _build_up(depth: int) -> void:
     if perks == "":
         return
-    var target: int = int(LEVEL_AT_DEPTH[clampi(depth - 1, 0, LEVEL_AT_DEPTH.size() - 1)])
+    var table: Array = BOSS_LEVEL_AT_DEPTH if kind == "boss" else LEVEL_AT_DEPTH
+    var target: int = int(table[clampi(depth - 1, 0, table.size() - 1)])
     var RPG = load("res://scripts/rpg_rules.gd")
     if target > rs.level:
         rs.award_xp(maxi(0, int(RPG.XP_THRESHOLDS[target - 1]) - rs.xp))

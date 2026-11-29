@@ -38,6 +38,17 @@ extends SceneTree
 ##           screen, top and bottom). Perks are granted with
 ##           Inventory.acquire; kills award no XP, so no level-up interrupts
 ##           the fight. --clip-frames N records the fight.
+##   bosses  (PR 7) the boss fights of floors 1, 3 and 5 and the elites:
+##           50/53/56-intro-<boss> (the 1.5 s name card), 51/54/57-<boss>-
+##           phase1 and 52/55/58-<boss>-final (a telegraphed pattern in the
+##           first and the last phase), 60-phase-transition (the roar: flash,
+##           banner, rings), 61-boss-down (slow motion, the payout banner and
+##           the loot box), 62-elite-riot-shield, 63-elite-rallying,
+##           64-elite-copycat and 65-miniboss. The bot fights for real; HP
+##           is pushed across the phase thresholds with Combat.apply_damage,
+##           the crawler is untouchable and placed in the lower half when a
+##           fight starts, and the elite and mini-boss rooms are staged (their
+##           foes are spawned into a cleared normal room).
 ##   rooms   (PR 4) one shot per room kind and room feature, jumping straight
 ##           to the first room of that kind on floors 1-6 of the seed:
 ##           10-challenge-altar, 11-challenge-waves, 12-shrine, 13-trap-gauntlet,
@@ -60,7 +71,7 @@ extends SceneTree
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const Layout = preload("res://scripts/room_layout.gd")
-const SETS := ["readme", "moments", "screens", "rooms", "show", "builds"]
+const SETS := ["readme", "moments", "screens", "rooms", "show", "builds", "bosses"]
 ## Frames after entering the fight room at which 03-combat.png is taken.
 const COMBAT_SHOT_FRAME := 50
 
@@ -69,6 +80,9 @@ var out_dir := ""
 var set_name := "readme"
 var clip_frames := 0
 var room_filter := ""
+## PR 7 bosses set: the crawler cannot be hurt (a floor 5 boss can one-shot
+## the level-1 capture crawler between two HP top-ups).
+var untouchable := false
 var game
 var run_state: Node
 var saved := 0
@@ -121,6 +135,8 @@ func _run() -> void:
         await _show()
     elif set_name == "builds":
         await _builds()
+    elif set_name == "bosses":
+        await _bosses()
     else:
         await _readme()
     print("CAPTURE %s %d files in %s (seed %d, set %s)" % [
@@ -600,16 +616,125 @@ func _idle(frames: int) -> void:
         await process_frame
 
 
+## PR 7: the boss fights (floors 1, 3, 5), a phase transition, the boss-down
+## moment, three elites and a mini-boss.
+func _bosses() -> void:
+    var events: Node = get_root().get_node("Events")
+    events.enemy_killed.disconnect(game._on_enemy_killed)
+    untouchable = true
+    game.start_run(seed_value)
+    await _frames(5)
+    var shot := 50
+    var bosses := [[1, "brute"], [3, "warden"], [5, "marquee"]]
+    for entry in bosses:
+        var depth: int = entry[0]
+        var label: String = entry[1]
+        if depth != int(run_state.depth):
+            game._start_floor(depth)
+        if not _jump_to("boss", depth):
+            continue
+        # The card is timed in physics frames; wait for its middle, not a frame count.
+        for _i in range(240):
+            if game.boss_director.intro.is_empty() or game.boss_director.intro_ratio() >= 0.45:
+                break
+            await _frames(1)
+        await _shot("%d-intro-%s.png" % [shot, label])
+        var boss: Dictionary = game.boss_director.live_boss()
+        for _i in range(240):
+            if game.state == game.State.RUNNING:
+                break
+            await _frames(1)
+        # Staged: the crawler steps into the open lower half so the patterns read.
+        game.player.world_position = Vector2(272, 236)
+        await _fight_until_pattern(boss, 150, 260)
+        await _shot("%d-%s-phase1.png" % [shot + 1, label])
+        var script: Dictionary = load("res://scripts/boss/boss_brain.gd").script_for(game.catalogue,
+            game.catalogue["enemies"][String(boss["definition"])])
+        var phases: Array = script["phases"]
+        # Phase 2 (the transition shot on the first boss), then the last phase.
+        for index in range(1, phases.size()):
+            var target: int = int(floorf(float(phases[index]["below"]) * float(boss["max_hp"]))) - 2
+            boss["invulnerable"] = 0.0
+            game.combat.apply_damage(boss, maxi(1, int(boss["hp"]) - target), {"source": "player"})
+            if index == 1 and label == "brute":
+                await _fight(8)
+                await _shot("60-phase-transition.png")
+            await _fight(90)
+        await _fight_until_pattern(boss, 60, 300)
+        await _shot("%d-%s-final.png" % [shot + 2, label])
+        if label == "marquee":
+            boss["invulnerable"] = 0.0
+            game.combat.apply_damage(boss, int(boss["hp"]) + 5, {"source": "player", "slot": "melee"})
+            # Game's kill handler is unhooked here (no level-up modal), so the
+            # boss_defeated it would send (exit unlock, loot box) is sent by hand.
+            run_state.boss_defeated = true
+            events.boss_defeated.emit(String(boss["definition"]))
+            await _fight(14)
+            await _shot("61-boss-down.png")
+        else:
+            boss["invulnerable"] = 0.0
+            game.combat.apply_damage(boss, int(boss["hp"]) + 5, {"source": "player"})
+            await _fight(40)
+        shot += 3
+    Input.action_release("fire")
+    # Elites and a mini-boss, staged in a normal room of the current floor.
+    var enemies: Script = load("res://scripts/enemy_system.gd")
+    var setups := [["62-elite-riot-shield.png", [["shellback_charger", "riot_shield", Vector2(380, 150)],
+            ["rat_scavenger", "", Vector2(420, 90)]]],
+        ["63-elite-rallying.png", [["bell_acolyte", "rallying", Vector2(400, 150)],
+            ["rat_scavenger", "", Vector2(360, 110)], ["rat_scavenger", "", Vector2(440, 200)],
+            ["spitting_rat", "", Vector2(450, 110)]]],
+        ["64-elite-copycat.png", [["spitting_rat", "copycat", Vector2(400, 140)],
+            ["rat_scavenger", "overclocked", Vector2(330, 220)]]],
+        ["65-miniboss.png", [["brass_usher", "", Vector2(400, 144)]]]]
+    for setup in setups:
+        if not _jump_to("normal", int(run_state.depth)):
+            break
+        var room: Dictionary = run_state.current_room()
+        var foes: Array = []
+        var serial := 0
+        for spec in setup[1]:
+            var foe: Dictionary = enemies.make_instance(game.catalogue, String(spec[0]), spec[2],
+                enemies.band_for_depth(game.catalogue, int(run_state.depth)), String(spec[1]),
+                "staged_%d" % serial)
+            foe["dormant"] = 0.3
+            foe["rng_seed"] = seed_value + serial * 31
+            foes.append(foe)
+            serial += 1
+        room["enemies"] = foes
+        room["waves"] = []
+        room["incoming"] = []
+        game.player.world_position = Vector2(150, 144)
+        await _fight(70 if String(setup[0]) != "65-miniboss.png" else 110)
+        await _shot(String(setup[0]))
+    Input.action_release("fire")
+    untouchable = false
+    events.enemy_killed.connect(game._on_enemy_killed)
+
+
+## Fights until `boss` shows a telegraphed (or running) pattern, at least
+## `least` and at most `most` frames.
+func _fight_until_pattern(boss: Dictionary, least: int, most: int) -> void:
+    await _fight(least)
+    for _i in range(most - least):
+        var mode: String = String(boss.get("boss_state", {}).get("mode", ""))
+        var t: float = float(boss.get("boss_state", {}).get("t", 0.0))
+        if (mode == "telegraph" and t > 0.25) or (mode == "active" and t > 0.15):
+            return
+        await _fight(1)
+
+
 ## Moves the run to the first room of `kind` on floors 1-6 (changing floor if
 ## needed) and enters it through its first door, as a real transition would
 ## look (room_entered fires; doors cost no time). "secret" finds a room with a
 ## hidden secret wall; "explosive" a normal room with explosive barrels;
 ## "reward" a normal room whose clear reward is a pick-1-of-2 ("reward:<kind>"
 ## for another reward kind); "normal" the
-## first normal room. Returns false if none exists.
-func _jump_to(kind: String) -> bool:
+## first normal room. PR 7: `from_depth` skips the floors above it.
+## Returns false if none exists.
+func _jump_to(kind: String, from_depth: int = 1) -> bool:
     var generator: Script = load("res://scripts/floor_generator.gd")
-    for depth in range(1, 7):
+    for depth in range(from_depth, 7):
         if depth != int(run_state.depth):
             game._start_floor(depth)
         for room in run_state.floor["rooms"]:
@@ -684,6 +809,8 @@ func _enter_hostile_room() -> void:
 func _fight(frames: int) -> void:
     for i in frames:
         run_state.hp = run_state.max_hp
+        if untouchable:
+            game.player.invulnerability = maxf(game.player.invulnerability, 0.2)
         var target := Vector2.INF
         for foe in run_state.current_room().get("enemies", []):
             if int(foe.get("hp", 0)) > 0:

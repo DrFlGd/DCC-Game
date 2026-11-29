@@ -5,3 +5,6 @@
 builds/
 *.tmp
 .DS_Store
+# Local screenshot captures (tools/capture.sh) and tool installs
+captures/
+node_modules/

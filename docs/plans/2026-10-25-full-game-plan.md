@@ -54,7 +54,7 @@ The repo is a solid technical spike, not yet a game:
 
 ## 4. Execution rules
 
-- Worker agents: Opus, high effort, one PR each, each in its own git worktree off the correct base branch.
+- Worker agents: high effort, one PR each, each in its own git worktree off the correct base branch.
 - Every PR: tests pass locally with Godot 4.7.2 headless (`game/tests/run_all.sh`), CI green, no new asset without a license note, docs updated for user-visible changes.
 - Wave 2 branches are stacked on `wave1/architecture` until it merges; GitHub retargets them to `main` automatically.
 - PRs are opened in dependency order; later PRs are rebased onto merged work by the orchestrator.

@@ -2,9 +2,18 @@ extends "res://scripts/ui/screen_base.gd"
 ## Run summary (Game state SUMMARY, GAME_DESIGN §6), shown after every
 ## Events.run_ended. Built from the RunState.summary() snapshot only. The seed
 ## sits in a read-only field (select + copy) with a Copy button.
+## PR 8: "Copy run report" puts report_text() (a compact JSON summary for
+## playtest reports: version, seed, outcome, build and one record per floor)
+## on the clipboard with DisplayServer.clipboard_set, which the browser build
+## maps to the page's clipboard API (allowed from the button press).
 
 const Collapse = preload("res://scripts/collapse_policy.gd")
 const ShowRules = preload("res://scripts/show/show_rules.gd")
+const VersionInfo = preload("res://scripts/core/version_info.gd")
+## Per-floor keys copied into the run report.
+const REPORT_FLOOR_KEYS := ["depth", "result", "budget", "clock_left", "time_spent", "time_earned",
+    "grace_triggered", "grace_outcome", "rooms_explored", "rooms_total", "kills", "damage_dealt",
+    "damage_taken", "run_time_seconds", "sponsor_drops", "challenges_won", "challenges_failed"]
 
 signal retry_requested
 signal new_run_requested
@@ -17,6 +26,9 @@ const TITLES := {
 
 var seed_field: LineEdit
 var retry_button: Button
+var report_button: Button
+## "Copied ..." feedback under the seed row.
+var copy_label: Label
 ## The summary dictionary last shown.
 var summary: Dictionary = {}
 
@@ -64,6 +76,10 @@ func open(run_summary: Dictionary) -> void:
     seed_field.add_theme_font_size_override("font_size", Accessibility.px(10))
     seed_row.add_child(seed_field)
     seed_row.add_child(_button("Copy seed", copy_seed))
+    report_button = _button("Copy run report", copy_report)
+    seed_row.add_child(report_button)
+    copy_label = _text("", 8, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+    content.add_child(copy_label)
     content.add_child(HSeparator.new())
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation", 6)
@@ -93,6 +109,53 @@ func _hint_text() -> String:
 
 func copy_seed() -> void:
     DisplayServer.clipboard_set(str(int(summary.get("seed", 0))))
+
+
+## Copies report_text() to the clipboard and says so under the seed row.
+## Returns the text copied.
+func copy_report() -> String:
+    var text: String = report_text(summary, VersionInfo.label_text())
+    DisplayServer.clipboard_set(text)
+    if copy_label != null:
+        copy_label.text = "Run report copied (%d characters). Paste it into your playtest notes." % text.length()
+    return text
+
+
+## The compact run report (PLAYTEST.md): pretty-printed JSON with the version
+## label, seed, outcome, cause, level, run time, the build (perks, synergies,
+## skills) and one record per floor (REPORT_FLOOR_KEYS plus the peak tier).
+static func report_text(run_summary: Dictionary, version: String = "") -> String:
+    var floors: Array = []
+    for record in run_summary.get("floors", []):
+        var row := {}
+        for key in REPORT_FLOOR_KEYS:
+            if record.has(key):
+                var value = record[key]
+                row[key] = snappedf(float(value), 0.1) if value is float else value
+        row["peak_tier"] = int(record.get("show", {}).get("peak_tier", 0))
+        floors.append(row)
+    var perks: Array = []
+    for entry in run_summary.get("inventory", {}).get("passives", []):
+        perks.append("%s x%d" % [String(entry.get("id", "")), int(entry.get("count", 1))])
+    var skills: Array = []
+    for entry in run_summary.get("skills", []):
+        skills.append("%s %d" % [String(entry.get("id", "")), int(entry.get("rank", 1))])
+    var report := {
+        "game": "DCC Game", "version": version, "seed": int(run_summary.get("seed", 0)),
+        "outcome": String(run_summary.get("outcome", "")), "cause": String(run_summary.get("cause", "")),
+        "depth": int(run_summary.get("depth", 1)), "level": int(run_summary.get("level", 1)),
+        "hp": "%d/%d" % [int(run_summary.get("hp", 0)), int(run_summary.get("max_hp", 0))],
+        "run_time_seconds": snappedf(float(run_summary.get("run_time_seconds", 0.0)), 0.1),
+        "kills": int(run_summary.get("kills", 0)),
+        "damage_dealt": int(run_summary.get("damage_dealt", 0)),
+        "damage_taken": int(run_summary.get("damage_taken", 0)),
+        "peak_tier": int(run_summary.get("show", {}).get("peak_tier", 0)),
+        "weapons": [String(run_summary.get("inventory", {}).get("melee", "")),
+            String(run_summary.get("inventory", {}).get("ranged", ""))],
+        "perks": perks, "synergies": Array(run_summary.get("synergies", [])), "skills": skills,
+        "floors": floors,
+    }
+    return JSON.stringify(report, "  ", false)
 
 
 ## "Killed by Rat Scavenger on floor 2", "Collapse on floor 3", ...

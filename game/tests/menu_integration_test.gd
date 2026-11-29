@@ -138,7 +138,7 @@ func _run() -> void:
     var con: int = int(run_state.ability_scores["CON"])
     run_state.award_xp(300)
     check(run_state.level == 2, "XP gains level 2")
-    check(run_state.pending_perk_picks == 1 and run_state.pending_stat_points == 0
+    check(run_state.pending_perk_picks == 1 and not ("pending_stat_points" in run_state)
         and run_state.skill_points == 0, "one pick waits; no points to allocate")
     check(ui.mode == "level_up" and ui.cards.size() == 3, "level-up cards open")
     check(game.state == game.State.LEVEL_UP, "state machine enters LEVEL_UP")

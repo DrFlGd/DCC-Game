@@ -182,8 +182,8 @@ func _test_meter(config: Dictionary) -> void:
     check(float(ShowRules.take_damage(state, 2, true, config)["drop"]) == 3.0, "status ticks: per-HP only")
     check(float(ShowRules.take_damage(state, 999, false, config)["after"]) == 0.0, "the meter floors at 0")
     # Rewards: seconds per tier on a clear, the floor score, the bonus.
-    check(ShowRules.clear_seconds(0, config) == 0.0 and ShowRules.clear_seconds(3, config) == 7.0
-        and ShowRules.clear_seconds(4, config) == 10.0, "room clear seconds by tier")
+    check(ShowRules.clear_seconds(0, config) == 0.0 and ShowRules.clear_seconds(3, config) == 3.0
+        and ShowRules.clear_seconds(4, config) == 5.0, "room clear seconds by tier")
     var scored: Dictionary = ShowRules.new_state(config)
     scored["rating"] = 70.0
     ShowRules.record_room(scored, 1)
@@ -590,7 +590,7 @@ func _test_rewards(game, rs: Node, events: Node) -> void:
     for entry in rs.clock_ledger.slice(size):
         if String(entry["source"]) == "ratings":
             ratings_time += float(entry["amount"])
-    check(ratings_time == 7.0 or ratings_time == 10.0, "MUST-SEE clears buy 7 s (+%s)" % ratings_time)
+    check(ratings_time == 3.0 or ratings_time == 5.0, "MUST-SEE clears buy 3 s (+%s)" % ratings_time)
     check(float(rs.show["floor"]["time_earned"]) == ratings_time, "the show records the time it earned")
     check(Array(rs.show["floor"]["room_ratings"]).size() == 1, "the clear is a floor-score sample")
     # The exit: credits by the floor's show score and a pick on the next floor.

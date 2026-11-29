@@ -404,7 +404,7 @@
     ],
     "budget": {
       "base": 14,
-      "per_depth": 5,
+      "per_depth": 6,
       "tolerance": 0.1,
       "attempts": 12
     },
@@ -560,7 +560,7 @@
     "boss_pool": [
       {
         "min_depth": 1,
-        "max_depth": 2,
+        "max_depth": 1,
         "options": [
           {
             "id": "armored_brute"
@@ -568,8 +568,22 @@
         ]
       },
       {
+        "min_depth": 2,
+        "max_depth": 2,
+        "options": [
+          {
+            "id": "armored_brute",
+            "rematch": {
+              "hp_mult": 1.1,
+              "damage_add": 1,
+              "pause_mult": 1.0
+            }
+          }
+        ]
+      },
+      {
         "min_depth": 3,
-        "max_depth": 4,
+        "max_depth": 3,
         "options": [
           {
             "id": "sump_warden"
@@ -577,11 +591,39 @@
         ]
       },
       {
+        "min_depth": 4,
+        "max_depth": 4,
+        "options": [
+          {
+            "id": "sump_warden",
+            "rematch": {
+              "hp_mult": 1.15,
+              "damage_add": 2,
+              "pause_mult": 0.8
+            }
+          }
+        ]
+      },
+      {
         "min_depth": 5,
-        "max_depth": 9999,
+        "max_depth": 5,
         "options": [
           {
             "id": "grand_marquee"
+          }
+        ]
+      },
+      {
+        "min_depth": 6,
+        "max_depth": 9999,
+        "options": [
+          {
+            "id": "grand_marquee",
+            "rematch": {
+              "hp_mult": 1.15,
+              "damage_add": 1,
+              "pause_mult": 0.8
+            }
           }
         ]
       }
@@ -847,7 +889,7 @@
       "resistances": {},
       "sprite": "rat",
       "level": 1,
-      "hp": 16,
+      "hp": 22,
       "ac": 12,
       "xp": 25,
       "abilities": [],
@@ -911,7 +953,7 @@
       },
       "sprite": "spitting_rat",
       "level": 1,
-      "hp": 12,
+      "hp": 16,
       "ac": 12,
       "xp": 50,
       "abilities": [
@@ -976,7 +1018,7 @@
       "resistances": {},
       "sprite": "hulking_rat",
       "level": 2,
-      "hp": 38,
+      "hp": 44,
       "ac": 13,
       "xp": 100,
       "abilities": [
@@ -1060,7 +1102,7 @@
       },
       "sprite": "shellback_charger",
       "level": 3,
-      "hp": 32,
+      "hp": 36,
       "ac": 15,
       "xp": 90,
       "abilities": [
@@ -1131,7 +1173,7 @@
       },
       "sprite": "spore_puffer",
       "level": 2,
-      "hp": 26,
+      "hp": 28,
       "ac": 10,
       "xp": 60,
       "abilities": [
@@ -1200,7 +1242,7 @@
       "resistances": {},
       "sprite": "nest_mother",
       "level": 3,
-      "hp": 36,
+      "hp": 40,
       "ac": 12,
       "xp": 120,
       "abilities": [
@@ -1552,12 +1594,12 @@
       },
       "sprite": "brute_boss",
       "level": 3,
-      "hp": 650,
+      "hp": 520,
       "ac": 15,
       "xp": 250,
       "abilities": [],
       "scores": {
-        "STR": 18,
+        "STR": 12,
         "DEX": 9,
         "CON": 16,
         "INT": 7,
@@ -1606,7 +1648,7 @@
       "abilities": [],
       "scores": {
         "STR": 14,
-        "DEX": 12,
+        "DEX": 16,
         "CON": 16,
         "INT": 8,
         "WIS": 12,
@@ -1648,13 +1690,13 @@
       },
       "sprite": "grand_marquee",
       "level": 7,
-      "hp": 820,
+      "hp": 880,
       "ac": 14,
       "xp": 700,
       "abilities": [],
       "scores": {
         "STR": 14,
-        "DEX": 14,
+        "DEX": 16,
         "CON": 16,
         "INT": 12,
         "WIS": 10,

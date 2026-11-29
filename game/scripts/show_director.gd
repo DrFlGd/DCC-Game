@@ -29,6 +29,7 @@ const Inventory = preload("res://scripts/inventory.gd")
 const ContentDB = preload("res://scripts/content/content_db.gd")
 const LootRules = preload("res://scripts/content/loot_rules.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
+const Loadout = preload("res://scripts/loadout.gd")
 const Layout = preload("res://scripts/room_layout.gd")
 const Fx = preload("res://scripts/fx.gd")
 
@@ -92,7 +93,7 @@ func update(delta: float) -> void:
     var result: Dictionary = ShowRules.advance(show, delta, fighting, is_passive(), config)
     if bool(result.get("combo_reset", false)):
         Events.combo_changed.emit(0, 1.0)
-    _after_change(result)
+    _after_change(_ratings_floor(result))
     var active: Dictionary = challenge()
     if not active.is_empty() and String(active["status"]) == "active" \
             and bool(show["room"].get("fighting", false)):
@@ -147,6 +148,34 @@ func score(kind: String, info: Dictionary = {}, scale: float = 1.0, chain: bool 
     return result
 
 
+## PR 6 perk hook (add_ratings): a flat meter gain that reacts like a
+## style event (tier banner, mid-fight drops) without touching the combo.
+func boost(points: float) -> Dictionary:
+    if points <= 0.0 or RunState.outcome != "running":
+        return {}
+    var result: Dictionary = ShowRules.boost(state(), points, config)
+    _after_change(result)
+    return result
+
+
+## PR 6 ratings_floor stat (Syndication Deal): the meter never sinks below
+## the min of tier `ratings_floor`. Lifts the meter in place and patches
+## `result` (score()'s shape) so _after_change sees the final tier.
+func _ratings_floor(result: Dictionary) -> Dictionary:
+    var floor_tier: int = int(Loadout.player_stats().get("ratings_floor", 0))
+    var list: Array = ShowRules.tiers(config)
+    if floor_tier <= 0 or list.is_empty():
+        return result
+    var low: float = float(list[clampi(floor_tier, 0, list.size() - 1)].get("min", 0))
+    var show: Dictionary = state()
+    if float(show["rating"]) >= low:
+        return result
+    var lifted: Dictionary = ShowRules.boost(show, low - float(show["rating"]), config)
+    result["after"] = lifted["after"]
+    result["tier"] = lifted["tier"]
+    return result
+
+
 ## Reacts to a meter change: tier events, the banner and mid-fight drops.
 func _after_change(result: Dictionary) -> void:
     var before: int = int(result.get("tier_before", 0))
@@ -177,9 +206,13 @@ func _try_drop(reason: String, threshold: float) -> bool:
     var room: Dictionary = state()["room"]
     var rules: Dictionary = SponsorDrops.drop_config(config)
     var hit: Dictionary = room.get("thresholds", {})
-    if hit.has(str(threshold)) or int(room.get("drops", 0)) >= int(rules.get("max_per_room", 2)):
+    # PR 6 sponsor_drop_rate (Sponsor Hotline): +1 crate per room and the
+    # cooldown shrinks to 1 / (1 + rate) per point.
+    var rate: float = maxf(0.0, float(Loadout.player_stats().get("sponsor_drop_rate", 0.0)))
+    var cap: int = int(rules.get("max_per_room", 2)) + int(ceilf(rate))
+    if hit.has(str(threshold)) or int(room.get("drops", 0)) >= cap:
         return false
-    if now - float(room.get("last_drop", -100.0)) < float(rules.get("cooldown", 5.0)):
+    if now - float(room.get("last_drop", -100.0)) < float(rules.get("cooldown", 5.0)) / (1.0 + rate):
         return false
     hit[str(threshold)] = true
     room["thresholds"] = hit
@@ -264,6 +297,12 @@ func open_crate(entry: Dictionary) -> Dictionary:
         "buff":
             StatusSystem.apply("player", {"status": String(contents.get("status", "")),
                 "duration": float(contents.get("seconds", 10.0))}, "sponsor")
+        "perk":
+            # PR 6: a sponsored perk (the sponsor_perk table) joins the passives.
+            var perk: String = String(contents.get("id", ""))
+            var given: Dictionary = Inventory.acquire(perk, Vector2(entry["pos"]))
+            if not bool(given.get("ok", false)):
+                Inventory.add_credits(int(SponsorDrops.drop_config(config).get("credits", [5, 10])[1]))
     var text: String = SponsorDrops.label(contents,
         String(ContentDB.status(String(contents.get("status", ""))).get("name", "")),
         String(Inventory.label(String(contents.get("id", "")))["name"]) if contents.has("id") else "")
@@ -495,7 +534,7 @@ func _on_player_damaged(amount: int, source: String) -> void:
         return
     var result: Dictionary = ShowRules.take_damage(state(), amount, source.begins_with("status:"), config)
     Events.combo_changed.emit(0, 1.0)
-    _after_change(result)
+    _after_change(_ratings_floor(result))
     _observe({"type": "player_damaged", "amount": amount})
 
 

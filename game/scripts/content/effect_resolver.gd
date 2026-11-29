@@ -67,6 +67,23 @@ static func evaluate_condition(condition, context: Dictionary,
             "nearby_enemies_at_least":
                 if int(context.get("nearby_enemies", 0)) < int(value):
                     return false
+            # PR 6 conditions (context keys kill_streak, combo, ratings_tier,
+            # calm_seconds, damage_kind; EffectRunner.context fills them).
+            "kill_streak_at_least":
+                if int(context.get("kill_streak", 0)) < int(value):
+                    return false
+            "combo_at_least":
+                if int(context.get("combo", 0)) < int(value):
+                    return false
+            "ratings_tier_at_least":
+                if int(context.get("ratings_tier", 0)) < int(value):
+                    return false
+            "calm_seconds_at_least":
+                if float(context.get("calm_seconds", 0.0)) < float(value):
+                    return false
+            "damage_kind":
+                if String(context.get("damage_kind", "")) != String(value):
+                    return false
             _:
                 return false
     if rules.has("chance"):
@@ -91,6 +108,9 @@ static func evaluate_condition(condition, context: Dictionary,
 ## "cooldowns" (cooldown_key -> ready time), plus any condition inputs.
 ## The effect's `stacking` caps how many copies of one effect id contribute
 ## (refresh/ignore: 1, stack_count:N: N). Effects still on cooldown are skipped.
+## PR 6: an effect with `scale_by` (combo, ratings_tier or kill_streak, read
+## from the same-named context key) has its magnitude scaled by
+## min(value, scale_cap) through scale_magnitude(); at 0 it contributes nothing.
 ## Returned modifiers are copies of the effect with "effect_id", "source" and "cooldown_key".
 static func collect_modifiers(equipped: Array[Dictionary], trigger: String,
         context: Dictionary) -> Array[Dictionary]:
@@ -125,6 +145,12 @@ static func collect_modifiers(equipped: Array[Dictionary], trigger: String,
                     continue
                 counts[effect_id] = int(counts.get(effect_id, 0)) + 1
                 var modifier: Dictionary = effect.duplicate(true)
+                if effect.has("scale_by"):
+                    var factor: float = minf(float(context.get(String(effect["scale_by"]), 0.0)),
+                        float(effect.get("scale_cap", 99)))
+                    if factor <= 0.0:
+                        continue
+                    scale_magnitude(modifier, factor)
                 if entry.has("magnitude_mult"):
                     scale_magnitude(modifier, float(entry["magnitude_mult"]))
                 modifier["effect_id"] = effect_id

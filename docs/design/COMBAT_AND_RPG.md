@@ -1,6 +1,6 @@
 # Combat and RPG — rules v1
 
-- **Status:** Proposed. The d20 core, six stats, XP/levels, level-up allocation and the basic melee and ranged attacks are **implemented**. Wave 2D implemented §3 (dodge, stamina, movement penalties), the knockback step of §6, §8 (hit feedback) and §9 (D-07 door lock). The gameplay rework's PR 3 (combat feel) replaced the miss rule with the graze rule (§6.1), raised the tempo (§3.1), retuned the telegraph minimums (§10) and the feedback (§8). Wave 2B implemented the weapon patterns (§4.1, §5), statuses on actors (§7), the item side of the damage pipeline (§6) and the D-09 inventory (§12). Wave 2F implemented §11 (skill points, learning rules, active skills, the `use_skill_*` actions and INT scaling). Each section lists its deviations.
+- **Status:** Proposed. The d20 core, six stats, XP/levels, level-up allocation and the basic melee and ranged attacks are **implemented**. Wave 2D implemented §3 (dodge, stamina, movement penalties), the knockback step of §6, §8 (hit feedback) and §9 (D-07 door lock). The gameplay rework's PR 3 (combat feel) replaced the miss rule with the graze rule (§6.1), raised the tempo (§3.1), retuned the telegraph minimums (§10) and the feedback (§8). Wave 2B implemented the weapon patterns (§4.1, §5), statuses on actors (§7), the item side of the damage pipeline (§6) and the D-09 inventory (§12). Wave 2F implemented §11 (skill points, learning rules, active skills, the `use_skill_*` actions and INT scaling). The gameplay rework's PR 6 (builds) replaced the level-up allocation with a pick-1-of-3 perk card, added synergies and build tags (§11), trimmed the inputs to two ability slots and one consumable (§2, §12). Each section lists its deviations.
 - **Last updated:** 2026-11-29
 - **Roadmap:** Phase 1C and 1D
 - **Decisions covered:** D-02 (aim input), D-07 (door lock), D-09 (inventory and resources), D-10 (companions), D-14 (melee ruleset)
@@ -47,23 +47,21 @@ Rows marked *1A* are bound in `project.godot` today. Rows marked *proposed* are 
 
 | Action | Keyboard / mouse | Gamepad | Status |
 | --- | --- | --- | --- |
-| `move_up/down/left/right` | WASD / arrows | Left stick | 1A (the D-pad was removed in 2B and now drives the belt) |
+| `move_up/down/left/right` | WASD / arrows | Left stick | 1A |
 | `aim_up/down/left/right` | (mouse position) | Right stick | **3C** (live; see the aim rules below) |
 | `fire` | LMB (hold repeats) | RT | 1A |
 | `melee` | Space (hold repeats) | RB | 1A |
 | `dodge` | Shift | B | 1A (bound; action implemented in 2D) |
-| `use_item` (active item) | Q | LB | **2B** (live) |
-| `swap_weapon` | Tab | Y | 1A (bound; reserved, see §12) |
+| `ability_1` (ability slot 1: an active skill or the active item) | Q | LB | **PR 6** (was `use_skill_1` Z / LT and `use_item` Q / LB) |
+| `ability_2` (ability slot 2) | F | LT | **PR 6** (was `use_skill_2` X / gamepad X) |
 | `interact` (pick up, shrine, service) | E | A | 1A; 2B adds weapon/active pickups, the loot box and the shop |
+| `use_consumable` (the one consumable slot) | C | X | **PR 6** (was the selected belt slot on D-pad down) |
 | `map` | M | Back/View | 1A (bound; full map in 2E) |
 | `pause` | Esc | Start/Menu | 1A |
-| `restart_seed` / `new_seed` / `debug_level_up` | R / N / F9 | — | 1A. Proposed: R and N only on the summary screen or in debug builds, to avoid accidental restarts |
-| `use_skill_1`, `use_skill_2` (active skills, §11) | Z / X | LT / X | **2F** (live) |
-| `use_consumable` (selected belt slot) | C | D-pad down | **2B** |
-| `next_consumable` (cycle the belt) | V | D-pad right | **2B** |
-| `toggle_log` | L | L3 | 2G |
+| `toggle_log` | L | — | 2G; keyboard-only extra since PR 6, not on the controls screen |
+| `restart_seed` / `new_seed` / `debug_level_up` | R / N / F9 | — | 1A developer keys. Proposed: R and N only on the summary screen or in debug builds, to avoid accidental restarts |
 
-*Implemented (2B), deviation:* one `use_consumable` action plus `next_consumable` instead of six `use_consumable_1..6` actions (number keys stay free for dialogs). The stick clicks were taken (L3 is `toggle_log`), so the belt uses the D-pad, which no longer duplicates the left stick for movement. *Implemented (2F):* `use_skill_1` is Z / LT (axis 4) and `use_skill_2` is X / gamepad X (button 2). Game polls both with a press-edge latch, so a held LT fires once per pull. Free gamepad inputs left: R3, D-pad up/left. `tests/inventory_test.gd` fails if two gameplay actions share a key or button; `tests/skills_test.gd` also checks axis directions.
+*Implemented (PR 6), input trim:* the gameplay set is exactly move, aim, fire, melee, dodge, `ability_1`, `ability_2`, `interact`, `use_consumable`, plus `pause` and `map` (`InputBindings.ACTIONS`; the controls screen lists only these). Removed: `use_item` (the active item now sits in an ability slot, §12), `swap_weapon` (never had a job), `next_consumable` (one consumable slot, §12) and the gamepad L3 binding of `toggle_log`. `use_skill_1` / `use_skill_2` were renamed `ability_1` / `ability_2` and moved to the two most reachable inputs on each device (Q / F, LB / LT). Game polls both with a press-edge latch, so a held LT fires once per pull. Free gamepad inputs: Y, L3, R3 and the whole D-pad (left free for menus). **Migration:** `InputBindings.migrate()` runs on every saved `[input]` section before it is applied (and on `Settings.load_settings`): overrides of `use_skill_1/2` move to `ability_1/2`, overrides of the removed actions are dropped, and a file that still conflicts falls back to the defaults as before, so an old `settings.cfg` never leaves an action unbound or two actions on one input. `tests/inventory_test.gd` fails if two gameplay actions share a key or button; `tests/skills_test.gd` also checks axis directions; `tests/perks_test.gd` covers the migration and the controls screen list.
 
 *Implemented (3C), aim rules* (`Player.resolve_aim`, every simulated frame; tunables in `prototype_rules.json` `input`):
 
@@ -324,12 +322,51 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 ## 11. RPG progression and skills
 
 - **Keep the d20 core:** six abilities, modifier = floor((score − 10) / 2), proficiency +2 rising every 4 levels, 5e-style cumulative XP thresholds, HP 10 + CON mod plus max(1, 6 + CON mod) per level. All of this is implemented in `rpg_rules.gd`, and the state is held in `RunState`.
-- **Level-up (implemented, Wave 2F):** **2 free stat points** (cap 20) **and 1 skill point** (`skills.points_per_level`), in the same overlay (`character_menu.gd` mode `level_up`, `skill_system.gd`).
-  - The overlay lists **every** skill with its rank X/Y, kind, cost, description and the next rank's effects; a rank-up is enabled when `unlock_level ≤ level`, its prerequisites (skill *and* rank) are met, its rank is below `max_rank`, and its `cost` ≤ banked points. Everything else is greyed out with the reason (`SkillSystem.can_learn`).
-  - **Confirm** needs every stat point staged and every skill point spent; **Save for later** banks the skill points instead (they are spent on the pause menu's **Skills** page). A player with nothing learnable can always confirm.
-  - Skills follow the [CONTENT_RULES.md §6](CONTENT_RULES.md#6-items-itemsjson-and-skills-skillsjson) model: `cost`, `unlock_level`, `max_rank`, `prerequisites`, and ranks that replace each other (`RunState.skills` holds `{"id", "rank"}`; `Loadout.current()` carries only the current rank's effects).
-  - A pick emits `Events.skill_learned(id, rank)`; ItemSystem recomputes passive stats in response. A use emits `Events.skill_used(id, rank)`. Telemetry counts `skills_learned` and `skills_used`.
-  - **Deviation:** the overlay shows the whole tree instead of 3 rank-ups drawn with `RunState.rng` (the starter tree has 8 skills, so a draw would hide most of it, and keeping the RNG out of the menu leaves the combat dice untouched). Skill points persist across floors and reset per run. F9 (`debug_level_up`) grants the skill point too.
+- **Level-up (gameplay rework PR 6): pick 1 of 3 cards.** The Wave 2F stat allocation (2 free points and 1 skill point per level, with Confirm / Save for later) is gone: `stat_points_per_level` and `skills.points_per_level` are 0. Each level instead does two things:
+  1. **Auto stat growth.** Two abilities rise by 1 (cap 20), cycled by level from `perks.auto_stats` in `prototype_rules.json`: level 2 DEX + CON, 3 STR + CON, 4 DEX + WIS, 5 STR + INT, 6 CON + CHA, then the cycle repeats (`RunState.auto_stat_growth`). A CON rise heals by the max-HP gain. The level-up toast names the gains.
+  2. **One pick.** The run freezes (state `LEVEL_UP`, the clock stops) and `character_menu.gd` shows `perks.cards` (3) cards built by the pure module `scripts/content/perk_offers.gd`. A multi-level XP award queues one pick per level (`RunState.pending_perk_picks`), shown one after another.
+  - **Cards.** Each card rolls *r*: *r* < `stat_card_chance` (0.12) gives a **stat package** ("Training Montage", one of `perks.stat_packages`, e.g. +2 STR +1 CON; at most one per offer); *r* < 0.12 + `skill_card_chance` (0.12) gives a **skill rank** (a skill whose next rank is learnable now; at most one per offer; picking it learns the rank for free); otherwise a **perk**, drawn without replacement from the lootable passive items (`kind: passive`, not `no_loot`, `min_depth` ≤ depth, below `stack_max`). When no perk is left the card falls back to a stat package.
+  - **Perk weight** = `rarity_weights[rarity]` (common 6, uncommon 4, rare 2, sponsored 0.6, epic 0.5, legendary 0.2) × (1 + `tag_match` (1.0) × the number of the perk's build tags you already own) × `synergy_complete` (2.5) if taking it switches a synergy on, or × `synergy_advance` (1.3) if it leaves a synergy one perk short. So builds snowball gently: a perk sharing two of your tags is 3× as likely, a synergy completer 2.5× more.
+  - **Determinism.** The offer is seeded only by `hash("perk:<run seed>:<level>:<reroll index>")` (`PerkOffers.seed_for`), never `RunState.rng`: opening, rerolling or picking never shifts the combat dice, the same seed shows the same cards for the same picks, and the offer is a pure function of the state, so it can be recomputed at any time (tests and `tools/room_pace.gd` call it directly).
+  - **Reroll.** One per level-up (`rerolls_per_level`), paid in credits: `reroll_cost` 10 + `reroll_cost_per_depth` 5 per floor below the first (10 / 15 / 20 ... credits). It redraws all three cards with the next reroll index. The button shows the price and greys out when you cannot afford it or already rerolled; the counter resets on every pick.
+  - **Card face** (172 × 206 px, legible at 640×360): the rarity as a coloured strip across the top and border (`Inventory.RARITY_COLORS`; sponsored is pink), the kind (PERK / STATS / SKILL), name, build tags, the effect lines, the stack (`2/2` when it would be your second copy), and a teal **COMPLETES: <synergy>** or a dimmer **TOWARD: <synergy>** hint, and the perk's flavour line. Stat packages list `DEX 14 -> 16`; skill ranks list the next rank's effects. Focus starts on the first card; left/right (D-pad, stick, arrows) moves, A / Enter picks, the reroll button sits under the cards. The mouse works too.
+  - A pick emits `Events.perk_chosen(kind, id)` and counts `perks_picked`; a perk goes through `Inventory.acquire` (so `item_picked_up`, `inventory_changed` and the synergy check fire as for a floor pickup). F9 (`debug_level_up`) awards the XP of one level, so it opens a pick too.
+  - **Skills** still follow the [CONTENT_RULES.md §6](CONTENT_RULES.md#6-items-itemsjson-and-skills-skillsjson) model (`unlock_level`, `max_rank`, `prerequisites`, ranks that replace each other) but are now learned only from skill cards (`SkillSystem.learn_free` checks every rule except the point cost). The pause menu's **Skills** page lists the tree and rebinds the two ability slots; it no longer spends points.
+  - **Deviation:** the earlier "draw 3 rank-ups" idea became the general card draw above; rank-ups are one card kind among three.
+- **Perks** are the passive items of [CONTENT_RULES.md §6](CONTENT_RULES.md#6-items-itemsjson-and-skills-skillsjson): 38 lootable ones (50 items in all), each carrying build tags from `ContentDB.PERK_TAGS` (`projectile`, `melee`, `dodge`, `explosive`, `crit`, `kill`, `defense`, `show`, `economy`, `fire`, `bleed`, `orbital`, `chain`, `ricochet`). They come from level-up cards, chests, room rewards, sponsor crates and the boss loot box, and most change behaviour rather than a number:
+
+  | Behaviour | Perks | Where it lives |
+  | --- | --- | --- |
+  | Projectile shape | Ricochet Floor Wax (wall bounces), Heat-Seeking Glue (homing), Snowball Rounds (grow with distance), Bowling-Ball Rounds (big, slow, heavy), Sewing-Needle Rounds (small, fast, rapid), Drill-Bit Tips (pierce), Closing Argument (the last shot of a burst crits) | `combat.gd` projectile update (`bounces`, `homing`, `growth`, `projectile_size`, `last_shot_crit`) |
+  | On-kill bursts | Volatile Name Tags (explode), Shrapnel Coupons (shards), Live Studio Audience (explode at combo 5+), Novelty Vampire Straw (heal from the third kill of a streak) | effect ops `damage` in a radius, `spawn_projectiles`; condition `kill_streak_at_least`, `combo_at_least` |
+  | Orbit and contact | Ceiling Fan Blades (two blades that cut and eat bullets), Linebacker Shoulder Pads (dodge rolls hit) | `build_system.gd` |
+  | Defence | Return Policy (melee swings bat bullets back), Cardboard Cutout (a dodge leaves a decoy), Commercial-Break Shield (shield after 3 s of calm), Spite Battery, Hi-Vis Hazard Vest (melee attackers take 3) | `combat.gd` reflect, the decoy status, `calm_seconds_at_least`, target `attacker` |
+  | Crits | Static Build-Up (crits chain lightning), Second Opinion (crits may stun), Overtime Clause (crits add clock), Hype Glasses (crit faces per ratings tier) | trigger `on_crit`, op `chain_damage`, `scale_by: ratings_tier` |
+  | Dodge | Hot Soles (burning ground along the roll), Energy-Drink Reflexes (a dodge reloads the gun), Knockoff Running Shoes | `spawn_hazard` (ground fire that hurts only enemies), `cooldown_reduction` |
+  | Show and economy | Crowd-Pleaser Trigger (attack speed per combo step), Syndication Deal (ratings never fall below Watchable), Sponsor Hotline (more sponsor crates), Tip Jar, Coupon Book (shop prices), Shop Vac (pickup magnet) | `show_director.gd`, `item_system.gd`, `scale_by: combo`, `grant_credits` |
+  | Hazards and melee | Hazmat Permit (barrels hit harder and never hurt you), Party Favors (melee hits may pop), Serrated Lanyard (bleed) | `prop_system.gd`, `hazards.gd`, statuses |
+
+  Copies stack up to `stack_max` (most perks 1, a dozen 2); the effect's `stacking` decides what a copy adds. `tests/perks_test.gd` drives every lootable perk through a table of probes, one per perk, and checks the observable behaviour.
+- **Synergies** (`game/data/content/synergies.json`, `scripts/content/synergies.gd`): 12 named pairs or triples of build tags. A synergy is on while the owned perks cover each required tag **with a different perk** (one perk tagged `crit` + `chain` does not complete Storm Front alone). Active synergies join the loadout as `syn_` records with their own effects, so they use the same effect model.
+
+  | Synergy | Needs | Does |
+  | --- | --- | --- |
+  | Powder Keg | projectile + explosive | 35 % of your shots burst for 2 around the target |
+  | Pinball Wizard | ricochet + crit | +1 wall bounce and +1 crit face |
+  | Scorched Earth | dodge + fire | every dodge ignites enemies within 40 px |
+  | Blender | orbital + melee | +1 orbiting blade, blades cut 2 harder |
+  | Storm Front | crit + chain | chain lightning jumps 2 more times |
+  | Highlight Reel | crit + show | crits feed the ratings meter |
+  | Bloodbath | kill + defense | every kill grants a 3-point shield for 6 s |
+  | Fragmentation | kill + explosive | every kill throws 4 shrapnel shards |
+  | Mirror Ball | melee + defense | melee swings bat enemy bullets back (twice as hard with Return Policy) |
+  | Golden Parachute | show + economy | kills have a 25 % chance to pay 2 credits |
+  | Fireworks Finale | projectile + explosive + show | kills add 1 s to the clock (4 s internal cooldown) |
+  | Hit and Run | dodge + projectile | after every dodge you fire twice as fast for 1.5 s |
+
+  `BuildSystem.refresh_synergies()` runs on every `inventory_changed`: a newly active synergy emits `Events.synergy_activated(id)`, logs a System line and shows a teal **SYNERGY: NAME** banner with its tags; one that switches off emits `synergy_deactivated`. The pause menu's **Inventory** page lists every synergy above the perks, active ones first and then the closest, each as `[ON]` or with its tags marked owned (`+tag`) or missing (`-tag`). The level-up cards hint at the synergy a perk would complete or advance.
+- **Balance check** (`tools/room_pace.gd --perks none|greedy`, 8 seeds, the human-ish bot that never dodges; the crawler is levelled to 1 / 3 / 4 on arrival at floors 1 / 2 / 3 through the real level-up flow): mean seconds to clear a normal room on floors 1 / 2 / 3 are 13.2 / 16.8 / 19.5 when it takes only stat packages and 13.2 / 16.1 / 16.2 when a greedy picker takes the synergy-completing or most on-tag perk every time (p90 on floor 3: 28.3 → 22.9 s). On whole floors (`--floors`) the greedy build leaves the floor-3 exit with 224 s of 245 on the clock instead of 202 (minimum 194 vs 177), partly from Fireworks Finale's clock seconds. A good build is about 17 % faster by floor 3, which is noticeable without trivialising the floor; PR 8 retunes with playtests.
+- **BuildSystem** (`scripts/build_system.gd`, child of Game) runs the per-frame perk mechanics that are not a single trigger: the kill streak (kills within `perks.kill_streak_window` 3 s of each other; taking damage ends it), calm seconds (since you last dealt or took damage), orbiting blades, dash damage and the pickup magnet. It draws no RNG, so seeded runs replay.
 - **What each ability does** (INT, WIS and CHA are "reserved" in the prototype UI and are activated here):
 
   | Ability | Effect |
@@ -341,7 +378,7 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
   | WIS | Stamina regen +10 % per positive mod; shorter harmful statuses (§7) |
   | CHA | Guild-hall prices −10 % per positive mod; +1 roll on the boss loot box at mod ≥ +3 |
 
-- **Active skills** (`kind: active`, with `cooldown` and `stamina_cost`) are bound to 2 slots (`use_skill_1` Z / LT, `use_skill_2` X / gamepad X; `skills.slots`). Passive skills are always on. *Implemented (2F):* a newly learned active takes the first free slot; the Skills page rebinds them. Using one checks `blocks_actions` (stunned), the slot's cooldown and `RunState.spend_stamina(stamina_cost)`, then runs the current rank's `on_use` effects through `EffectRunner.fire_skill()`, starts the rank's `cooldown` (a rank may override it) and counts `skills_used`. Cooldowns tick only while RUNNING and clear at every floor start. `cooldown_reduction` with `stat: skills` shortens them (Panic Mode's kill refund) and `stat: dodge` shortens the dodge gap. `skl_sidestep` is also a 40 px / 0.18 s dash (`skills.dashes`), through `player.start_dash()` + `combat.on_player_dodged()`, so `on_dodge` fires and its `evasive` status doubles as the dash's i-frames. `skl_mandatory_hype` slows enemies within 80 px, hastes the crawler and (rank 2) shields for 5. The HUD shows both slots with a cooldown sweep and greys a slot whose stamina cost is not affordable.
+- **Active skills** (`kind: active`, with `cooldown` and `stamina_cost`) are bound to 2 ability slots (`ability_1` Q / LB, `ability_2` F / LT; `skills.slots`; PR 6 renamed them from `use_skill_1/2` and folded the active item in, see §12). Passive skills are always on. *Implemented (2F):* a newly learned active takes the first free slot; the Skills page rebinds them. Using one checks `blocks_actions` (stunned), the slot's cooldown and `RunState.spend_stamina(stamina_cost)`, then runs the current rank's `on_use` effects through `EffectRunner.fire_skill()`, starts the rank's `cooldown` (a rank may override it) and counts `skills_used`. Cooldowns tick only while RUNNING and clear at every floor start. `cooldown_reduction` with `stat: skills` shortens them (Panic Mode's kill refund) and `stat: dodge` shortens the dodge gap. `skl_sidestep` is also a 40 px / 0.18 s dash (`skills.dashes`), through `player.start_dash()` + `combat.on_player_dodged()`, so `on_dodge` fires and its `evasive` status doubles as the dash's i-frames. `skl_mandatory_hype` slows enemies within 80 px, hastes the crawler and (rank 2) shields for 5. The HUD shows both slots with a cooldown sweep (or the active item's recharge arc) and greys a slot whose stamina cost is not affordable.
 - **INT scaling (implemented, 2F):** every skill effect carries `magnitude_mult` = 1 + `skills.int_magnitude_per_mod` (0.1) per positive INT modifier (`Loadout.skill_magnitude_mult`, applied by `EffectResolver.scale_magnitude` in `collect_modifiers`). `add`, `heal`, `damage`, `cooldown_reduction` and positive status magnitudes multiply; `multiply` operations scale their distance from 1 (×0.9 → ×0.88 at INT 14); `set` and `grant_ticks` never scale. Item effects are not scaled.
 - **Expected progression (guardrail):**
 
@@ -373,13 +410,28 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 - The inventory is the dictionary `RunState.inventory`, managed by `scripts/inventory.gd`: `melee`, `ranged`, `active` plus `active_state`, `passives` and `consumables` as `[{id, count}]` lists, the `selected` belt slot, `credits` and `effect_cooldowns`. Inventory changes emit `Events.inventory_changed`.
 - Weapon and active swaps need `interact`. The old item drops at the crawler's feet as a pickup.
 - Actives recharge in all three units (`seconds`, `rooms_cleared`, `floors`). `charges` is honoured, and the HUD shows a recharge arc.
-- The belt holds 6 slots. `C` (D-pad down) uses the selected slot, and `V` (D-pad right) moves to the next one. When the belt is full, a new id waits on the floor until `interact` swaps it for the selected slot.
+- *(Superseded by PR 6, below: one consumable slot.)* The belt holds 6 slots. `C` (D-pad down) uses the selected slot, and `V` (D-pad right) moves to the next one. When the belt is full, a new id waits on the floor until `interact` swaps it for the selected slot.
 - Passives and consumables are collected on contact. Weapons, actives and loot boxes need `interact`.
 - **Credits** are the run currency: they come from kills (XP × 0.1, minimum 1) and room clears, and are spent at the guild-hall `shop`.
 - The HUD shows weapons, the active item and the selected belt slot as compact slots in the left room margin, credits and statuses in the top strip (D-16), and a floor tooltip for pickups. The pause menu has an Inventory page.
 - Stamina is Wave 2D's pool (§3). A dodge also applies the `evasive` status for its i-frame window and fires loadout `on_dodge` effects.
-- **Deviation:** `swap_weapon` stays unused.
+- **Deviation:** `swap_weapon` stays unused (removed in PR 6).
 - **Deviation:** a passive already at `stack_max` stays on the floor instead of being picked up.
+
+**Gameplay rework PR 6 (D-09 updated), current rules:**
+
+| Slot | Count | Rules |
+| --- | ---: | --- |
+| Melee, ranged weapon | 1 each | Unchanged: `interact` swaps, the old weapon drops |
+| Ability slots | 2 | Each holds a learned active skill **or** the active item (`RunState.skill_slots`, `SkillSystem.slots()`). The held active item always sits in exactly one slot: the first empty one, else slot 2 (the skill there is unslotted but stays learned; the Skills page rebinds it). `ability_1` / `ability_2` use whatever the slot holds; the active item keeps its recharge rules and `charges`. A pickup prompt says which slot it would take ("[E] Take X (replaces Y on ability 2)") |
+| Perks | unlimited | The passive items (§11), copies up to `stack_max` |
+| Consumable | **1** slot | `inventory.consumable_slots` 1 (was 6). The slot stacks one id to its `stack_max`; `use_consumable` (C / X) uses it. Another id waits on the floor with "[E] Swap X for Y"; the old stack drops where you stand. `next_consumable` is gone |
+| Stamina | 100 | Unchanged |
+
+- **Why:** the old layout spread four "use" actions (active item, two skills, belt plus belt cycling) over the controller, and the six-slot belt was rarely more than two deep. One consumable slot and two ability slots keep every action on a face button or shoulder, and the active item competes with skills for a slot, which is a real choice.
+- **Rarity** (CONTENT_RULES §2) gains `sponsored` (pink `#ff7ad9`): perks from the show's sponsors. The depth curve gives it no weight, so ordinary room drops never roll it; the boss loot box, challenge, secret-room and ratings-bonus tables add a flat `sponsored` weight (`rarity_flat`), sponsor crates can hold a perk from the `sponsor_perk` table, and level-up cards draw it at weight 0.6.
+- **Pickup card:** the NEW ITEM / NEW PERK card is a compact 150 × 40 px strip at the room's top-left corner (rarity edge, name, tags, the first effect line wrapped to two lines with an ellipsis), so it no longer runs off the right edge or collides with the toast feed.
+- `swap_weapon` was removed (open question 8 is closed: no spare weapon slot).
 
 ## 13. Companions — D-10
 
@@ -435,4 +487,4 @@ Deviations from the earlier foundation notes:
 5. Should active items recharge by time or by room clear? (Default: time; content can opt into charges.)
 6. Should gamepad aim assist ship? (Default: off; an 8° option is a later candidate.)
 7. Should the level cap stay at 20 when the slice tops out at about 7? (Default: yes; no change needed.)
-8. Should there be a spare weapon slot that `swap_weapon` cycles? (Default: no for the slice; keep the action reserved.)
+8. ~~Should there be a spare weapon slot that `swap_weapon` cycles?~~ Resolved in PR 6: no; `swap_weapon` was removed.

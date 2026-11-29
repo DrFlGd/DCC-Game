@@ -8,16 +8,40 @@ const Resolver = preload("res://scripts/content/effect_resolver.gd")
 
 const CONTENT_DIR := "res://data/content/"
 const SCHEMA_VERSION := 1
-const FILES := ["effects.json", "weapons.json", "items.json", "skills.json", "loot_tables.json"]
-const RARITIES := ["common", "uncommon", "rare", "epic", "legendary"]
+const FILES := ["effects.json", "weapons.json", "items.json", "skills.json", "loot_tables.json",
+    "synergies.json"]
+## Gameplay rework PR 6: `sponsored` is the perk rarity that only sponsor
+## crates, the boss loot box and level-up cards (rarely) hand out; the depth
+## curve gives it no weight, so ordinary tables never roll it.
+const RARITIES := ["common", "uncommon", "rare", "epic", "legendary", "sponsored"]
+## PR 6 adds `on_crit` (one of your attacks lands a critical hit; fires after
+## on_hit).
 const TRIGGERS := ["passive", "on_hit", "on_kill", "on_damage_taken", "on_room_enter",
-    "on_room_clear", "on_use", "on_dodge", "on_level_up", "periodic"]
-const TARGETS := ["self", "target", "enemies_in_radius", "projectile"]
+    "on_room_clear", "on_use", "on_dodge", "on_level_up", "periodic", "on_crit"]
+## PR 6 adds `attacker` (the enemy whose strike or bullet hurt you; on_damage_taken).
+const TARGETS := ["self", "target", "enemies_in_radius", "projectile", "attacker"]
+## PR 6 adds spawn_projectiles (shards), spawn_hazard (ground fire that only
+## hurts enemies), chain_damage (lightning jumping between enemies),
+## grant_credits and add_ratings.
 const OPERATIONS := ["add", "multiply", "set", "heal", "damage", "apply_status",
-    "grant_time", "spawn_projectile_modifier", "cooldown_reduction"]
+    "grant_time", "spawn_projectile_modifier", "cooldown_reduction", "spawn_projectiles",
+    "spawn_hazard", "chain_damage", "grant_credits", "add_ratings"]
+## PR 6 adds kill_streak_at_least, combo_at_least, ratings_tier_at_least,
+## calm_seconds_at_least and damage_kind.
 const CONDITION_KEYS := ["hp_below_pct", "hp_above_pct", "chance", "target_tag", "weapon_tag",
     "status_present", "status_absent", "slot", "clock_below", "depth_at_least", "room_kind",
-    "nearby_enemies_at_least"]
+    "nearby_enemies_at_least", "kill_streak_at_least", "combo_at_least", "ratings_tier_at_least",
+    "calm_seconds_at_least", "damage_kind"]
+## PR 6: what a passive stat effect's magnitude may scale with (`scale_by`,
+## capped by `scale_cap`): the ratings combo, the ratings tier index or the
+## current kill streak.
+const SCALE_BY := ["combo", "ratings_tier", "kill_streak"]
+const DAMAGE_KINDS := ["strike", "projectile", "hazard", "status"]
+## PR 6: the build tags perks (passive items) carry and synergies require.
+const PERK_TAGS := ["projectile", "melee", "dodge", "explosive", "crit", "kill", "defense",
+    "show", "economy", "fire", "bleed", "orbital", "chain", "ricochet"]
+## PR 6: rarities a perk (passive item) may have.
+const PERK_RARITIES := ["common", "uncommon", "rare", "sponsored", "epic", "legendary"]
 const SLOTS := ["melee", "ranged"]
 const PATTERNS := {"melee": ["arc", "thrust", "spin"], "ranged": ["single", "spread", "burst", "beam"]}
 const WEAPON_ABILITIES := ["STR", "DEX"]
@@ -30,7 +54,8 @@ const LOOT_CONTEXTS := ["room_normal_clear", "treasure_room", "boss_kill", "guil
 const STATUS_KINDS := ["buff", "debuff"]
 const STATUS_PERIODIC := ["none", "damage", "heal"]
 const STATUS_FLAGS := ["blocks_actions", "absorbs_damage", "invulnerable", "untargetable"]
-const PREFIXES := {"effects": "fx_", "weapons": "wpn_", "items": "itm_", "skills": "skl_"}
+const PREFIXES := {"effects": "fx_", "weapons": "wpn_", "items": "itm_", "skills": "skl_",
+    "synergies": "syn_"}
 const WEAPON_KEYS := ["id", "name", "slot", "attack_pattern", "damage_die", "damage_bonus",
     "ability", "cooldown", "knockback", "pierce", "tags", "rarity", "min_depth", "effects",
     "sprite", "description", "adaptation_type"]
@@ -63,6 +88,7 @@ static func load_all() -> Dictionary:
         "weapons": docs["weapons.json"].get("weapons", []),
         "items": docs["items.json"].get("items", []),
         "skills": docs["skills.json"].get("skills", []),
+        "synergies": docs["synergies.json"].get("synergies", []),
         "loot": docs["loot_tables.json"],
         "load_problems": problems
     }
@@ -85,7 +111,7 @@ static func reload() -> Dictionary:
 ## (validate() reports duplicates).
 static func build_index(db: Dictionary) -> Dictionary:
     var index: Dictionary = {}
-    for kind in ["statuses", "effects", "weapons", "items", "skills"]:
+    for kind in ["statuses", "effects", "weapons", "items", "skills", "synergies"]:
         var by_id: Dictionary = {}
         for record in db.get(kind, []):
             if record is Dictionary and record.has("id") and not by_id.has(String(record["id"])):
@@ -105,6 +131,9 @@ static func skill(id: String, db: Dictionary = {}) -> Dictionary:
 static func effect(id: String, db: Dictionary = {}) -> Dictionary:
     return _lookup("effects", id, db)
 
+static func synergy(id: String, db: Dictionary = {}) -> Dictionary:
+    return _lookup("synergies", id, db)
+
 static func status(id: String, db: Dictionary = {}) -> Dictionary:
     return _lookup("statuses", id, db)
 
@@ -114,7 +143,7 @@ static func loot_table(id: String, db: Dictionary = {}) -> Dictionary:
 
 ## Looks up a weapon, item or skill by its id prefix.
 static func record(id: String, db: Dictionary = {}) -> Dictionary:
-    for kind in ["weapons", "items", "skills", "effects"]:
+    for kind in ["weapons", "items", "skills", "effects", "synergies"]:
         if id.begins_with(String(PREFIXES[kind])):
             return _lookup(kind, id, db)
     return {}
@@ -127,7 +156,8 @@ static func loadout_entry(id: String, rank: int = 1, stacks: int = 1, db: Dictio
     if data.is_empty():
         return {}
     var effects: Array = data.get("effects", [])
-    var kind: String = "weapon" if id.begins_with("wpn_") else ("item" if id.begins_with("itm_") else "skill")
+    var kind: String = "weapon" if id.begins_with("wpn_") else ("item" if id.begins_with("itm_")
+        else ("synergy" if id.begins_with("syn_") else "skill"))
     if kind == "skill":
         var ranks: Array = data.get("ranks", [])
         var chosen: int = clampi(rank, 1, maxi(1, ranks.size()))
@@ -171,6 +201,13 @@ static func weapon_base_stats(weapon_record: Dictionary) -> Dictionary:
         stats["projectile_speed"] = float(weapon_record.get("projectile_speed", 215))
         stats["projectile_count"] = int(weapon_record.get("projectile_count", 1))
         stats["spread_degrees"] = float(weapon_record.get("spread_degrees", 0))
+        # PR 6 projectile behaviour (perks): wall bounces, homing turn rate
+        # (x180 degrees/s), growth (+1 damage and +25 % size per 100 px) and
+        # the size multiplier.
+        stats["bounces"] = 0
+        stats["homing"] = 0.0
+        stats["growth"] = 0.0
+        stats["projectile_size"] = 1.0
     return stats
 
 ## Resolves a weapon into numbers main.gd already understands, via rpg_rules.gd:
@@ -214,6 +251,10 @@ static func attack_profile(weapon_record: Dictionary, scores: Dictionary, level:
         profile["ttl"] = float(stats["range"]) / speed if speed > 0.0 else 0.0
         profile["burst_count"] = int(weapon_record.get("burst_count", 1))
         profile["burst_interval"] = float(weapon_record.get("burst_interval", 0.0))
+        profile["bounces"] = maxi(0, int(stats["bounces"]))
+        profile["homing"] = maxf(0.0, float(stats["homing"]))
+        profile["growth"] = maxf(0.0, float(stats["growth"]))
+        profile["projectile_size"] = clampf(float(stats["projectile_size"]), 0.3, 4.0)
     return profile
 
 ## Converts a full arc width in degrees to the dot-product test main.gd uses
@@ -283,7 +324,7 @@ static func validate(db: Dictionary) -> Array[String]:
     if stats.is_empty():
         problems.append("effects.json: stats vocabulary is empty")
     var ids: Dictionary = {}
-    for kind in ["statuses", "effects", "weapons", "items", "skills"]:
+    for kind in ["statuses", "effects", "weapons", "items", "skills", "synergies"]:
         ids[kind] = _collect_ids(db.get(kind, []), kind, problems)
     for status_record in db.get("statuses", []):
         _validate_status(status_record, stats, problems)
@@ -302,6 +343,8 @@ static func validate(db: Dictionary) -> Array[String]:
             skill_by_id[String(skill_record.get("id", ""))] = skill_record
     for skill_record in db.get("skills", []):
         _validate_skill(skill_record, effect_by_id, skill_by_id, problems)
+    for synergy_record in db.get("synergies", []):
+        _validate_synergy(synergy_record, effect_by_id, problems)
     var cycle: Array[String] = find_prerequisite_cycle(db.get("skills", []))
     if not cycle.is_empty():
         problems.append("skills: prerequisite cycle %s" % " -> ".join(cycle))
@@ -376,6 +419,13 @@ static func _validate_effect(entry: Dictionary, db: Dictionary, status_ids: Dict
         _check_range(entry, "interval", 0.1, 600.0, label, problems)
     if target == "enemies_in_radius":
         _check_range(entry, "radius", 8.0, 544.0, label, problems)
+    if target == "attacker" and trigger != "on_damage_taken":
+        problems.append("%s: target attacker needs trigger on_damage_taken" % label)
+    if entry.has("scale_by"):
+        _check_enum(entry["scale_by"], SCALE_BY, label, "scale_by", problems)
+        _check_range(entry, "scale_cap", 1.0, 99.0, label, problems, true)
+        if trigger != "passive" or not ["add", "multiply", "spawn_projectile_modifier"].has(operation):
+            problems.append("%s: scale_by is only for passive add/multiply effects" % label)
     if entry.has("die"):
         if not ["heal", "damage"].has(operation):
             problems.append("%s: die is only allowed on heal/damage" % label)
@@ -434,6 +484,40 @@ static func _validate_effect(entry: Dictionary, db: Dictionary, status_ids: Dict
                 problems.append("%s: unknown cooldown key '%s'" % [label, entry.get("stat", "")])
             if magnitude <= 0.0 or magnitude > 60.0:
                 problems.append("%s: cooldown_reduction magnitude must be in (0, 60] seconds" % label)
+        "spawn_projectiles":
+            # magnitude = the shard damage die.
+            _check_range(entry, "magnitude", 1.0, 20.0, label, problems, true)
+            _check_range(entry, "count", 1.0, 12.0, label, problems, true)
+            _check_range(entry, "speed", 40.0, 600.0, label, problems)
+            _check_range(entry, "range", 16.0, 600.0, label, problems)
+            if target == "projectile":
+                problems.append("%s: spawn_projectiles cannot target a projectile" % label)
+        "spawn_hazard":
+            # magnitude = damage per activation (0 with a status is allowed).
+            if magnitude < 0.0 or magnitude > 99.0:
+                problems.append("%s: spawn_hazard magnitude must be 0..99" % label)
+            _check_range(entry, "radius", 4.0, 96.0, label, problems)
+            _check_range(entry, "duration", 0.1, 20.0, label, problems)
+            _check_range(entry, "interval", 0.1, 5.0, label, problems)
+            if entry.has("count"):
+                _check_range(entry, "count", 1.0, 8.0, label, problems, true)
+            if entry.has("status") and not status_ids.has(status_key):
+                problems.append("%s: unknown status '%s'" % [label, status_key])
+        "chain_damage":
+            if magnitude < 1.0 or magnitude > 99.0:
+                problems.append("%s: chain_damage magnitude must be 1..99" % label)
+            _check_range(entry, "jumps", 1.0, 10.0, label, problems, true)
+            _check_range(entry, "radius", 8.0, 544.0, label, problems)
+            if target != "target":
+                problems.append("%s: chain_damage must start at the target" % label)
+            if entry.has("status") and not status_ids.has(status_key):
+                problems.append("%s: unknown status '%s'" % [label, status_key])
+        "grant_credits":
+            if target != "self" or magnitude < 1.0 or magnitude > 50.0 or magnitude != floorf(magnitude):
+                problems.append("%s: grant_credits targets self with whole credits 1..50" % label)
+        "add_ratings":
+            if target != "self" or magnitude <= 0.0 or magnitude > 20.0:
+                problems.append("%s: add_ratings targets self with 0 < points <= 20" % label)
 
 static func _validate_condition(condition, label: String, status_ids: Dictionary,
         problems: Array[String]) -> void:
@@ -463,6 +547,17 @@ static func _validate_condition(condition, label: String, status_ids: Dictionary
             "target_tag", "weapon_tag", "room_kind":
                 if not value is String or String(value).is_empty():
                     problems.append("%s: condition.%s must be a non-empty string" % [label, key])
+            "kill_streak_at_least", "combo_at_least":
+                if not _is_number(value) or float(value) < 1.0 or float(value) > 99.0:
+                    problems.append("%s: condition.%s must be 1..99" % [label, key])
+            "ratings_tier_at_least":
+                if not _is_number(value) or float(value) < 0.0 or float(value) > 9.0:
+                    problems.append("%s: condition.ratings_tier_at_least must be 0..9" % label)
+            "calm_seconds_at_least":
+                if not _is_number(value) or float(value) < 0.1 or float(value) > 60.0:
+                    problems.append("%s: condition.calm_seconds_at_least must be 0.1..60" % label)
+            "damage_kind":
+                _check_enum(value, DAMAGE_KINDS, label, "condition.damage_kind", problems)
             _:
                 problems.append("%s: unknown condition key '%s'" % [label, key])
 
@@ -564,6 +659,18 @@ static func _validate_item(entry, effect_by_id: Dictionary, problems: Array[Stri
         "passive":
             if uses > 0:
                 problems.append("%s: passive items cannot have on_use effects" % label)
+            # PR 6: every lootable passive is a perk: at least one build tag
+            # and a perk rarity.
+            if not Array(entry.get("tags", [])).has("no_loot"):
+                var tagged := false
+                for tag in entry.get("tags", []):
+                    tagged = tagged or PERK_TAGS.has(String(tag))
+                if not tagged:
+                    problems.append("%s: perks need at least one build tag (%s)" % [label,
+                        ", ".join(PERK_TAGS)])
+                _check_enum(entry.get("rarity"), PERK_RARITIES, label, "perk rarity", problems)
+    if kind != "passive" and String(entry.get("rarity", "")) == "sponsored":
+        problems.append("%s: only perks (passives) can be sponsored" % label)
     for flag in entry.get("balance_flags", []):
         if not flag is String:
             problems.append("%s: balance_flags must be strings" % label)
@@ -618,6 +725,36 @@ static func _validate_skill(entry, effect_by_id: Dictionary, skill_by_id: Dictio
             if needed_rank < 1 or needed_rank > int(skill_by_id[needed].get("max_rank", 1)):
                 problems.append("%s: prerequisite rank %d exceeds %s max_rank" % [label, needed_rank, needed])
 
+## PR 6: a synergy needs a name, a description, 2..3 distinct build tags
+## (each must be covered by a different owned perk) and at least one effect.
+static func _validate_synergy(entry, effect_by_id: Dictionary, problems: Array[String]) -> void:
+    if not entry is Dictionary:
+        return
+    var label: String = String(entry.get("id", "?"))
+    for key in ["id", "name", "requires", "effects", "description", "adaptation_type"]:
+        if not entry.has(key):
+            problems.append("%s: missing %s" % [label, key])
+    _require_string(entry, "name", label, problems)
+    _require_string(entry, "description", label, problems)
+    _check_enum(entry.get("adaptation_type"), ADAPTATION_TYPES, label, "adaptation_type", problems)
+    var requires = entry.get("requires", [])
+    if not requires is Array or requires.size() < 2 or requires.size() > 3:
+        problems.append("%s: requires must list 2..3 build tags" % label)
+        requires = requires if requires is Array else []
+    var seen: Dictionary = {}
+    for tag in requires:
+        _check_enum(tag, PERK_TAGS, label, "requires", problems)
+        if seen.has(String(tag)):
+            problems.append("%s: requires repeats '%s'" % [label, tag])
+        seen[String(tag)] = true
+    _check_effect_refs(entry.get("effects"), label, effect_by_id, problems)
+    if entry.get("effects", []) is Array and entry.get("effects", []).is_empty():
+        problems.append("%s: synergies need at least one effect" % label)
+    for ref in entry.get("effects", []) if entry.get("effects", []) is Array else []:
+        var fx: Dictionary = effect_by_id.get(String(ref), {})
+        if String(fx.get("trigger", "")) == "on_use":
+            problems.append("%s: synergy effect '%s' cannot be on_use" % [label, ref])
+
 static func _validate_loot(db: Dictionary, ids: Dictionary, problems: Array[String]) -> void:
     var loot: Dictionary = db.get("loot", {})
     if Array(loot.get("rarity_order", [])) != RARITIES:
@@ -670,6 +807,12 @@ static func _validate_loot(db: Dictionary, ids: Dictionary, problems: Array[Stri
             _check_enum(rarity, RARITIES, label, "rarity_multipliers", problems)
             if float(table["rarity_multipliers"][rarity]) < 0.0:
                 problems.append("%s: negative multiplier for %s" % [label, rarity])
+        # PR 6: flat rarity weights added on top of curve x multiplier (how
+        # sponsor crates and the boss box reach the `sponsored` rarity).
+        for rarity in table.get("rarity_flat", {}).keys():
+            _check_enum(rarity, RARITIES, label, "rarity_flat", problems)
+            if float(table["rarity_flat"][rarity]) < 0.0:
+                problems.append("%s: negative flat weight for %s" % [label, rarity])
         var sources: Array = table.get("sources", [])
         if sources.is_empty():
             problems.append(label + ": needs at least one source")

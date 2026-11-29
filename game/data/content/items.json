@@ -103,8 +103,8 @@
       "rarity": "common",
       "min_depth": 1,
       "effects": [
-        "fx_ac_plus_1",
-        "fx_max_hp_plus_4"
+        "fx_thorns_3",
+        "fx_ac_plus_1"
       ],
       "cooldown": 0,
       "cooldown_unit": "seconds",
@@ -112,12 +112,12 @@
       "stack_max": 2,
       "tags": [
         "defense",
-        "armor"
+        "melee"
       ],
       "sprite": "res://assets/items/hazard_vest/sprite.png",
-      "description": "Highly visible. Monsters can see you coming from three rooms away. On the other hand, so can the medics. There are no medics.",
+      "description": "A high-visibility vest wired to a car battery. Anything that hits you up close gets a jolt back, and the reflective strips still help.",
       "adaptation_type": "original",
-      "synergy_notes": "Juggernaut staple. Stacks with Iron Gut for a tanky STR build.",
+      "synergy_notes": "Thorns: melee strikes on you deal 3 back (2 copies stack to 6). Pairs with Bloodbath (kill + defense) and Mirror Ball (melee + defense).",
       "value": 25
     },
     {
@@ -135,6 +135,7 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
+        "dodge",
         "mobility"
       ],
       "sprite": "res://assets/items/knockoff_sneakers/sprite.png",
@@ -157,8 +158,8 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "bleed",
-        "melee"
+        "melee",
+        "bleed"
       ],
       "sprite": "res://assets/items/serrated_lanyard/sprite.png",
       "description": "Your sponsor badge now hangs from a strip of razor wire. Networking has never been so cutting-edge.",
@@ -180,8 +181,8 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "fire",
-        "ranged"
+        "projectile",
+        "fire"
       ],
       "sprite": "res://assets/items/lighter_bandolier/sprite.png",
       "description": "Twelve tiny bottles of accelerant strapped across your chest. Fire safety officers would like a word. They are all on fire.",
@@ -193,23 +194,23 @@
       "id": "itm_ricochet_wax",
       "name": "Ricochet Floor Wax",
       "kind": "passive",
-      "rarity": "rare",
-      "min_depth": 2,
+      "rarity": "uncommon",
+      "min_depth": 1,
       "effects": [
-        "fx_projectile_pierce_plus_1"
+        "fx_bounce_plus_1"
       ],
       "cooldown": 0,
       "cooldown_unit": "seconds",
       "charges": 0,
-      "stack_max": 1,
+      "stack_max": 2,
       "tags": [
         "projectile",
-        "ranged"
+        "ricochet"
       ],
       "sprite": "res://assets/items/ricochet_wax/sprite.png",
-      "description": "Industrial-grade polish applied to every projectile you own. They now glide through the first thing they hit, out of sheer momentum.",
+      "description": "Industrial-grade polish for every projectile you own. Shots that meet a wall now bounce off it instead of giving up.",
       "adaptation_type": "original",
-      "synergy_notes": "Kiter build: +1 pierce on all projectiles. Best with the crossbow or staple rifle.",
+      "synergy_notes": "Ricochet: +1 wall bounce per copy (2 max). Pinball Wizard (ricochet + crit).",
       "value": 70
     },
     {
@@ -226,8 +227,8 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "retaliation",
-        "defense"
+        "defense",
+        "explosive"
       ],
       "sprite": "res://assets/items/spite_battery/sprite.png",
       "description": "Stores the energy of every insult you have ever endured. Getting hit tops it up. It never needs charging.",
@@ -242,19 +243,20 @@
       "rarity": "common",
       "min_depth": 1,
       "effects": [
-        "fx_heal_on_kill_2"
+        "fx_streak_heal"
       ],
       "cooldown": 0,
       "cooldown_unit": "seconds",
       "charges": 0,
       "stack_max": 2,
       "tags": [
-        "sustain"
+        "kill",
+        "defense"
       ],
       "sprite": "res://assets/items/vampire_straw/sprite.png",
-      "description": "A bendy straw with fangs. You are told not to ask what it was used for previously. You ask anyway. You regret it.",
+      "description": "A novelty straw with a suspicious red tint. It only starts working once you are on a roll.",
       "adaptation_type": "original",
-      "synergy_notes": "Universal sustain; strongest with fast-killing builds (scattergun, maul).",
+      "synergy_notes": "Kill streak healing: from the third kill of a streak, +1 HP per kill (2 copies: +2). Bloodbath (kill + defense).",
       "value": 28
     },
     {
@@ -272,8 +274,8 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "risk",
-        "speed"
+        "defense",
+        "risk"
       ],
       "sprite": "res://assets/items/last_gasp_adrenaline/sprite.png",
       "description": "An auto-injector that only fires when your vital signs become 'commercially interesting'.",
@@ -295,7 +297,7 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "collapse",
+        "show",
         "utility"
       ],
       "sprite": "res://assets/items/sponsor_stopwatch/sprite.png",
@@ -324,7 +326,7 @@
       "charges": 0,
       "stack_max": 1,
       "tags": [
-        "achievement",
+        "show",
         "all_rounder"
       ],
       "sprite": "res://assets/items/golden_trophy/sprite.png",
@@ -519,6 +521,653 @@
       "adaptation_type": "original",
       "synergy_notes": "Shrine trade-off only (never in loot or shops).",
       "value": 0
+    },
+    {
+      "id": "itm_drill_bit_tips",
+      "name": "Drill-Bit Tips",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_projectile_pierce_plus_1"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "projectile"
+      ],
+      "sprite": "res://assets/items/drill_bit_tips/sprite.png",
+      "description": "Hardware-store drill bits glued to the front of every round. They go through the first thing they meet and keep going.",
+      "adaptation_type": "original",
+      "synergy_notes": "Pierce +1 per copy (2 max).",
+      "value": 30
+    },
+    {
+      "id": "itm_shrapnel_coupons",
+      "name": "Shrapnel Coupons",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_kill_shards"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "kill",
+        "projectile"
+      ],
+      "sprite": "res://assets/items/shrapnel_coupons/sprite.png",
+      "description": "Clip-out vouchers redeemable for one (1) violent burst of shards upon the bearer's next kill. Every kill. Forever.",
+      "adaptation_type": "original",
+      "synergy_notes": "Kills split into 3 shards (1d4). Shards cannot trigger on-hit effects. Fragmentation (kill + explosive).",
+      "value": 45
+    },
+    {
+      "id": "itm_volatile_name_tags",
+      "name": "Volatile Name Tags",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_kill_blast"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "kill",
+        "explosive"
+      ],
+      "sprite": "res://assets/items/volatile_name_tags/sprite.png",
+      "description": "HELLO MY NAME IS stickers printed on a pressure-sensitive explosive backing. You stick them on the monsters. They do the rest.",
+      "adaptation_type": "original",
+      "synergy_notes": "Enemies explode for 3 within 30px when they die; chain reactions are possible. Powder Keg, Fragmentation.",
+      "value": 50
+    },
+    {
+      "id": "itm_hot_soles",
+      "name": "Hot Soles",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_dodge_fire_trail"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "dodge",
+        "fire"
+      ],
+      "sprite": "res://assets/items/hot_soles/sprite.png",
+      "description": "Insoles from a discontinued line of fire-walking sandals. Every roll scorches the floor where you were.",
+      "adaptation_type": "original",
+      "synergy_notes": "Dodges leave 3 burning patches (2s). Scorched Earth (dodge + fire).",
+      "value": 45
+    },
+    {
+      "id": "itm_cardboard_cutout",
+      "name": "Cardboard Cutout",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_dodge_decoy"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "dodge",
+        "defense"
+      ],
+      "sprite": "res://assets/items/cardboard_cutout/sprite.png",
+      "description": "A life-size standee of you, signed. You leave one behind every time you roll, and the monsters keep falling for it.",
+      "adaptation_type": "original",
+      "synergy_notes": "Dodge leaves a 1.5s decoy (4s cooldown).",
+      "value": 40
+    },
+    {
+      "id": "itm_return_policy",
+      "name": "Return Policy",
+      "kind": "passive",
+      "rarity": "rare",
+      "min_depth": 1,
+      "effects": [
+        "fx_melee_reflect"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "melee",
+        "defense"
+      ],
+      "sprite": "res://assets/items/return_policy/sprite.png",
+      "description": "A laminated store policy card. Swing it at incoming bullets and they go back where they came from, no receipt needed.",
+      "adaptation_type": "original",
+      "synergy_notes": "Melee swings reflect enemy bullets as your own shots. Mirror Ball (melee + defense) doubles their damage.",
+      "value": 70
+    },
+    {
+      "id": "itm_ceiling_fan_blades",
+      "name": "Ceiling Fan Blades",
+      "kind": "passive",
+      "rarity": "rare",
+      "min_depth": 1,
+      "effects": [
+        "fx_orbitals_2",
+        "fx_orbital_damage_3"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "orbital",
+        "melee"
+      ],
+      "sprite": "res://assets/items/ceiling_fan_blades/sprite.png",
+      "description": "Two blades from a ceiling fan that never learned to stop. They circle you now, at head height for most of the dungeon.",
+      "adaptation_type": "original",
+      "synergy_notes": "2 orbiting blades (4 with two copies), 3 damage each. Blender (orbital + melee).",
+      "value": 70
+    },
+    {
+      "id": "itm_static_buildup",
+      "name": "Static Build-Up",
+      "kind": "passive",
+      "rarity": "rare",
+      "min_depth": 1,
+      "effects": [
+        "fx_crit_chain"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "crit",
+        "chain"
+      ],
+      "sprite": "res://assets/items/static_buildup/sprite.png",
+      "description": "You shuffled across the dungeon carpet in wool socks for an hour. Critical hits now discharge into whoever is standing nearby.",
+      "adaptation_type": "original",
+      "synergy_notes": "Crits chain lightning to 2 more enemies (3 dmg). Storm Front (crit + chain).",
+      "value": 70
+    },
+    {
+      "id": "itm_heat_seeking_glue",
+      "name": "Heat-Seeking Glue",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_homing_1"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "projectile"
+      ],
+      "sprite": "res://assets/items/heat_seeking_glue/sprite.png",
+      "description": "A craft glue that wants to be near warm things. Coat your rounds in it and they bend toward the nearest pulse.",
+      "adaptation_type": "original",
+      "synergy_notes": "Shots home in after 0.2s; two copies turn twice as hard.",
+      "value": 50
+    },
+    {
+      "id": "itm_snowball_rounds",
+      "name": "Snowball Rounds",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_growth_1"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "projectile"
+      ],
+      "sprite": "res://assets/items/snowball_rounds/sprite.png",
+      "description": "Rounds wrapped in something that picks up debris in flight. The longer they fly, the bigger and meaner they get.",
+      "adaptation_type": "original",
+      "synergy_notes": "+1 damage and +25% size per 100px travelled. Long rooms reward it.",
+      "value": 45
+    },
+    {
+      "id": "itm_bowling_ball_rounds",
+      "name": "Bowling-Ball Rounds",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_projectile_size_x180",
+        "fx_projectile_speed_x070",
+        "fx_ranged_damage_plus_2",
+        "fx_knockback_plus_20"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "projectile"
+      ],
+      "sprite": "res://assets/items/bowling_ball_rounds/sprite.png",
+      "description": "Your gun has been rechambered for something heavier. Shots are bigger, slower and land like furniture.",
+      "adaptation_type": "original",
+      "synergy_notes": "Big slow shots: size x1.8, speed x0.7, +2 damage, +20 knockback. Opposite of Sewing-Needle Rounds.",
+      "value": 30
+    },
+    {
+      "id": "itm_sewing_needle_rounds",
+      "name": "Sewing-Needle Rounds",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_projectile_size_x060",
+        "fx_projectile_speed_x135",
+        "fx_ranged_cooldown_x080",
+        "fx_ranged_damage_minus_1"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "projectile"
+      ],
+      "sprite": "res://assets/items/sewing_needle_rounds/sprite.png",
+      "description": "A sewing kit's worth of needles fed through the gun. Tiny, fast and relentless.",
+      "adaptation_type": "original",
+      "synergy_notes": "Small fast shots: size x0.6, speed x1.35, fire rate +25%, -1 damage.",
+      "value": 30
+    },
+    {
+      "id": "itm_commercial_break_shield",
+      "name": "Commercial-Break Shield",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_calm_shield"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "defense"
+      ],
+      "sprite": "res://assets/items/commercial_break_shield/sprite.png",
+      "description": "A sponsor-branded force field that only recharges during the ad break, which is whenever nobody is hitting anybody.",
+      "adaptation_type": "original",
+      "synergy_notes": "6-point shield that recharges after 3s out of combat.",
+      "value": 50
+    },
+    {
+      "id": "itm_shop_vac",
+      "name": "Shop Vac",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_magnet_60"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "economy"
+      ],
+      "sprite": "res://assets/items/shop_vac/sprite.png",
+      "description": "A wet-dry vacuum running on spite. Loose credits, orbs and trinkets come to you now.",
+      "adaptation_type": "original",
+      "synergy_notes": "Pulls credits, health orbs and perks from 60px (120 with two).",
+      "value": 25
+    },
+    {
+      "id": "itm_hype_glasses",
+      "name": "Hype Glasses",
+      "kind": "passive",
+      "rarity": "rare",
+      "min_depth": 1,
+      "effects": [
+        "fx_crit_per_tier"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "crit",
+        "show"
+      ],
+      "sprite": "res://assets/items/hype_glasses/sprite.png",
+      "description": "Novelty sunglasses that display the audience count on the inside of the lenses. The bigger the crowd, the better you aim.",
+      "adaptation_type": "original",
+      "synergy_notes": "+1 crit face per ratings tier (max +3). Highlight Reel (crit + show).",
+      "value": 65
+    },
+    {
+      "id": "itm_syndication_deal",
+      "name": "Syndication Deal",
+      "kind": "passive",
+      "rarity": "sponsored",
+      "min_depth": 1,
+      "effects": [
+        "fx_ratings_floor_1"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "show"
+      ],
+      "sprite": "res://assets/items/syndication_deal/sprite.png",
+      "description": "A contract guaranteeing reruns. However badly you play, someone is contractually obliged to keep watching.",
+      "adaptation_type": "original",
+      "synergy_notes": "The ratings meter never drops below Watchable. Sponsor-only.",
+      "value": 90
+    },
+    {
+      "id": "itm_sponsor_hotline",
+      "name": "Sponsor Hotline",
+      "kind": "passive",
+      "rarity": "sponsored",
+      "min_depth": 1,
+      "effects": [
+        "fx_sponsor_drop_rate"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "show",
+        "economy"
+      ],
+      "sprite": "res://assets/items/sponsor_hotline/sprite.png",
+      "description": "A red phone with a direct line to the people who drop crates. They pick up on the first ring now.",
+      "adaptation_type": "original",
+      "synergy_notes": "Sponsor crates: half the cooldown and one more per room. Golden Parachute (show + economy).",
+      "value": 90
+    },
+    {
+      "id": "itm_live_studio_audience",
+      "name": "Live Studio Audience",
+      "kind": "passive",
+      "rarity": "sponsored",
+      "min_depth": 1,
+      "effects": [
+        "fx_combo_kill_blast"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "show",
+        "explosive",
+        "kill"
+      ],
+      "sprite": "res://assets/items/live_studio_audience/sprite.png",
+      "description": "A bleacher of paid extras who cheer so hard that, at a 5x combo and up, your victims spontaneously detonate.",
+      "adaptation_type": "original",
+      "synergy_notes": "Kills explode (4 dmg, 36px) while the combo is 5+. Sponsor-only.",
+      "value": 95
+    },
+    {
+      "id": "itm_overtime_clause",
+      "name": "Overtime Clause",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_crit_time"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "crit",
+        "show"
+      ],
+      "sprite": "res://assets/items/overtime_clause/sprite.png",
+      "description": "Fine print in your contract: every spectacular hit extends the broadcast. The collapse is on the same network.",
+      "adaptation_type": "original",
+      "synergy_notes": "Crits add 1s to the clock, at most once per 3s.",
+      "value": 55,
+      "balance_flags": [
+        "collapse_clock"
+      ]
+    },
+    {
+      "id": "itm_hazmat_permit",
+      "name": "Hazmat Permit",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_barrel_double",
+        "fx_barrel_immune"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "explosive"
+      ],
+      "sprite": "res://assets/items/hazmat_permit/sprite.png",
+      "description": "An official permit to handle explosives, laminated twice. The barrels respect it and you.",
+      "adaptation_type": "original",
+      "synergy_notes": "Explosive barrels deal double damage and never hurt you.",
+      "value": 45
+    },
+    {
+      "id": "itm_crowd_pleaser_trigger",
+      "name": "Crowd-Pleaser Trigger",
+      "kind": "passive",
+      "rarity": "rare",
+      "min_depth": 1,
+      "effects": [
+        "fx_combo_fire_rate",
+        "fx_combo_swing_rate"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "projectile",
+        "show"
+      ],
+      "sprite": "res://assets/items/crowd_pleaser_trigger/sprite.png",
+      "description": "A trigger assembly tuned to the applause meter. The longer the combo, the faster everything you own goes off.",
+      "adaptation_type": "original",
+      "synergy_notes": "Attack rate rises with the ratings combo: -4% ranged / -3% melee cooldown per step, up to 8.",
+      "value": 70
+    },
+    {
+      "id": "itm_closing_argument",
+      "name": "Closing Argument",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_last_shot_crit"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "crit",
+        "projectile"
+      ],
+      "sprite": "res://assets/items/closing_argument/sprite.png",
+      "description": "A lawyer's habit of saving the best point for last, bottled. The final round of every burst is decisive.",
+      "adaptation_type": "original",
+      "synergy_notes": "Last shot of a burst / last pellet of a spread / every 3rd single shot crits.",
+      "value": 50
+    },
+    {
+      "id": "itm_shoulder_pads",
+      "name": "Linebacker Shoulder Pads",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_dash_damage"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "dodge",
+        "melee"
+      ],
+      "sprite": "res://assets/items/shoulder_pads/sprite.png",
+      "description": "Football pads with a bad attitude. Rolling through a monster now counts as a tackle.",
+      "adaptation_type": "original",
+      "synergy_notes": "Dodging through an enemy deals 4 damage (8 with two).",
+      "value": 45
+    },
+    {
+      "id": "itm_party_favors",
+      "name": "Party Favors",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_melee_blast"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "melee",
+        "explosive"
+      ],
+      "sprite": "res://assets/items/party_favors/sprite.png",
+      "description": "A bag of popper charges taped to your melee weapon. Some swings end in confetti and minor structural damage.",
+      "adaptation_type": "original",
+      "synergy_notes": "30% of melee hits pop for 2 damage within 24px. Powder Keg needs a projectile perk.",
+      "value": 45
+    },
+    {
+      "id": "itm_tip_jar",
+      "name": "Tip Jar",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_kill_credit"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 2,
+      "tags": [
+        "economy",
+        "kill"
+      ],
+      "sprite": "res://assets/items/tip_jar/sprite.png",
+      "description": "A jar labelled TIPS strapped to your belt. The audience pays per kill, in small bills.",
+      "adaptation_type": "original",
+      "synergy_notes": "+1 credit per kill (2 with two copies).",
+      "value": 25
+    },
+    {
+      "id": "itm_coupon_book",
+      "name": "Coupon Book",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_shop_discount_25"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "economy"
+      ],
+      "sprite": "res://assets/items/coupon_book/sprite.png",
+      "description": "Two hundred pages of coupons, most expired. The guild shopkeeper honours them out of exhaustion.",
+      "adaptation_type": "original",
+      "synergy_notes": "Guild shop prices -25% (stacks with CHA, capped by the shop's max discount).",
+      "value": 20
+    },
+    {
+      "id": "itm_second_opinion",
+      "name": "Second Opinion",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_crit_stun"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "crit",
+        "melee"
+      ],
+      "sprite": "res://assets/items/second_opinion/sprite.png",
+      "description": "A doctor's note that reads 'patient should lie down'. Critical hits sometimes convince the enemy.",
+      "adaptation_type": "original",
+      "synergy_notes": "Crits have a 35% chance to stun for 0.6s.",
+      "value": 45
+    },
+    {
+      "id": "itm_rabbit_reflexes",
+      "name": "Energy-Drink Reflexes",
+      "kind": "passive",
+      "rarity": "common",
+      "min_depth": 1,
+      "effects": [
+        "fx_dodge_reload"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 1,
+      "tags": [
+        "dodge",
+        "projectile"
+      ],
+      "sprite": "res://assets/items/rabbit_reflexes/sprite.png",
+      "description": "A can of something that is legally not a medication. Every roll ends with your gun already reloaded.",
+      "adaptation_type": "original",
+      "synergy_notes": "Dodging resets your ranged cooldown. Hit and Run (dodge + projectile).",
+      "value": 30
     }
   ]
 }

@@ -24,6 +24,14 @@ extends Node
 ## flash, numbers, shake, death bursts) and then knockback; the dodge hook
 ## on_player_dodged() and the attack movement penalty player_move_multiplier()
 ## live here too. Feedback never touches RunState.rng.
+## Gameplay rework PR 6 (builds): player shots carry the perk projectile
+## stats (bounces off walls, homing after HOMING_DELAY s, growth with distance,
+## size), Closing Argument marks the last shot of a pull as a forced critical
+## (force_crit: the d20 is still rolled, so the RNG order holds), melee swings
+## with the `reflect` stat bat enemy bullets back, `on_crit` fires after
+## on_hit, spawn_shards() / chain_damage() serve the effect runner, enemy
+## strikes pass their attacker and damage_kind to on_damage_taken (thorns), and
+## perk_fx holds the blast / bolt / fire presentation the renderer draws.
 const Contents = preload("res://scripts/room_contents.gd")
 const Enemies = preload("res://scripts/enemy_system.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
@@ -58,6 +66,15 @@ const BEAM_FLASH := 0.08
 const PLAYER_SOURCES := ["player", "status:", "effect:"]
 ## PR 4: damage sources that count as environment kills (enemy_killed_by).
 const ENVIRONMENT_SOURCES := ["env:", "trap:", "hazard:"]
+## PR 6: seconds before a homing shot starts to steer, how far it looks for a
+## target, how long perk effects stay drawn, shard and reflect numbers.
+const HOMING_DELAY := 0.2
+const HOMING_RANGE := 200.0
+const PERK_FX_SECONDS := {"blast": 0.3, "bolt": 0.18, "fire": 0.35, "reflect": 0.2}
+const SHARD_RADIUS := 1.6
+const REFLECT_SPEED := 340.0
+## Single shots per Closing Argument crit (every Nth single shot).
+const SINGLE_SHOT_CRIT_EVERY := 3
 ## Enemy puddle colours by status tag (drawn by hazards.gd).
 const PUDDLE_COLORS := {"poisoned": Color("#9bd34a"), "burning": Color("#ff7a2e"),
     "slowed": Color("#4fa3ff")}
@@ -92,6 +109,11 @@ var props = null
 ## instance_id of the enemy the crawler damaged last (source "player"); the
 ## companion prefers it as a target.
 var last_player_target := ""
+## PR 6: perk presentation {kind: blast | bolt | fire | reflect, pos, to,
+## radius, age, life}; aged in update_projectiles, drawn by RoomRenderer.
+var perk_fx: Array[Dictionary] = []
+## PR 6: orbiting blade positions (BuildSystem keeps them; the renderer draws).
+var orbitals: Array = []
 ## Hit feedback state (fx.gd); RoomRenderer draws it, Game honours its hit-stop.
 var fx = Fx.new()
 ## PR 5: dodge rolls started this run and the roll that last scored a close
@@ -155,6 +177,7 @@ func clear_projectiles() -> void:
     projectiles.clear()
     pending_shots.clear()
     beams.clear()
+    perk_fx.clear()
 
 
 # --- Ground hazards (Wave 2E) -------------------------------------------------
@@ -209,26 +232,43 @@ func player_fire() -> void:
     var profile: Dictionary = Loadout.attack_profile("ranged")
     var aim: Vector2 = player.aim_direction
     _fire_juice(profile, aim)
+    # PR 6 Closing Argument (last_shot_crit): the last projectile of a pull crits.
+    var closer: bool = int(Loadout.player_stats().get("last_shot_crit", 0)) > 0
     match String(profile.get("pattern", "single")):
         "spread":
-            for angle in spread_angles(int(profile["projectile_count"]),
-                    float(profile["spread_degrees"])):
-                _spawn_player_shot(profile, aim.rotated(deg_to_rad(angle)))
+            var angles: Array[float] = spread_angles(int(profile["projectile_count"]),
+                float(profile["spread_degrees"]))
+            for i in range(angles.size()):
+                var pellet: Dictionary = _spawn_player_shot(profile, aim.rotated(deg_to_rad(angles[i])))
+                pellet["force_crit"] = closer and i == angles.size() - 1
         "burst":
-            _spawn_player_shot(profile, _jittered(aim, profile))
-            for i in range(1, maxi(1, int(profile.get("burst_count", 1)))):
+            var total: int = maxi(1, int(profile.get("burst_count", 1)))
+            var first: Dictionary = _spawn_player_shot(profile, _jittered(aim, profile))
+            first["force_crit"] = closer and total == 1
+            for i in range(1, total):
                 pending_shots.append({"delay": float(profile["burst_interval"]) * float(i),
-                    "weapon_id": String(profile["weapon_id"])})
+                    "weapon_id": String(profile["weapon_id"]), "force_crit": closer and i == total - 1})
         "beam":
-            fire_beam(profile, player.world_position, aim)
+            fire_beam(profile, player.world_position, aim, closer and _count_single_shot())
         _:
             # Extra projectiles from modifiers on a no-spread weapon fan 8 degrees apart.
             var count: int = int(profile["projectile_count"])
             var spread: float = float(profile["spread_degrees"])
             if spread <= 0.0 and count > 1:
                 spread = 8.0 * float(count - 1)
-            for angle in spread_angles(count, spread):
-                _spawn_player_shot(profile, aim.rotated(deg_to_rad(angle)))
+            var angles: Array[float] = spread_angles(count, spread)
+            var crit_pull: bool = closer and _count_single_shot()
+            for i in range(angles.size()):
+                var shot: Dictionary = _spawn_player_shot(profile, aim.rotated(deg_to_rad(angles[i])))
+                shot["force_crit"] = crit_pull and i == angles.size() - 1
+
+
+## PR 6: counts a single-shot (or beam) trigger pull; true on every
+## SINGLE_SHOT_CRIT_EVERY-th one (Closing Argument treats three shots as a burst).
+func _count_single_shot() -> bool:
+    var shots: int = int(RunState.build.get("shots", 0)) + 1
+    RunState.build["shots"] = shots
+    return shots % SINGLE_SHOT_CRIT_EVERY == 0
 
 
 ## `feel.juice` from prototype_rules.json (recoil, kicks, low-HP vignette).
@@ -280,7 +320,11 @@ func _spawn_player_shot(profile: Dictionary, direction: Vector2) -> Dictionary:
         "pierce": int(profile["pierce"]), "knockback": float(profile["knockback"]),
         "effects": Array(profile.get("effects", [])).duplicate(),
         "weapon_id": String(profile["weapon_id"]), "slot": "ranged", "hit": {},
-        "crit_range": int(profile.get("crit_range", 1))
+        "crit_range": int(profile.get("crit_range", 1)),
+        # PR 6 perk projectile stats (ContentDB.attack_profile).
+        "bounces": int(profile.get("bounces", 0)), "homing": float(profile.get("homing", 0.0)),
+        "growth": float(profile.get("growth", 0.0)), "size": float(profile.get("projectile_size", 1.0)),
+        "age": 0.0, "travelled": 0.0
     }
     projectiles.append(shot)
     Events.projectile_fired.emit("player", shot)
@@ -290,7 +334,7 @@ func _spawn_player_shot(profile: Dictionary, direction: Vector2) -> Dictionary:
 ## Hitscan beam tick from `origin` along `aim` up to profile.range, stopped by
 ## obstacles; hits up to 1 + pierce enemies in order along the beam. Returns
 ## the enemy dictionaries hit (before the rolls).
-func fire_beam(profile: Dictionary, origin: Vector2, aim: Vector2) -> Array:
+func fire_beam(profile: Dictionary, origin: Vector2, aim: Vector2, force_crit: bool = false) -> Array:
     var obstacles: Dictionary = blocked()
     var reach: float = float(profile.get("range", 200.0))
     var travelled := PLAYER_SHOT_SPAWN
@@ -319,8 +363,10 @@ func fire_beam(profile: Dictionary, origin: Vector2, aim: Vector2) -> Array:
     for foe in hits:
         var index: int = _index_of(foe)
         if index >= 0:
+            var context: Dictionary = _attack_context(profile, "ranged", aim)
+            context["force_crit"] = force_crit
             hit_enemy(index, int(profile["attack_bonus"]), int(profile["die"]),
-                int(profile["damage_bonus"]), _attack_context(profile, "ranged", aim))
+                int(profile["damage_bonus"]), context)
     return hits
 
 
@@ -352,6 +398,40 @@ func player_melee() -> void:
             int(profile["damage_bonus"]), _attack_context(profile, "melee", push))
     if props != null:
         props.on_melee(profile, origin, aim)
+    var reflect: float = float(Loadout.player_stats().get("reflect", 0.0))
+    if reflect > 0.0:
+        reflect_bullets(profile, origin, aim, reflect)
+
+
+## PR 6 (Return Policy): every enemy bullet inside the swing's hit shape
+## (reach + 4 px) turns into a crawler shot flying along the aim at
+## REFLECT_SPEED, with its own dice x `mult` (Mirror Ball doubles it) and the
+## swing's to-hit. Returns how many were reflected.
+func reflect_bullets(profile: Dictionary, origin: Vector2, aim: Vector2, mult: float = 1.0) -> int:
+    var reflected := 0
+    var ranged_id: String = Loadout.Inventory.weapon_id("ranged")
+    for bullet in projectiles:
+        if String(bullet["owner"]) != "enemy":
+            continue
+        var fake := [{"pos": bullet["pos"], "radius": 3.0}]
+        if melee_hits(profile, origin, aim, fake).is_empty():
+            continue
+        bullet["owner"] = "player"
+        bullet["source"] = "player"
+        bullet["slot"] = "ranged"
+        bullet["weapon_id"] = ranged_id
+        bullet["velocity"] = aim * REFLECT_SPEED
+        bullet["ttl"] = maxf(float(bullet["ttl"]), 1.2)
+        bullet["attack_bonus"] = int(profile.get("attack_bonus", 0))
+        bullet["damage_mult"] = maxf(1.0, mult)
+        bullet["hit"] = {}
+        bullet["pierce"] = 0
+        bullet["effects"] = []
+        bullet["reflected"] = true
+        bullet["crit_range"] = int(profile.get("crit_range", 1))
+        add_perk_fx("reflect", bullet["pos"], 8.0)
+        reflected += 1
+    return reflected
 
 
 ## Indices of `foes` a swing hits, in resolution order (pure, for tests).
@@ -446,11 +526,19 @@ func hit_enemy(index: int, to_hit: int, die: int, damage_bonus: int,
     var definition: Dictionary = definition_of(foe)
     var crit_range: int = int(extra.get("crit_range",
         feel.get("hit", {}).get("crit_range_base", 1)))
+    # PR 6: a forced critical (Closing Argument) still rolls its one d20.
+    if bool(extra.get("force_crit", false)):
+        crit_range = 20
     var roll: Dictionary = resolve_hit(RunState.rng, to_hit, int(foe.get("ac", definition["ac"])),
         die, damage_bonus, crit_range)
     var context := {"critical": bool(roll["critical"]), "graze": bool(roll["graze"]),
         "d20": int(roll["d20"]), "source": "player", "index": index}
     context.merge(extra)
+    # PR 6: shards hit as their effect ("effect:<id>"), reflected bullets x mult.
+    if extra.has("source"):
+        context["source"] = String(extra["source"])
+    if float(extra.get("damage_mult", 1.0)) != 1.0:
+        roll["damage"] = maxi(1, int(floorf(float(roll["damage"]) * float(extra["damage_mult"]))))
     if bool(roll["graze"]) and float(context.get("knockback", 0.0)) > 0.0:
         context["knockback"] = float(context["knockback"]) * graze_mult()
     apply_damage(foe, int(roll["damage"]), context)
@@ -565,10 +653,15 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
         last_player_target = String(foe["instance_id"])
     var triggers: bool = bool(context.get("triggers", true))
     if triggers and String(context.get("source", "")) == "player":
-        EffectRunner.fire(self, "on_hit", {"target": foe, "slot": String(context.get("slot", "")),
+        var hit_extra := {"target": foe, "slot": String(context.get("slot", "")),
             "weapon_id": String(context.get("weapon_id", "")), "damage": amount,
-            "origin": Vector2(foe["pos"])}, String(context.get("slot", "")),
+            "origin": Vector2(foe["pos"])}
+        EffectRunner.fire(self, "on_hit", hit_extra, String(context.get("slot", "")),
             String(context.get("weapon_id", "")))
+        # PR 6: on_crit after on_hit, for the crawler's own critical hits.
+        if bool(context.get("critical", false)):
+            EffectRunner.fire(self, "on_crit", hit_extra, String(context.get("slot", "")),
+                String(context.get("weapon_id", "")))
     if int(foe["hp"]) > 0:
         _feedback(foe, amount, context, false)
         _check_phase(foe, definition)
@@ -710,20 +803,39 @@ func _damage_player(amount: int, context: Dictionary) -> int:
     if status != "":
         StatusSystem.apply_default("player", status, source)
     if bool(context.get("triggers", true)):
-        EffectRunner.fire(self, "on_damage_taken", {"damage": applied, "source": source})
+        # PR 6: thorns read the attacker and the damage kind.
+        var kind: String = String(context.get("damage_kind", ""))
+        if kind == "":
+            kind = "status" if from_status else ("hazard" if source.begins_with("hazard:")
+                or source.begins_with("trap:") or source.begins_with("env:") else "")
+        EffectRunner.fire(self, "on_damage_taken", {"damage": applied, "source": source,
+            "attacker": context.get("attacker"), "damage_kind": kind})
     return applied
 
 
 func update_projectiles(delta: float) -> void:
     _update_pending_shots(delta)
+    _age_perk_fx(delta)
     var obstacles: Dictionary = blocked()
     for i in range(projectiles.size() - 1, -1, -1):
         if i >= projectiles.size():
             continue
         var bullet: Dictionary = projectiles[i]
-        bullet["pos"] = Vector2(bullet["pos"]) + Vector2(bullet["velocity"]) * delta
+        var previous: Vector2 = bullet["pos"]
+        if String(bullet["owner"]) == "player":
+            _steer(bullet, delta)
+        bullet["pos"] = previous + Vector2(bullet["velocity"]) * delta
         bullet["ttl"] = float(bullet["ttl"]) - delta
+        bullet["age"] = float(bullet.get("age", 0.0)) + delta
+        bullet["travelled"] = float(bullet.get("travelled", 0.0)) + Vector2(bullet["velocity"]).length() * delta
         var position: Vector2 = bullet["pos"]
+        if float(bullet["ttl"]) > 0.0 and not Contents.can_occupy(position, PROJECTILE_RADIUS, obstacles) \
+                and int(bullet.get("bounces", 0)) > 0:
+            # PR 6 (Ricochet Floor Wax): bounce off the blocking axis.
+            if props != null:
+                props.on_projectile_stopped(position, String(bullet["owner"]))
+            _bounce(bullet, previous, delta, obstacles)
+            continue
         if float(bullet["ttl"]) <= 0.0 or not Contents.can_occupy(position,
                 PROJECTILE_RADIUS, obstacles):
             projectiles.remove_at(i)
@@ -736,20 +848,27 @@ func update_projectiles(delta: float) -> void:
             # `pierce` of them (prototype bolts have no "hit" registry: pierce 0).
             var foes: Array = enemies()
             var struck: Dictionary = bullet.get("hit", {})
+            var reach: float = HIT_SLOP + PROJECTILE_RADIUS * (shot_scale(bullet) - 1.0)
             for j in range(foes.size() - 1, -1, -1):
                 if struck.has(String(foes[j]["instance_id"])):
                     continue
-                if position.distance_to(Vector2(foes[j]["pos"])) < float(foes[j]["radius"]) + HIT_SLOP:
+                if position.distance_to(Vector2(foes[j]["pos"])) < float(foes[j]["radius"]) + reach:
                     struck[String(foes[j]["instance_id"])] = true
                     bullet["hit"] = struck
                     var direction: Vector2 = Vector2(bullet["velocity"]).normalized()
-                    hit_enemy(j, int(bullet["attack_bonus"]), int(bullet["die"]), int(bullet["bonus"]),
-                        {"slot": "ranged", "direction": direction,
+                    var context := {"slot": "ranged", "direction": direction,
                             "weapon_id": String(bullet.get("weapon_id", "")),
                             "knockback": float(bullet.get("knockback", 0.0)),
                             "knockback_direction": direction,
                             "crit_range": int(bullet.get("crit_range", 1)),
-                            "effects": bullet.get("effects", [])})
+                            "effects": bullet.get("effects", []),
+                            "force_crit": bool(bullet.get("force_crit", false)),
+                            "damage_mult": float(bullet.get("damage_mult", 1.0)),
+                            "triggers": bool(bullet.get("triggers", true))}
+                    if bullet.has("shard_source"):
+                        context["source"] = String(bullet["shard_source"])
+                    hit_enemy(j, int(bullet["attack_bonus"]), int(bullet["die"]),
+                        int(bullet["bonus"]) + growth_bonus(bullet), context)
                     collided = struck.size() > int(bullet.get("pierce", 0))
                     break
         elif player.dodge_iframes > 0.0 and not bool(bullet.get("grazed", false)) \
@@ -763,7 +882,8 @@ func update_projectiles(delta: float) -> void:
             hit_player(int(bullet["attack_bonus"]), int(bullet["die"]), int(bullet["bonus"]),
                 String(bullet.get("source", "enemy")), float(bullet.get("mult", 1.0)),
                 {"status": String(bullet.get("status", "")),
-                    "direction": Vector2(bullet["velocity"]).normalized()})
+                    "direction": Vector2(bullet["velocity"]).normalized(),
+                    "damage_kind": "projectile"})
             collided = true
         elif companion != null and companion.is_hittable() and position.distance_to(
                 companion.position()) < companion.radius() + HIT_SLOP:
@@ -772,6 +892,139 @@ func update_projectiles(delta: float) -> void:
             collided = true
         if collided and i < projectiles.size() and is_same(projectiles[i], bullet):
             projectiles.remove_at(i)
+
+
+# --- PR 6: projectile perks, shards, chains and perk presentation ---------------
+
+## Extra damage a growing shot (Snowball Rounds) has earned: +growth per 100 px.
+static func growth_bonus(bullet: Dictionary) -> int:
+    var growth: float = float(bullet.get("growth", 0.0))
+    if growth <= 0.0:
+        return 0
+    return int(floorf(growth * float(bullet.get("travelled", 0.0)) / 100.0))
+
+
+## Drawn and hit size multiplier of a shot: its size stat x the growth
+## (+25 % per growth per 100 px), capped at 3.
+static func shot_scale(bullet: Dictionary) -> float:
+    var grown: float = 1.0 + 0.25 * float(bullet.get("growth", 0.0)) \
+        * float(bullet.get("travelled", 0.0)) / 100.0
+    return clampf(float(bullet.get("size", 1.0)) * grown, 0.3, 3.0)
+
+
+## Homing (Heat-Seeking Glue): after HOMING_DELAY s the shot turns toward the
+## nearest live, awake enemy within HOMING_RANGE at homing x 180 degrees/s.
+func _steer(bullet: Dictionary, delta: float) -> void:
+    var homing: float = float(bullet.get("homing", 0.0))
+    if homing <= 0.0 or float(bullet.get("age", 0.0)) < HOMING_DELAY:
+        return
+    var at: Vector2 = bullet["pos"]
+    var best := Vector2.INF
+    var struck: Dictionary = bullet.get("hit", {})
+    for foe in enemies():
+        if int(foe["hp"]) <= 0 or float(foe.get("dormant", 0.0)) > 0.0 \
+                or struck.has(String(foe["instance_id"])):
+            continue
+        var spot: Vector2 = foe["pos"]
+        if at.distance_to(spot) <= HOMING_RANGE and (best == Vector2.INF
+                or at.distance_to(spot) < at.distance_to(best)):
+            best = spot
+    if best == Vector2.INF:
+        return
+    var velocity: Vector2 = bullet["velocity"]
+    var wanted: float = velocity.angle_to(best - at)
+    var turn: float = clampf(wanted, -homing * PI * delta, homing * PI * delta)
+    bullet["velocity"] = velocity.rotated(turn)
+
+
+## Ricochet: undo the step, flip the blocked axis (both in a corner), spend a
+## bounce and let the shot hit enemies it already hit again.
+func _bounce(bullet: Dictionary, previous: Vector2, delta: float, obstacles: Dictionary) -> void:
+    var velocity: Vector2 = bullet["velocity"]
+    var x_free: bool = Contents.can_occupy(previous + Vector2(velocity.x * delta, 0.0),
+        PROJECTILE_RADIUS, obstacles)
+    var y_free: bool = Contents.can_occupy(previous + Vector2(0.0, velocity.y * delta),
+        PROJECTILE_RADIUS, obstacles)
+    if not x_free:
+        velocity.x = -velocity.x
+    if not y_free:
+        velocity.y = -velocity.y
+    if x_free and y_free:
+        velocity = -velocity
+    bullet["velocity"] = velocity
+    bullet["pos"] = previous
+    bullet["bounces"] = int(bullet["bounces"]) - 1
+    bullet["hit"] = {}
+    fx.sparks(previous, velocity.normalized(), Color("#9fe8ff"), 3, int(previous.x * 13.0 + previous.y))
+
+
+## Shards (spawn_projectiles): `count` crawler shots fanned evenly around
+## `origin` (the start angle comes from the position, no RNG) with 1d`die`
+## damage, flying `travel` px at `speed`. They never fire item triggers
+## (no shard chains) and hit as `source`.
+func spawn_shards(origin: Vector2, count: int, die: int, speed: float, travel: float,
+        source: String) -> Array:
+    var spawned: Array = []
+    var start: float = fmod(absf(origin.x * 0.37 + origin.y * 0.61), TAU)
+    var bonus: int = 0
+    for i in range(maxi(1, count)):
+        var direction := Vector2.RIGHT.rotated(start + TAU * float(i) / float(maxi(1, count)))
+        var shard := {"pos": origin + direction * 4.0, "velocity": direction * speed,
+            "ttl": travel / maxf(1.0, speed), "owner": "player", "die": maxi(1, die), "bonus": bonus,
+            "attack_bonus": 99, "source": "player", "shard_source": source, "pierce": 0,
+            "knockback": 0.0, "effects": [], "weapon_id": "", "slot": "", "hit": {},
+            "crit_range": 1, "triggers": false, "size": SHARD_RADIUS / PROJECTILE_RADIUS,
+            "shard": true, "age": 0.0, "travelled": 0.0, "bounces": 0, "homing": 0.0, "growth": 0.0}
+        projectiles.append(shard)
+        spawned.append(shard)
+    return spawned
+
+
+## Chain lightning: from `first` (already hit), `jumps` times to the nearest
+## live enemy within `radius` of the last link that the chain has not hit,
+## dealing `damage` (auto-hit) as `source`, plus `status` when given. Draws a
+## bolt per link. Returns the enemies the chain reached.
+func chain_damage(first: Dictionary, jumps: int, radius: float, damage: int, source: String,
+        status: String = "") -> Array:
+    var reached: Array = []
+    var visited: Dictionary = {String(first.get("instance_id", "")): true}
+    var from: Vector2 = first["pos"]
+    for _jump in range(maxi(0, jumps)):
+        var next: Dictionary = {}
+        for foe in enemies():
+            if int(foe["hp"]) <= 0 or visited.has(String(foe["instance_id"])):
+                continue
+            var gap: float = from.distance_to(foe["pos"])
+            if gap <= radius and (next.is_empty() or gap < from.distance_to(next["pos"])):
+                next = foe
+        if next.is_empty():
+            break
+        visited[String(next["instance_id"])] = true
+        var to: Vector2 = next["pos"]
+        perk_fx.append({"kind": "bolt", "pos": from, "to": to, "radius": 0.0, "age": 0.0,
+            "life": PERK_FX_SECONDS["bolt"]})
+        reached.append(next)
+        apply_damage(next, maxi(1, damage), {"source": source, "damage_type": "arcane",
+            "direction": (to - from).normalized()})
+        if status != "" and int(next["hp"]) > 0:
+            StatusSystem.apply_default(next, status, source)
+        from = to
+    return reached
+
+
+## Adds a perk presentation entry (blast, fire, reflect) at `at`.
+func add_perk_fx(kind: String, at: Vector2, radius: float) -> void:
+    perk_fx.append({"kind": kind, "pos": at, "to": at, "radius": radius, "age": 0.0,
+        "life": float(PERK_FX_SECONDS.get(kind, 0.3))})
+    if kind == "blast":
+        fx.burst(at, Color("#ffb347"), 8, int(at.x * 17.0 + at.y * 3.0))
+
+
+func _age_perk_fx(delta: float) -> void:
+    for i in range(perk_fx.size() - 1, -1, -1):
+        perk_fx[i]["age"] = float(perk_fx[i]["age"]) + delta
+        if float(perk_fx[i]["age"]) >= float(perk_fx[i]["life"]):
+            perk_fx.remove_at(i)
 
 
 ## Fires queued burst shots whose delay elapsed and ages beam flashes.
@@ -790,7 +1043,8 @@ func _update_pending_shots(delta: float) -> void:
             pending_shots.remove_at(i)
     for entry in due:
         var profile: Dictionary = Loadout.attack_profile("ranged", String(entry["weapon_id"]))
-        _spawn_player_shot(profile, _jittered(player.aim_direction, profile))
+        var shot: Dictionary = _spawn_player_shot(profile, _jittered(player.aim_direction, profile))
+        shot["force_crit"] = bool(entry.get("force_crit", false))
 
 
 ## Steps every enemy's state machine (dormancy, wind-up, resolution, recovery)
@@ -847,7 +1101,8 @@ func _resolve_enemy_action(foe: Dictionary, definition: Dictionary, action: Dict
             # Wave 2D: attack knockback is the last step of apply_damage's finalise.
             var shove := {"knockback": float(attack.get("knockback", 0.0)),
                 "direction": action["direction"], "origin": Vector2(foe["pos"]),
-                "status": String(attack.get("status", ""))}
+                "status": String(attack.get("status", "")),
+                "attacker": foe, "damage_kind": "strike"}
             if attack.has("damage_die"):
                 var numbers: Dictionary = Enemies.attack_numbers(foe, definition, attack)
                 landed = hit_player(int(numbers["to_hit"]), int(numbers["die"]),

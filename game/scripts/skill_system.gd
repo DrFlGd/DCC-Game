@@ -25,6 +25,14 @@ extends Node
 ##   cooldown_reduction effects with stat "skills" (or "all") shorten them
 ##   (EffectRunner).
 ## - INT scales every skill effect's magnitude (Loadout.skill_magnitude_mult).
+## - Gameplay rework PR 6: the two slots are the crawler's only ability
+##   buttons (ability_1 Q / LB, ability_2 F / LT). A slot holds an active
+##   skill id or the active item's id (Inventory `active`): slots() keeps the
+##   held active item bound to exactly one slot (the first empty one, else
+##   slot 2, unbinding the skill there; the skill stays learned) and drops a
+##   lost item. use_slot() on the item's slot runs ItemSystem.use_active().
+##   Level-ups no longer grant skill points (skills.points_per_level 0): a
+##   level-up card may grant a free rank instead (learn_free()).
 ## Determinism: nothing here rolls; only effect `chance` rolls use
 ## RunState.rng, in trigger order (as in 2B).
 ## Autoloads are looked up at runtime, so tests may preload this module.
@@ -36,8 +44,8 @@ const EffectRunner = preload("res://scripts/effect_runner.gd")
 
 const DEFAULT_SLOTS := 2
 ## Input Map action per slot (index = slot).
-const SLOT_ACTIONS := ["use_skill_1", "use_skill_2"]
-const SLOT_KEYS := ["Z", "X"]
+const SLOT_ACTIONS := ["ability_1", "ability_2"]
+const SLOT_KEYS := ["Q", "F"]
 ## can_learn() / use_skill() reasons, for UI text.
 const REASONS := {
     "ok": "", "unknown": "Unknown skill.", "max_rank": "Maxed out.",
@@ -46,7 +54,7 @@ const REASONS := {
     "not_learned": "Not learned.", "passive": "Passive skills are always on.",
     "stunned": "You are in no state to do that.", "cooldown": "%s is recharging (%.1fs).",
     "stamina": "Not enough stamina for %s (%d needed).", "busy": "Busy dashing.",
-    "empty": "Nothing in that slot."
+    "empty": "Nothing in that slot.", "item": "Active items stay in an ability slot."
 }
 
 var game
@@ -192,7 +200,40 @@ static func slots() -> Array:
         rs.skill_slots.append("")
     if rs.skill_slots.size() > size:
         rs.skill_slots.resize(size)
+    _sync_item_slot(rs.skill_slots)
     return rs.skill_slots
+
+
+## True when slot id `id` is an item (the active item) rather than a skill.
+static func is_item(id: String) -> bool:
+    return id.begins_with("itm_")
+
+
+## PR 6: the held active item sits in exactly one slot (see the class comment).
+static func _sync_item_slot(bound: Array) -> void:
+    var active: String = String(Inventory.data().get("active", ""))
+    var home := -1
+    for i in range(bound.size()):
+        var id: String = String(bound[i])
+        if not is_item(id):
+            continue
+        if id == active and home < 0:
+            home = i
+        else:
+            bound[i] = ""
+    if active == "" or home >= 0 or bound.is_empty():
+        return
+    var free: int = bound.find("")
+    bound[free if free >= 0 else bound.size() - 1] = active
+
+
+## The slot of the active item (-1 when none is held).
+static func item_slot() -> int:
+    var bound: Array = slots()
+    for i in range(bound.size()):
+        if is_item(String(bound[i])):
+            return i
+    return -1
 
 
 static func slot_of(id: String) -> int:
@@ -201,17 +242,37 @@ static func slot_of(id: String) -> int:
 
 ## Puts learned active skill `id` into `slot`; a skill already in another slot
 ## swaps places with the one it displaces. Returns false when not allowed.
+## PR 6: `id` may be the held active item (moves it); a skill put on the
+## item's slot pushes the item to the other slot.
 static func assign_slot(id: String, slot: int) -> bool:
     var bound: Array = slots()
-    if slot < 0 or slot >= bound.size() or rank_of(id) <= 0 \
-            or String(ContentDB.skill(id).get("kind", "")) != "active":
+    if slot < 0 or slot >= bound.size():
+        return false
+    if is_item(id):
+        if id != String(Inventory.data().get("active", "")):
+            return false
+    elif rank_of(id) <= 0 or String(ContentDB.skill(id).get("kind", "")) != "active":
         return false
     var previous: int = bound.find(id)
     var displaced: String = String(bound[slot])
     bound[slot] = id
     if previous >= 0 and previous != slot:
         bound[previous] = displaced
+    elif previous < 0 and is_item(displaced) and bound.size() > 1:
+        bound[(slot + 1) % bound.size()] = displaced
     return true
+
+
+## A level-up card's free rank (PR 6): learns one rank of `id` without
+## spending banked points. Returns learn()'s result.
+static func learn_free(id: String) -> Dictionary:
+    var rs: Node = run_state()
+    var cost: int = int(ContentDB.skill(id).get("cost", 1))
+    rs.skill_points = int(rs.skill_points) + cost
+    var result: Dictionary = learn(id)
+    if not bool(result["ok"]):
+        rs.skill_points = int(rs.skill_points) - cost
+    return result
 
 
 # --- Using actives --------------------------------------------------------------
@@ -279,11 +340,16 @@ func use_skill(id: String, move_axis: Vector2 = Vector2.ZERO) -> Dictionary:
 
 
 ## Uses the skill bound to `slot` (0-based).
+## PR 6: the active item's slot uses the item (ItemSystem.use_active).
 func use_slot(slot: int, move_axis: Vector2 = Vector2.ZERO) -> Dictionary:
     var bound: Array = slots()
     if slot < 0 or slot >= bound.size():
         return {"ok": false, "reason": "empty", "detail": REASONS["empty"]}
-    return use_skill(String(bound[slot]), move_axis)
+    var id: String = String(bound[slot])
+    if is_item(id):
+        var used: bool = game != null and game.items != null and game.items.use_active()
+        return {"ok": used, "reason": "ok" if used else "cooldown", "detail": ""}
+    return use_skill(id, move_axis)
 
 
 ## Counts every active cooldown down (Game calls it only while RUNNING).
@@ -347,9 +413,24 @@ static func describe_slots() -> Array:
     for i in range(bound.size()):
         var id: String = String(bound[i])
         var entry := {"slot": i, "key": SLOT_KEYS[i] if i < SLOT_KEYS.size() else str(i + 1),
-            "id": id, "name": "", "cooldown": 0.0, "cooldown_left": 0.0, "stamina_cost": 0.0,
-            "affordable": false, "ready": false}
-        if id != "":
+            "id": id, "name": "", "kind": "", "cooldown": 0.0, "cooldown_left": 0.0,
+            "stamina_cost": 0.0, "affordable": false, "ready": false}
+        if is_item(id):
+            # PR 6: the active item in an ability slot (charges, recharge).
+            var state: Dictionary = Inventory.data().get("active_state", {})
+            entry["kind"] = "item"
+            entry["name"] = String(ContentDB.item(id).get("name", id))
+            entry["charges"] = int(state.get("charges", 0))
+            entry["max_charges"] = int(state.get("max_charges", 1))
+            entry["fraction"] = Inventory.active_fraction()
+            entry["unit"] = String(state.get("unit", "seconds"))
+            entry["cooldown"] = float(state.get("cooldown", 0.0))
+            entry["cooldown_left"] = maxf(0.0, float(state.get("cooldown", 0.0))
+                - float(state.get("progress", 0.0))) if int(entry["charges"]) <= 0 else 0.0
+            entry["affordable"] = true
+            entry["ready"] = Inventory.active_ready()
+        elif id != "":
+            entry["kind"] = "skill"
             entry["name"] = String(ContentDB.skill(id).get("name", id))
             entry["cooldown"] = cooldown_for(id)
             entry["cooldown_left"] = cooldown_left(id)

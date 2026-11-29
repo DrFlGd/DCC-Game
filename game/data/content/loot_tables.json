@@ -5,7 +5,8 @@
     "uncommon",
     "rare",
     "epic",
-    "legendary"
+    "legendary",
+    "sponsored"
   ],
   "rarity_weights_by_depth": [
     {
@@ -15,7 +16,8 @@
         "uncommon": 25,
         "rare": 5,
         "epic": 0,
-        "legendary": 0
+        "legendary": 0,
+        "sponsored": 0
       }
     },
     {
@@ -25,7 +27,8 @@
         "uncommon": 30,
         "rare": 12,
         "epic": 3,
-        "legendary": 0
+        "legendary": 0,
+        "sponsored": 0
       }
     },
     {
@@ -35,7 +38,8 @@
         "uncommon": 32,
         "rare": 18,
         "epic": 8,
-        "legendary": 2
+        "legendary": 2,
+        "sponsored": 0
       }
     },
     {
@@ -45,7 +49,8 @@
         "uncommon": 30,
         "rare": 22,
         "epic": 13,
-        "legendary": 5
+        "legendary": 5,
+        "sponsored": 0
       }
     }
   ],
@@ -132,7 +137,7 @@
       "empty_chance": 0,
       "unique": true,
       "min_rarity": "uncommon",
-      "max_rarity": "legendary",
+      "max_rarity": "sponsored",
       "rarity_multipliers": {
         "uncommon": 1.0,
         "rare": 1.6,
@@ -158,7 +163,10 @@
       "exclude": [
         "wpn_crowbar",
         "wpn_nail_pistol"
-      ]
+      ],
+      "rarity_flat": {
+        "sponsored": 12
+      }
     },
     "guild_hall_shop": {
       "description": "Shop stock offered in the guild hall. Four distinct offers, no legendaries.",
@@ -224,7 +232,7 @@
       "empty_chance": 0,
       "unique": true,
       "min_rarity": "uncommon",
-      "max_rarity": "legendary",
+      "max_rarity": "sponsored",
       "rarity_multipliers": {
         "uncommon": 1.0,
         "rare": 1.5,
@@ -250,7 +258,10 @@
       "exclude": [
         "wpn_crowbar",
         "wpn_nail_pistol"
-      ]
+      ],
+      "rarity_flat": {
+        "sponsored": 4
+      }
     },
     "trap_room": {
       "description": "Gameplay rework PR 4: the chest at the far end of a trap gauntlet. One roll, leaning uncommon and up.",
@@ -293,7 +304,7 @@
       "empty_chance": 0,
       "unique": true,
       "min_rarity": "uncommon",
-      "max_rarity": "legendary",
+      "max_rarity": "sponsored",
       "rarity_multipliers": {
         "uncommon": 1.0,
         "rare": 1.4,
@@ -319,7 +330,10 @@
       "exclude": [
         "wpn_crowbar",
         "wpn_nail_pistol"
-      ]
+      ],
+      "rarity_flat": {
+        "sponsored": 6
+      }
     },
     "room_choice": {
       "description": "Gameplay rework PR 4: the 'pick 1 of 2' room-clear reward. Two distinct rolls; taking one makes the other vanish.",
@@ -409,7 +423,7 @@
       "empty_chance": 0,
       "unique": true,
       "min_rarity": "uncommon",
-      "max_rarity": "legendary",
+      "max_rarity": "sponsored",
       "rarity_multipliers": {
         "uncommon": 0.9,
         "rare": 1.4,
@@ -435,7 +449,36 @@
       "exclude": [
         "wpn_crowbar",
         "wpn_nail_pistol"
-      ]
+      ],
+      "rarity_flat": {
+        "sponsored": 10
+      }
+    },
+    "sponsor_perk": {
+      "description": "Gameplay rework PR 6: the perk inside a sponsor crate (the 'perk' contents kind) and the sponsor shelf of the level-up cards. Perks only, sponsored ones weighted up.",
+      "rolls": 1,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "common",
+      "max_rarity": "sponsored",
+      "rarity_multipliers": {
+        "common": 0.6,
+        "uncommon": 1.0,
+        "rare": 1.2,
+        "epic": 0.0,
+        "legendary": 0.0
+      },
+      "rarity_flat": {
+        "sponsored": 30
+      },
+      "sources": [
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 1
+        }
+      ],
+      "exclude": []
     }
   }
 }

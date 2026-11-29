@@ -26,6 +26,18 @@ extends SceneTree
 ##           with ShowDirector.score() on top of the bot's real kills, and the
 ##           clock is set to 31 s for the low-time shot; the rest is real play.
 ##           --clip-frames N records the combo and drop part of it.
+##   builds  (PR 6) the build layer on one seed: 40-hud-slots (the slot
+##           column: melee, ranged, ability 1 and 2, consumable), 41-level-up-
+##           cards (the pick-1-of-3 cards with synergy hints, opened with F9),
+##           42-synergy-banner (a perk completing a synergy), 43-perk-fight and
+##           44-perk-fight-late (orbiting blades, homing ricochets, shrapnel and
+##           kill blasts in a real fight), 45-inventory-synergies (the pause
+##           Inventory page: perks with tags, synergies on / missing),
+##           46-pickup-card (the compact NEW PERK strip and the toast feed) and
+##           47-controls and 48-controls-abilities (the trimmed controls
+##           screen, top and bottom). Perks are granted with
+##           Inventory.acquire; kills award no XP, so no level-up interrupts
+##           the fight. --clip-frames N records the fight.
 ##   rooms   (PR 4) one shot per room kind and room feature, jumping straight
 ##           to the first room of that kind on floors 1-6 of the seed:
 ##           10-challenge-altar, 11-challenge-waves, 12-shrine, 13-trap-gauntlet,
@@ -48,7 +60,7 @@ extends SceneTree
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const Layout = preload("res://scripts/room_layout.gd")
-const SETS := ["readme", "moments", "screens", "rooms", "show"]
+const SETS := ["readme", "moments", "screens", "rooms", "show", "builds"]
 ## Frames after entering the fight room at which 03-combat.png is taken.
 const COMBAT_SHOT_FRAME := 50
 
@@ -107,6 +119,8 @@ func _run() -> void:
         await _rooms()
     elif set_name == "show":
         await _show()
+    elif set_name == "builds":
+        await _builds()
     else:
         await _readme()
     print("CAPTURE %s %d files in %s (seed %d, set %s)" % [
@@ -279,6 +293,84 @@ func _screens() -> void:
     game.settings_screen.close()
     settings.set_value("text_scale", saved_scale)
     settings.set_value("high_contrast", saved_contrast)
+
+
+## PR 6: the build layer (see the class comment).
+func _builds() -> void:
+    var events: Node = get_root().get_node("Events")
+    events.enemy_killed.disconnect(game._on_enemy_killed)
+    var inventory: Script = load("res://scripts/inventory.gd")
+    game.start_run(seed_value)
+    await _frames(5)
+    _stock_loadout()
+    await _frames(20)
+    await _shot("40-hud-slots.png")
+    # A projectile, a defence / melee and an economy / kill perk: most offered
+    # perks then complete or advance a synergy, so the cards show the hints.
+    inventory.acquire("itm_drill_bit_tips")
+    inventory.acquire("itm_tip_jar")
+    inventory.add_credits(40)
+    await _frames(140)
+    _press_action("debug_level_up")
+    await _frames(12)
+    await _shot("41-level-up-cards.png")
+    game.character_menu.pick_card(0)
+    await _frames(4)
+    if game.character_menu.mode != "closed":
+        game.character_menu.close_menu()
+        game._change_state(game.State.RUNNING)
+    await _frames(160)
+    # Volatile Name Tags (kill + explosive) completes Powder Keg with the
+    # drill bits and Fragmentation with the tip jar.
+    inventory.acquire("itm_volatile_name_tags")
+    await _frames(14)
+    await _shot("42-synergy-banner.png")
+    for id in ["itm_ceiling_fan_blades", "itm_ceiling_fan_blades", "itm_ricochet_wax",
+            "itm_heat_seeking_glue", "itm_shrapnel_coupons"]:
+        inventory.acquire(id)
+    game.items.recompute()
+    await _frames(150)
+    _enter_hostile_room()
+    if clip_frames > 0:
+        DirAccess.make_dir_recursive_absolute(out_dir.path_join("clip"))
+    for frame in range(1, maxi(130, clip_frames * 2) + 1):
+        await _fight(1)
+        if clip_frames > 0 and frame % 2 == 0 and frame / 2 <= clip_frames:
+            await _shot("clip/frame-%04d.png" % (frame / 2), false)
+        if frame == 70:
+            await _shot("43-perk-fight.png")
+        if frame == 130:
+            await _shot("44-perk-fight-late.png")
+    Input.action_release("fire")
+    await _frames(2)
+    _press_action("pause")
+    await _frames(6)
+    game.character_menu._open_inventory_page()
+    await _frames(4)
+    await _shot("45-inventory-synergies.png")
+    _press_action("pause")
+    await _frames(6)
+    if game.character_menu.mode != "closed":
+        game.character_menu.close_menu()
+        game._change_state(game.State.RUNNING)
+    await _frames(120)
+    inventory.acquire("itm_static_buildup")
+    await _frames(12)
+    await _shot("46-pickup-card.png")
+    game.show_title()
+    await _frames(4)
+    game.open_settings()
+    await _frames(6)
+    game.settings_screen.controls_screen.open()
+    await _frames(6)
+    await _shot("47-controls.png")
+    # The rest of the (trimmed) list: abilities, interact, consumable, map, pause.
+    for node in game.settings_screen.controls_screen.find_children("*", "ScrollContainer", true, false):
+        node.scroll_vertical = 10000
+    await _frames(4)
+    await _shot("48-controls-abilities.png")
+    game.settings_screen.controls_screen.close()
+    game.settings_screen.close()
 
 
 ## PR 4: one shot per new room kind and feature (see the class comment).
@@ -567,13 +659,11 @@ func _stock_loadout() -> void:
     inventory.acquire("itm_speed_draught")
     inventory.acquire("itm_hazard_vest")
     inventory.add_credits(35)
-    # Level 3 unlocks both active skills (the level itself is staged too).
+    # PR 6: one active skill in ability slot 1; the active item takes slot 2.
     var skills: Script = load("res://scripts/skill_system.gd")
     run_state.level = maxi(run_state.level, 3)
-    run_state.skill_points += 3
-    for pick in [["skl_sidestep", 0], ["skl_mandatory_hype", 1]]:
-        if bool(skills.learn(String(pick[0])).get("ok", false)):
-            skills.assign_slot(String(pick[0]), int(pick[1]))
+    if bool(skills.learn_free("skl_sidestep").get("ok", false)):
+        skills.assign_slot("skl_sidestep", 0)
     load("res://scripts/status_system.gd").apply("player", {"status": "hasted", "duration": 8.0}, "capture")
     game.items.recompute()
 

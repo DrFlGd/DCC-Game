@@ -13,6 +13,7 @@ extends RefCounted
 ## clock seconds drained on activation if the crawler is inside; PR 5), `hits_enemies`
 ## (bool, default false), `interval` (float > 0: re-activates every interval
 ## while active, i.e. a damage-over-time puddle; 0 = one activation),
+## `hits_player` (bool, default true; PR 6 perk hazards set false),
 ## `label` (String drawn above the telegraph, e.g. "-1"), `color` (Color).
 ## Bookkeeping keys written by this module: `hit` ({target_key: true} for the
 ## current activation), `active_time`, `activations`.
@@ -128,7 +129,9 @@ static func step(entries: Array, delta: float, player: Dictionary, foes: Array =
 static func _collect_hits(entry: Dictionary, player: Dictionary, foes: Array,
         hits: Array[Dictionary]) -> void:
     var seen: Dictionary = entry["hit"]
-    if not seen.has("player") and not bool(player.get("invulnerable", false)) \
+    # PR 6: perk hazards (Hot Soles' burning trail) set hits_player false.
+    if bool(entry.get("hits_player", true)) and not seen.has("player") \
+            and not bool(player.get("invulnerable", false)) \
             and overlaps(entry, Vector2(player.get("pos", Vector2(-9999, -9999))),
                 float(player.get("radius", 0.0))):
         seen["player"] = true

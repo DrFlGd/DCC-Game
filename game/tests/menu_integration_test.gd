@@ -131,30 +131,26 @@ func _run() -> void:
     game.start_run(424242)
     check(game.state == game.State.RUNNING, "start_run enters RUNNING state")
 
-    # A kill granting enough XP should freeze gameplay and open the allocation UI.
-    run_state.award_xp(300)
-    check(run_state.level == 2, "XP gains level 2")
-    check(run_state.pending_stat_points == 2, "two unspent ability points awarded")
-    check(ui.mode == "level_up" and ui.remaining_points() == 2, "level-up menu opens")
-    check(game.state == game.State.LEVEL_UP, "state machine enters LEVEL_UP")
+    # PR 6: a kill granting enough XP freezes gameplay and opens the pick 1 of 3;
+    # two abilities rise by themselves (level 2: DEX and CON).
     var old_max: int = run_state.max_hp
     var original_hp: int = run_state.hp
-    check(ui.stage_point("CON", 2), "player can allocate both points into CON")
-    check(ui.remaining_points() == 0, "all points staged")
-    # Wave 2F: the level also granted a skill point; confirm waits for it.
-    check(run_state.skill_points == 1 and ui.skill_points() == 1, "one skill point awarded")
-    check(not ui.can_confirm(), "confirm waits while a skill is learnable")
-    ui.confirm_allocation()
-    check(ui.mode == "level_up", "confirm refused with an unspent skill point")
-    check(ui.pick_skill("skl_brawler") and run_state.skill_points == 0
-        and ui.skill_points() == 0 and ui.can_confirm(), "a skill pick spends the point")
-    ui.confirm_allocation()
-    check(ui.mode == "closed", "confirmation resumes game")
+    var con: int = int(run_state.ability_scores["CON"])
+    run_state.award_xp(300)
+    check(run_state.level == 2, "XP gains level 2")
+    check(run_state.pending_perk_picks == 1 and run_state.pending_stat_points == 0
+        and run_state.skill_points == 0, "one pick waits; no points to allocate")
+    check(ui.mode == "level_up" and ui.cards.size() == 3, "level-up cards open")
+    check(game.state == game.State.LEVEL_UP, "state machine enters LEVEL_UP")
+    check(int(run_state.ability_scores["CON"]) == con + 1, "CON rose by itself")
+    check(run_state.max_hp >= old_max and run_state.hp - original_hp == run_state.max_hp - old_max,
+        "the CON rise heals by the max-HP gain")
+    var focused: Control = ui.get_viewport().gui_get_focus_owner()
+    check(focused != null and String(focused.name) == "card_0", "the first card has gamepad focus")
+    check(ui.pick_card(0), "a card can be picked")
+    check(ui.mode == "closed", "the pick resumes the game")
     check(game.state == game.State.RUNNING, "state machine returns to RUNNING")
-    check(run_state.pending_stat_points == 0, "unspent point bank cleared")
-    check(int(run_state.ability_scores["CON"]) == 16, "confirmed CON score updates")
-    check(run_state.max_hp == old_max + 2, "CON bonus updates level-based HP")
-    check(run_state.hp == original_hp + 2, "CON bonus heals by gained max HP")
+    check(run_state.pending_perk_picks == 0, "no pick left")
 
     # Escape (the `pause` action) opens pause, stops simulation, and shows stats.
     var escape := _key(KEY_ESCAPE)
@@ -199,26 +195,24 @@ func _run() -> void:
     game._input(escape)
     check(ui.mode == "closed", "pause closes after resolution apply")
 
-    # A multi-level XP award must queue all points, even when levels are skipped.
+    # A multi-level XP award must queue every pick, even when levels are skipped.
     game.start_run(424242)
     run_state.award_xp(2700)
     check(run_state.level == 4, "multi-level XP award reaches level four")
-    check(run_state.pending_stat_points == 6 and ui.mode == "level_up",
-        "three level-ups grant six points without loss")
-    check(run_state.skill_points == 3, "and three skill points")
-    # Esc cannot bypass the mandatory allocation screen.
+    check(run_state.pending_perk_picks == 3 and ui.mode == "level_up",
+        "three level-ups queue three picks without loss")
+    # Esc cannot bypass the mandatory pick.
     game._input(escape)
-    check(ui.mode == "level_up", "Escape does not bypass allocation")
+    check(ui.mode == "level_up", "Escape does not bypass the pick")
     game.start_run(424242)
-    check(ui.mode == "closed" and run_state.pending_stat_points == 0,
-        "new run resets menu and points")
+    check(ui.mode == "closed" and run_state.pending_perk_picks == 0,
+        "new run resets menu and picks")
     check(game.state == game.State.RUNNING, "restart returns to RUNNING")
 
     # Debug shortcut allows reviewers to exercise the modal without grinding.
     game._unhandled_input(_key(KEY_F9))
-    check(run_state.level == 2 and ui.mode == "level_up" and
-        run_state.pending_stat_points == 2 and run_state.skill_points == 1,
-        "F9 reaches the next XP threshold, grants the skill point and opens allocation")
+    check(run_state.level == 2 and ui.mode == "level_up" and run_state.pending_perk_picks == 1,
+        "F9 reaches the next XP threshold and opens the pick")
     game.start_run(424242)
 
     # R restarts on the same seed via the restart_seed action.
@@ -259,5 +253,5 @@ func _run() -> void:
 
     game.queue_free()
     if failures == 0:
-        print("PASS: live menu opening, stat allocation, level jumps, pause/resume and time freeze")
+        print("PASS: live menu opening, level-up cards, level jumps, pause/resume and time freeze")
     quit(1 if failures > 0 else 0)

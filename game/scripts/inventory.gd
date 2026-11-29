@@ -1,7 +1,8 @@
 extends RefCounted
 ## The crawler's inventory (COMBAT_AND_RPG §12, D-09): one melee weapon, one
-## ranged weapon, one active item, unlimited passives and a belt of
-## consumable stack slots, plus credits. Static functions over
+## ranged weapon, one active item (bound to an ability slot, PR 6), unlimited
+## passives (perks) and the consumable slot (PR 6: items.consumable_slots = 1,
+## one stack of one kind), plus credits. Static functions over
 ## `RunState.inventory`; every change is announced on `Events`
 ## (item_picked_up, item_used, item_dropped, inventory_changed,
 ## credits_changed).
@@ -11,8 +12,8 @@ extends RefCounted
 ##   active_state: {charges, max_charges, progress, cooldown, unit} for `active`
 ##       (progress counts up in `unit`: seconds, rooms_cleared or floors)
 ##   passives: Array of {id, count} (count <= the item's stack_max)
-##   consumables: Array of {id, count}, at most items.consumable_slots (6)
-##   selected: int, the belt slot use_consumable uses
+##   consumables: Array of {id, count}, at most items.consumable_slots (1)
+##   selected: int, the slot use_consumable uses (always 0 with one slot)
 ##   credits: int
 ##   effect_cooldowns: {"<source>:<effect_id>": ready_time} internal cooldowns
 ##
@@ -30,7 +31,8 @@ const WEAPON_SLOTS := ["melee", "ranged"]
 const DEFAULT_LOADOUT := ["wpn_crowbar", "wpn_nail_pistol"]
 const DEFAULT_BELT := 6
 const RARITY_COLORS := {"common": Color("#d4d4d4"), "uncommon": Color("#6fd36f"),
-    "rare": Color("#5aa8ff"), "epic": Color("#c77dff"), "legendary": Color("#ffb347")}
+    "rare": Color("#5aa8ff"), "epic": Color("#c77dff"), "legendary": Color("#ffb347"),
+    "sponsored": Color("#ff7ad9")}
 
 
 static func empty() -> Dictionary:
@@ -333,7 +335,8 @@ static func spend_consumable(index: int = -1) -> String:
     return id
 
 
-## Selects the next occupied belt slot (wraps). Returns the new index.
+## Selects the next occupied belt slot (wraps). Returns the new index. Kept
+## for configs with more than one consumable slot; PR 6 binds no input to it.
 static func select_next_consumable() -> int:
     var inv: Dictionary = data()
     var size: int = inv["consumables"].size()
@@ -397,6 +400,9 @@ static func describe() -> Dictionary:
     for entry in inv["passives"]:
         var passive: Dictionary = label(String(entry["id"]))
         passive["count"] = int(entry["count"])
+        # PR 6: build tags (ContentDB.PERK_TAGS) for the inventory page.
+        passive["tags"] = Array(ContentDB.item(String(entry["id"])).get("tags", [])).filter(
+            func(tag): return ContentDB.PERK_TAGS.has(String(tag)))
         passive["stack_max"] = int(ContentDB.item(String(entry["id"])).get("stack_max", 1))
         view["passives"].append(passive)
     for entry in inv["consumables"]:

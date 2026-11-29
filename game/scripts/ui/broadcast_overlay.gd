@@ -185,18 +185,21 @@ func _draw_live_bug(room: Rect2, scale: float) -> void:
     var size: int = Accessibility.px(8)
     var count: String = format_viewers(viewers) + " WATCHING"
     var width: float = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
-    var height: float = 11.0 * scale
-    var tag := Rect2(Vector2(room.end.x - 24.0 * scale - width - 8.0, room.end.y - 13.5 * scale),
+    var live_width: float = font.get_string_size("LIVE", HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+    var height: float = maxf(11.0 * scale, font.get_height(size) + 1.0)
+    var baseline: float = (height + font.get_ascent(size) - font.get_descent(size)) * 0.5
+    var tag := Rect2(Vector2(room.end.x - 24.0 * scale - width - 8.0, room.end.y - 2.5 * scale - height),
         Vector2(width + 8.0, height))
-    var box := Rect2(tag.position - Vector2(31.0 * scale, 0.0), Vector2(30.0 * scale, height))
+    var box_width: float = live_width + 13.0 * scale
+    var box := Rect2(tag.position - Vector2(box_width + 1.0, 0.0), Vector2(box_width, height))
     canvas.draw_rect(Rect2(box.position, Vector2(tag.end.x - box.position.x, height)).grow(1.0), INK)
     canvas.draw_rect(box, LIVE_RED)
     if _blink(1.2, 0.8):
-        canvas.draw_circle(box.position + Vector2(5.0, 5.5) * scale, 2.0 * scale, PAPER)
-    canvas.draw_string(font, box.position + Vector2(9.0, 8.5) * scale, "LIVE", HORIZONTAL_ALIGNMENT_LEFT,
+        canvas.draw_circle(box.position + Vector2(5.0 * scale, height * 0.5), 2.0 * scale, PAPER)
+    canvas.draw_string(font, box.position + Vector2(9.0 * scale, baseline), "LIVE", HORIZONTAL_ALIGNMENT_LEFT,
         -1.0, size, PAPER)
     canvas.draw_rect(tag, Color(0.06, 0.05, 0.09, 0.92))
-    canvas.draw_string(font, tag.position + Vector2(4.0, 8.5 * scale), count, HORIZONTAL_ALIGNMENT_LEFT,
+    canvas.draw_string(font, tag.position + Vector2(4.0, baseline), count, HORIZONTAL_ALIGNMENT_LEFT,
         -1.0, size, GOLD)
 
 

@@ -13,8 +13,9 @@ extends Node
 ## - Statuses: StatusSystem.tick_all() every frame; `evasive` keeps the
 ##   crawler's i-frames up; `stunned` blocks the crawler's actions (Game asks
 ##   player_can_act()).
-## - Loot (pickups.gd): floor_start package, room_normal_clear on room_cleared
-##   (gated by items.room_clear_chance_by_depth), chest contents
+## - Loot (pickups.gd): floor_start package, the PR 4 room-clear reward
+##   (room_rewards.gd: credits, health orb, consumable or pick 1 of 2) on
+##   room_cleared, credits and health orbs on contact, chest contents
 ##   (Events.chest_opened), the boss loot box (boss_defeated; opened with
 ##   `interact`, rolls boss_kill), credits per kill and per room clear.
 ## - The guild shop: interaction kind "shop" (RoomServices registry).
@@ -31,9 +32,9 @@ const EffectRunner = preload("res://scripts/effect_runner.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
 const ItemCard = preload("res://scripts/ui/item_card.gd")
 const Layout = preload("res://scripts/room_layout.gd")
+const RoomRewards = preload("res://scripts/room_rewards.gd")
 
 const FLOOR_START_TABLE := "floor_start"
-const ROOM_CLEAR_TABLE := "room_normal_clear"
 const BOSS_TABLE := "boss_kill"
 const SHOP_TABLE := "guild_hall_shop"
 ## Where the floor-start package lands: 40 px north of the start-room centre.
@@ -183,11 +184,31 @@ func _collect_contact_pickups() -> void:
         + float(Loadout.player_stats().get("pickup_radius", 0.0))
     for entry in Pickups.current().duplicate():
         var id: String = String(entry["id"])
-        if id == Pickups.LOOT_BOX or Inventory.needs_interact(id):
+        if id == Pickups.LOOT_BOX or Inventory.needs_interact(id) \
+                or String(entry.get("choice_group", "")) != "":
             continue
         if Vector2(entry["pos"]).distance_to(game.player.world_position) > radius:
             continue
+        if Pickups.is_special(id):
+            take_special(entry)
+            continue
         take_pickup(entry)
+
+
+## PR 4: credits and health orbs, taken on contact.
+func take_special(entry: Dictionary) -> void:
+    var id: String = String(entry["id"])
+    if id == Pickups.CREDITS:
+        var amount: int = maxi(1, int(entry.get("count", 1)))
+        Inventory.add_credits(amount)
+        Events.say("+%d credits." % amount, "progression")
+    elif id == Pickups.HEALTH_ORB:
+        var healed: int = RunState.heal_player(maxi(1, int(entry.get("amount", 1))))
+        Events.say("Health orb: +%d HP." % healed, "progression")
+    Pickups.remove(entry)
+    if game != null and game.combat != null:
+        game.combat.fx.burst(Vector2(entry["pos"]), Color("#ffd84a") if id == Pickups.CREDITS
+            else Color("#7dff9a"), 8, String(entry.get("uid", "")).hash())
 
 
 ## Moves a pickup into the inventory (contact or interact). Returns acquire()'s
@@ -216,6 +237,10 @@ func pickup_prompt(entry: Dictionary) -> String:
     var id: String = String(entry["id"])
     if id == Pickups.LOOT_BOX:
         return "[E] Open the sponsor loot box"
+    if Pickups.is_special(id):
+        return ""
+    if String(entry.get("choice_group", "")) != "":
+        return "[E] Take %s (pick 1 of 2: the other vanishes)" % Inventory.label(id)["name"]
     var info: Dictionary = Inventory.label(id)
     var inv: Dictionary = Inventory.data()
     match String(info["kind"]):
@@ -249,7 +274,16 @@ func try_interact() -> bool:
         return false
     var entry: Dictionary = hover
     var id: String = String(entry["id"])
-    if id == Pickups.LOOT_BOX:
+    if String(entry.get("choice_group", "")) != "":
+        # PR 4: "pick 1 of 2": taking one makes the rest of the group vanish.
+        var picked: Dictionary = take_pickup(entry)
+        if not bool(picked["ok"]):
+            return false
+        for other in Pickups.remove_choice_siblings(entry):
+            if game != null and game.combat != null:
+                game.combat.fx.burst(Vector2(other["pos"]), Color("#8a96a8"), 6, String(other["uid"]).hash())
+        Events.say("You take %s. The other offer fizzles out." % Inventory.label(id)["name"], "progression")
+    elif id == Pickups.LOOT_BOX:
         open_loot_box(entry)
     elif Inventory.needs_interact(id):
         var result: Dictionary = take_pickup(entry)
@@ -376,26 +410,38 @@ func _on_room_cleared(room_id: int) -> void:
     var kind: String = String(RunState.floor["rooms"][room_id]["kind"])
     var credit_rules: Dictionary = RunState.config.get("credits", {}).get("room_clear", {})
     Inventory.add_credits(int(credit_rules.get(kind, 0)))
-    if Array(_items_config().get("room_clear_kinds", ["normal", "elite", "trap"])).has(kind) \
-            and room_clear_roll_passes(room_id):
-        var loot: Array[String] = LootRules.roll(ContentDB.default_db(), ROOM_CLEAR_TABLE,
-            RunState.floor_seed(), RunState.depth, room_id, 0)
-        var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Layout.MID
-        Pickups.spawn_ring(Array(loot), spot, room_id, 0.0 if loot.size() <= 1 else 16.0)
+    if Array(_items_config().get("room_reward_kinds", ["normal", "elite", "challenge"])).has(kind):
+        place_room_reward(room_id, kind)
     if game != null and game.combat != null:
         EffectRunner.fire(game.combat, "on_room_clear")
     Inventory.advance_active("rooms_cleared", 1.0)
 
 
-## Seeded gate before the room_normal_clear table (items.room_clear_chance_by_depth).
-func room_clear_roll_passes(room_id: int) -> bool:
-    var chance := 1.0
-    for band in _items_config().get("room_clear_chance_by_depth", []):
-        if int(band.get("min_depth", 1)) <= RunState.depth:
-            chance = float(band.get("chance", 1.0))
-    var gate := RandomNumberGenerator.new()
-    gate.seed = LootRules.seed_for("room_clear_gate", RunState.floor_seed(), RunState.depth, room_id, 0)
-    return gate.randf() < chance
+## PR 4: rolls and places the room-clear reward (room_rewards.gd) where the
+## last enemy fell. Returns the roll.
+func place_room_reward(room_id: int, kind: String) -> Dictionary:
+    var reward: Dictionary = RoomRewards.roll(ContentDB.default_db(), RoomRewards.rules(RunState.config),
+        kind, RunState.floor_seed(), RunState.depth, room_id, RunState.max_hp)
+    var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Layout.MID
+    var ids: Array = reward["ids"]
+    match String(reward["reward"]):
+        "credits":
+            Pickups.spawn(Pickups.CREDITS, spot, room_id, {"count": int(reward["credits"])})
+        "health":
+            Pickups.spawn(Pickups.HEALTH_ORB, spot, room_id, {"amount": int(reward["health"])})
+        "consumable":
+            Pickups.spawn_ring(ids, spot, room_id, 0.0)
+        "choice":
+            if ids.size() < 2:
+                Pickups.spawn_ring(ids, spot, room_id, 0.0)
+            else:
+                var group: String = "choice_%d" % room_id
+                for i in range(ids.size()):
+                    var offset := Vector2(-14.0 + 28.0 * float(i) / float(maxi(1, ids.size() - 1)), 0.0)
+                    Pickups.spawn(String(ids[i]), spot + offset, room_id, {"choice_group": group})
+                Events.say("Room clear: pick ONE of two offers. The other vanishes.", "progression")
+    Events.room_reward.emit(room_id, String(reward["reward"]))
+    return reward
 
 
 func _on_boss_defeated(_definition_id: String) -> void:
@@ -408,10 +454,14 @@ func _on_boss_defeated(_definition_id: String) -> void:
 
 func _on_chest_opened(room_id: int, loot_ids: Array) -> void:
     var center := Layout.MID
+    var found := false
     for feature in RunState.room_states.get(room_id, {}).get("interactables", []):
-        if String(feature["kind"]) == "chest":
+        if String(feature["kind"]) != "chest":
+            continue
+        # PR 4: rooms may hold several chests; the one that rolled this loot wins.
+        if not found or Array(feature.get("loot", [])) == loot_ids:
             center = feature["pos"]
-            break
+            found = true
     Pickups.spawn_ring(loot_ids, center, room_id, float(_items_config().get("drop_spread", 18.0)))
 
 

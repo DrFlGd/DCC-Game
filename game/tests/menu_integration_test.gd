@@ -225,7 +225,8 @@ func _run() -> void:
     var seed_before: int = run_state.seed
     run_state.ticks = 1
     game._unhandled_input(_key(KEY_R))
-    check(run_state.seed == seed_before and run_state.ticks == int(run_state.config["start_ticks"]),
+    check(run_state.seed == seed_before and run_state.ticks == run_state.floor_budget \
+        and run_state.floor_budget > 1,
         "R restarts the same seed with a full clock")
 
     # The physics loop reads Input Map actions (not raw keys).

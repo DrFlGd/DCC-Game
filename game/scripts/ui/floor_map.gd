@@ -17,12 +17,14 @@ const InputBindings = preload("res://scripts/core/input_bindings.gd")
 const KIND_COLORS := {
     "start": Color("#9fb3c8"), "normal": Color("#788b9d"), "boss": Color("#ec9c9d"),
     "exit": Color("#eacb7b"), "guild_hall": Color("#a4efd6"), "treasure": Color("#f2d16b"),
-    "elite": Color("#d77be0"), "trap": Color("#e48a5a"), "shrine": Color("#8fb8ff")
+    "elite": Color("#d77be0"), "trap": Color("#e48a5a"), "shrine": Color("#8fb8ff"),
+    "challenge": Color("#ff7f9c"), "secret": Color("#ffe9a0")
 }
 ## Map icons by kind. Scouted rooms only reveal boss, exit and guild hall
 ## (door tints already do); other specials show "?".
 const KIND_ICONS := {"start": "S", "boss": "B", "exit": "X", "guild_hall": "G",
-    "treasure": "$", "elite": "E", "trap": "!", "shrine": "+", "normal": ""}
+    "treasure": "$", "elite": "E", "trap": "!", "shrine": "+", "challenge": "C", "secret": "*",
+    "normal": ""}
 const REVEALED_WHEN_SCOUTED := ["boss", "exit", "guild_hall"]
 ## Map cells keep a room's proportions (36x20 tiles with walls, D-16).
 const ROOM_ASPECT := 36.0 / 20.0

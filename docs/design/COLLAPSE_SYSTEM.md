@@ -1,12 +1,38 @@
 # Collapse System — clock v1
 
 - **Status:** Implemented with deviations (Wave 2A budget, Wave 2E clock v1). See [Implementation status](#implementation-status-wave-2e) for what differs. Code: [`collapse_policy.gd`](../../game/scripts/collapse_policy.gd), [`collapse_clock.gd`](../../game/scripts/collapse_clock.gd), [`hazards.gd`](../../game/scripts/hazards.gd), [`run_rules.gd`](../../game/scripts/core/run_rules.gd), [`prototype_rules.json`](../../game/data/prototype_rules.json).
-- **Last updated:** 2026-10-25
+- **Last updated:** 2026-11-29 (gameplay rework PR 4: budget re-derived for 11–14 room floors)
 - **Roadmap:** Phase 1B, backlog task 2 ("specify collapse clock v0")
 - **Decisions covered:** D-03 (charge rule), D-04 (unit and budget), D-05 (zero-clock outcome)
 - **Related:** [Game design](GAME_DESIGN.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Encounter rules](ENCOUNTER_RULES.md) · [ADR-001 tunability constraint](../decisions/ADR-001-engine-and-platform.md)
 
 The collapse clock is the signature mechanic. It should tempt the player to explore *one more room* without ever punishing them for something they could not see. None of these values are claims about the books. They are tunable game defaults.
+
+## Gameplay rework PR 4: budget re-derived for smaller floors
+
+Floors 1–6 now have 11–14 visible rooms ([PROCEDURAL_GENERATION, PR 4 rules](PROCEDURAL_GENERATION.md#gameplay-rework-pr-4-current-rules)) instead of 22–44, so the §4 numbers no longer hold. The tick system itself is unchanged (transition-based, never refused, grace at 0). PR 5 replaces it with a real-time clock; until then the budget is:
+
+```
+start_ticks(floor) = mandatory_route_cost(floor) + slack(visible rooms)
+slack(rooms)       = max(min_slack, ceil(slack_ratio × rooms))      min_slack = 3, slack_ratio = 0.25
+```
+
+- **Visible rooms only:** hidden secret rooms do not count (`RunRules.visible_rooms`, `floor.room_count`), and a secret room's entry costs 0 (`collapse.room_types.secret`), so finding one never hurts the clock.
+- **Route:** the spine is 5 rooms on floors 1–6, so the cheapest route is 3 normal rooms (2 each) + boss (3) + exit (1) = **10**. The generator keeps every special room (now including `challenge`, cost 2) off that route.
+- **Why 0.25 and 3:** the old 0.45 × 22 = 10 ticks of slack bought 5 optional rooms of 22 (about 23 %). On an 11-room floor there are 6 optional rooms (guild hall, treasure, challenge, shrine, one or two normal rooms, plus the hidden secret). With 3 ticks of slack + the guild hall's +3 and the elite's +1 clear grant, a player can take about 3–4 of them: treasure (2) + challenge (2) + shrine (1) + the free secret, but not everything. Exploring stays a choice, and the guild hall stays worth its detour.
+
+| Depth | Rooms | Route | Slack | **Start ticks** | Optional first entries (at 2, before the guild +3) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 11 | 10 | 3 | **13** | 1–2 (+1–2 with the guild hall) |
+| 2 | 12 | 10 | 3 | **13** | 1–2 (+1–2) |
+| 3 | 12 | 10 | 3 | **13** | 1–2 (+1–2) |
+| 4 | 13 | 10 | 4 | **14** | 2 (+1–2) |
+| 5 | 13 | 10 | 4 | **14** | 2 (+1–2) |
+| 6 | 14 | 10 | 4 | **14** | 2 (+1–2) |
+| 7 | 16 | 12 | 4 | **16** | 2 (+1–2) |
+
+- **Feasibility:** `budget − route ≥ min_slack` holds by construction and is still asserted (collapse_test, run_loop_test). The generator re-roll and the 200-seeds-per-depth sweep pass with no failures (about 1.1 attempts per floor on average).
+- **Shrines (PR 4):** *stabilise / mend* are gone; the shrine's trade-offs are blood pact, borrowed time (+3 ticks for 30 % of current HP), tithe (half your credits for a full heal and +1 tick) and cursed gift. Ticks gained there are ledgered with source `shrine`.
 
 ## Implementation status (Wave 2E)
 
@@ -71,6 +97,8 @@ This section records the single-floor prototype before v1. Both edge cases below
 - v1 adds `source` (`transition` | `item:<id>` | `skill:<id>` | `room_clear` | `hazard:<id>` | `shrine`) and `modifiers` (`[{id, delta}]`) to the entry. It also records non-door changes in the ledger, so telemetry sees every tick.
 
 ## 4. Starting budget and depth scaling
+
+**Superseded by PR 4** for the slack constants and the table ([above](#gameplay-rework-pr-4-budget-re-derived-for-smaller-floors)); the formula is the same.
 
 **Proposed default (D-04):**
 

@@ -1,7 +1,7 @@
 # Encounter Rules — budgets, composition, spawning
 
-- **Status:** **Implemented** (Wave 2C) in [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_encounter`, `generate_encounter`) with settings under `encounters` in [`enemies.json`](../../game/data/enemies.json); deviations in [§0](#0-implementation-status-wave-2c). §1 describes the replaced prototype.
-- **Last updated:** 2026-10-25
+- **Status:** **Implemented** (Wave 2C; **waves, budgets, HP and rewards revised by gameplay rework PR 4**: see [§3.1](#31-waves-gameplay-rework-pr-4), [§3.2](#32-target-room-durations-pr-4) and [§7.1](#71-room-clear-rewards-and-room-kind-chests-pr-4), which win over older sections) in [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_encounter`, `generate_encounter`) with settings under `encounters` in [`enemies.json`](../../game/data/enemies.json); deviations in [§0](#0-implementation-status-wave-2c). §1 describes the replaced prototype.
+- **Last updated:** 2026-11-29 (gameplay rework PR 4)
 - **Roadmap:** Phase 4 (encounter budgets, composition, spawn constraints, validation)
 - **Related:** [Enemy tiers](ENEMY_TIERS.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Collapse system](COLLAPSE_SYSTEM.md) · [Combat and RPG](COMBAT_AND_RPG.md)
 
@@ -50,6 +50,19 @@ Each archetype has a `threat` value in [ENEMY_TIERS.md §5](ENEMY_TIERS.md#5-sta
 
 ## 3. Threat budget by depth
 
+**PR 4 (current):** `budget(room) = round((14 + 5 × depth) × intensity × kind_multiplier)`, kind multipliers normal 1.0 · elite 1.5 · **challenge 1.6** · boss escort 0.35; trap rooms hold no enemies (their danger is the gauntlet). The budget is spent in waves (§3.1), so a room holds two to three times the enemies of a Wave 2C room, but never more than the band maximum at once per wave.
+
+| Depth (band) | Light | **Standard** | Heavy | Elite (std) | Challenge (std) | Boss escort |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 (I) | 13 | **19** | 25 | 29 | 30 | 7 |
+| 2 (I) | 17 | **24** | 31 | 36 | 38 | 8 |
+| 3 (II) | 20 | **29** | 38 | 44 | 46 | 10 |
+| 4 (II) | 24 | **34** | 44 | 51 | 54 | 12 |
+| 5 (III) | 27 | **39** | 51 | 59 | 62 | 14 |
+| 6 (III) | 31 | **44** | 57 | 66 | 70 | 15 |
+
+The Wave 2C formula and table below are kept for history.
+
 ```
 budget(room) = round((5 + 3 × depth) × intensity × kind_multiplier)
 
@@ -70,6 +83,59 @@ round            half away from zero (GDScript round())
 Bands IV and V use the same formula with maximum enemy counts of 7 and 8. Config: `encounters.budget.base` 5, `encounters.budget.per_depth` 3, `encounters.intensity` (weights and multipliers), `encounters.kind_multiplier`.
 
 **Collapse interaction:** the clock is transition-based, so fight length never costs ticks. A heavy room and a light room cost the same 2 ticks. The door preview does not reveal intensity, so heavy rooms carry better drops (§7) to make the risk worth it.
+
+### 3.1 Waves (gameplay rework PR 4)
+
+Code: [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_waves`, `generate_waves`), [`waves.gd`](../../game/scripts/waves.gd) (pure rules), [`wave_director.gd`](../../game/scripts/wave_director.gd) (runtime); config `encounters.waves` in [`enemies.json`](../../game/data/enemies.json).
+
+- **Count:** light rooms 2 waves, standard and heavy 3; elite and challenge rooms always 3; boss rooms 1 (the boss and its escort).
+- **Split:** the budget is shared out 45 / 55 % (2 waves) or 28 / 36 / 36 % (3 waves); the last share takes the rounding remainder. Each wave is composed with the §4 rules on its own share (min 2 non-summon enemies per wave, the band's max count per wave). The **elite is always in the last wave** (it may overspend its wave by its chaser's threat so the wave keeps company).
+- **Wave 1** is present on entry (with the usual 0.6 s dormancy); a challenge room keeps every wave back until its altar is used.
+- **Next wave triggers** (`Waves.should_trigger`), checked every frame after the enemies act:
+  - never while a wave is still landing, and never sooner than `min_gap` **1.0 s** after the last landing;
+  - when the room is **mostly dead**: at most `trigger_alive` **1** non-summon enemy alive, **or** the survivors' threat ≤ `trigger_threat_ratio` **25 %** of the current wave's;
+  - when the current wave has stood for `trigger_seconds` **12 s** (so a wave cannot be stalled forever);
+  - **0.6 s** (`breather`) after a wave is wiped out completely.
+- **Telegraph:** each later spawn shows a sigil for **0.65–0.9 s** (seeded per enemy, `telegraph`): a glowing circle filling in, a spinning rune ring, a progress arc and the enemy's silhouette fading in (elites glow in their tint). While telegraphing, the enemy lives in `room_state.incoming`, **not** in `enemies`: nothing can hit it and it cannot act (harmless and invulnerable by construction). On landing it joins `enemies` with **0.25 s** of dormancy (`spawn_dormancy`), a small burst and a light shake.
+- **Where:** every enemy carries up to 6 precomputed spawn candidates (`spawn_candidates`), each passing S1–S5 against the obstacle map (later waves need only **56 px** from the doors, `later_portal_distance`, so they can use the whole room). When the wave starts, `Waves.pick_spawn` takes the first candidate that is free of live enemies and at least **96 px from the crawler** (`crawler_distance`); if none is that far, the farthest one. Candidates are never inside obstacles or props. Over 25 seeds × depths 1–6 × every door, 7 of 17,758 later-wave spawns (0.04 %) used that fallback (waves_test).
+- **HUD:** "WAVE 2/3" in the title strip while hostiles remain, a "WAVE 2/3" / "FINAL WAVE" banner when a later wave starts, "INCOMING" while only telegraphs remain, "RING THE ALTAR" in an unarmed challenge room.
+- **Doors and clear:** DoorLock and `room_cleared` wait for every wave (`Waves.hostiles_remaining`); the D-07 room-clear moment plays once, after the last wave.
+- **Signals (PR 5 hooks):** `Events.wave_started(room_id, wave, total)` (wave 1 on entry or on arming), `Events.wave_cleared(room_id, wave, total)` (every enemy of that wave and its summons dead; always before `room_cleared` for the last wave). `WaveDirector.timers` (`since_wave`, `since_empty`) are there for speed-clear scoring. Kills also emit `Events.enemy_killed_by(definition_id, flavour)` with `wave` and `environment_kill`.
+- **Re-entry:** spawns still telegraphing when the crawler leaves (only possible during grace) re-pick their spot for the new entry and restart their telegraph.
+
+### 3.2 Target room durations (PR 4)
+
+**Target:** a normal room takes about **20–40 s** on floor 1 and grows with depth (about 35–60 s by floor 6 for a player at the expected level); elite and challenge rooms run about 1.5× a normal room.
+
+HP was rebalanced with the budget (enemy HP in [`enemies.json`](../../game/data/enemies.json), band guardrails widened accordingly):
+
+| Enemy | HP (PR 3 → PR 4) |
+| --- | --- |
+| rat_scavenger / spitting_rat / rat_pup | 16 / 12 / 5 |
+| hulking_rat / shellback_charger / spore_puffer | 38 / 32 / 26 |
+| nest_mother / bell_acolyte / lobber | 36 / 22 / 26 |
+| rubble_golem | 85 |
+| armored_brute (boss) | 110 (band 3: 280) |
+| sump_warden (boss) | 220 (band 3: 320) |
+
+**Measured** with [`tools/room_pace.gd`](../../tools/room_pace.gd), a bot with a level-1 crawler and the starting loadout at every depth (so deeper numbers are an upper bound: a real run has levels and items by then). It aims at the nearest enemy with ±9° error, re-targets every 0.3 s, sidesteps without firing while a nearby enemy winds up, never dodge-rolls and never needs to heal. Seconds from walking in to `room_cleared`, 8 seeds × 3 normal rooms per depth:
+
+| Depth | Rooms | Waves (mean) | Mean | Median | p10 | p90 | Elite median | Challenge median |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 24 | 2.7 | 13.2 | 13.9 | 7.8 | 19.8 | - | 22.2 |
+| 2 | 24 | 2.7 | 17.9 | 18.0 | 10.8 | 25.1 | 27.2 | 24.2 |
+| 3 | 24 | 2.8 | 21.5 | 21.7 | 12.0 | 30.4 | - | 38.3 |
+| 4 | 24 | 2.8 | 25.4 | 25.1 | 15.0 | 32.5 | 44.4 | 38.9 |
+| 5 | 24 | 2.9 | 43.9 | 37.3 | 26.3 | 67.7 | 49.6 | 56.1 |
+| 6 | 24 | 2.7 | 39.6 | 38.0 | 25.4 | 55.2 | 58.3 | 65.8 |
+
+Elite and challenge columns: 8 seeds × 1 room (always 3 waves; no floor 1 elite room, and the seeds rolled none on floor 3). Budget base **14** + **5** per depth; at base 10 the floor 1 bot median was about 10.5 s, too short.
+
+A player misses more, dodges, picks up loot and reads telegraphs, so we expect about 1.5–2× the bot's time: floor 1's bot median of about 14 s maps to roughly 20–30 s, inside the target. To retune, change `encounters.budget.base` / `per_depth` (room size) or enemy `hp` (time to kill), then re-run:
+
+```
+godot --headless --path game --script ../tools/room_pace.gd -- --seeds 8 [--kind elite|challenge] [--depths 1-6]
+```
 
 ## 4. Composition rules
 
@@ -138,6 +204,29 @@ Drops roll the Wave 1B loot tables with `loot_rules.roll(db, table_id, seed, dep
 | Summons, splitting copies, invulnerable traps | 0 | none |
 
 Use a distinct `salt` for each roll source in the same room (`"clear"`, `"elite:<instance_id>"`, `"chest"`), so that rolls stay independent and deterministic.
+
+### 7.1 Room-clear rewards and room-kind chests (PR 4)
+
+**Room-clear reward** ([`room_rewards.gd`](../../game/scripts/room_rewards.gd), `prototype_rules.json` `room_rewards`): when a normal, elite or challenge room is cleared, one roll seeded by `(floor seed, depth, room)` picks a reward on top of the flat `credits.room_clear` grant (normal 4, elite 10, challenge 12, boss 20). It replaces the gated `room_normal_clear` roll. The reward lands where the last enemy fell.
+
+| Reward | Normal | Elite | Challenge | What |
+| --- | ---: | ---: | ---: | --- |
+| nothing | 30 % | — | — | — |
+| credits | 30 % | 25 % | 50 % | a coin pickup of 4–8 credits + 2 per floor below 1 |
+| health | 17 % | 20 % | 50 % | a health orb: 30 % of max HP (at least 4) |
+| consumable | 15 % | 20 % | — | one roll of `room_consumable` (never empty, no tick shards) |
+| choice | 8 % | 35 % | — | **pick 1 of 2:** two different items from `room_choice` on pedestals; they are taken with interact, never on contact, and taking one makes the other vanish |
+
+Items therefore come from about 23 % of normal rooms (Wave 2C: about 36 % of rooms through the gate and the 55 % empty chance), but floors are half the size and gain chests: with crates (30 % credits, 12 % health orb per crate or barrel) and the room-kind chests below, a floor yields about the same number of items as before and more credits.
+
+| Room | Chest table | Rolls |
+| --- | --- | --- |
+| challenge (on clear, where the altar stood) | `challenge_room` | 2, never common |
+| trap gauntlet (far end) | `trap_room` | 1, leaning uncommon+ |
+| secret | `secret_room` | 1, never common, plus 10–18 credits |
+| treasure | `treasure_room` | 2 (unchanged) |
+
+Shrine pacts (`itm_pact_blood`, `itm_pact_curse`) are tagged `no_loot`, which LootRules skips, so they never drop or sell.
 
 ## 8. Validation tests engineers must write
 

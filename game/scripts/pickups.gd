@@ -5,8 +5,9 @@ extends RefCounted
 ##
 ## Entry shape:
 ##   {uid: String, id: String (content id, or LOOT_BOX), pos: Vector2,
-##    room_id: int, count: int (consumable copies), state: Dictionary
-##    (a dropped active's active_state), table: String (loot box table)}
+##    room_id: int, count: int (consumable copies; credits for CREDITS),
+##    state: Dictionary (a dropped active's active_state), table: String
+##    (loot box table)}; PR 4 adds amount (HEALTH_ORB HP) and choice_group.
 ## Weapons, actives and loot boxes are taken with `interact` (they may swap);
 ## passives and consumables are taken on contact (ItemSystem.update). Every
 ## spawn emits Events.item_dropped(id, pos).
@@ -14,6 +15,13 @@ extends RefCounted
 const Contents = preload("res://scripts/room_contents.gd")
 
 const LOOT_BOX := "loot_box"
+## PR 4 special pickups, taken on contact: CREDITS adds `count` credits,
+## HEALTH_ORB heals `amount` HP. A pickup with a `choice_group` is one of a
+## "pick 1 of 2" pair: it is taken with interact and the others of its group
+## vanish (ItemSystem).
+const CREDITS := "credits"
+const HEALTH_ORB := "health_orb"
+const SPECIAL := [CREDITS, HEALTH_ORB]
 
 
 static func _autoload(node_name: String) -> Node:
@@ -67,6 +75,25 @@ static func spawn_ring(ids: Array, center: Vector2, room_id: int, spread: float 
             else Vector2.RIGHT.rotated(angle) * spread
         placed.append(spawn(String(ids[i]), center + offset, room_id))
     return placed
+
+
+## True for credits and health orbs (no inventory record).
+static func is_special(id: String) -> bool:
+    return SPECIAL.has(id)
+
+
+## Removes every other pickup of `entry`'s choice group (the pair it belongs to).
+static func remove_choice_siblings(entry: Dictionary) -> Array:
+    var removed: Array = []
+    var group: String = String(entry.get("choice_group", ""))
+    if group == "":
+        return removed
+    var entries: Array = list(int(entry.get("room_id", -1)))
+    for i in range(entries.size() - 1, -1, -1):
+        if not is_same(entries[i], entry) and String(entries[i].get("choice_group", "")) == group:
+            removed.append(entries[i])
+            entries.remove_at(i)
+    return removed
 
 
 static func remove(entry: Dictionary) -> void:

@@ -469,6 +469,56 @@
       "adaptation_type": "original",
       "synergy_notes": "Emergency crowd control for any build.",
       "value": 22
+    },
+    {
+      "id": "itm_pact_blood",
+      "name": "Blood Pact",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_pact_blood_damage",
+        "fx_pact_blood_hp"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 3,
+      "tags": [
+        "shrine",
+        "pact",
+        "no_loot"
+      ],
+      "sprite": "res://assets/items/pact_blood/sprite.png",
+      "description": "Signed in a fluid the shrine insists is 'basically ink'. Hit harder, bleed sooner.",
+      "adaptation_type": "original",
+      "synergy_notes": "Shrine trade-off only (never in loot or shops).",
+      "value": 0
+    },
+    {
+      "id": "itm_pact_curse",
+      "name": "Sponsor's Curse",
+      "kind": "passive",
+      "rarity": "uncommon",
+      "min_depth": 1,
+      "effects": [
+        "fx_pact_curse_frail"
+      ],
+      "cooldown": 0,
+      "cooldown_unit": "seconds",
+      "charges": 0,
+      "stack_max": 3,
+      "tags": [
+        "shrine",
+        "pact",
+        "curse",
+        "no_loot"
+      ],
+      "sprite": "res://assets/items/pact_curse/sprite.png",
+      "description": "The fine print of a free gift. Everything hurts a little more, and the sponsors love it.",
+      "adaptation_type": "original",
+      "synergy_notes": "Shrine trade-off only (never in loot or shops).",
+      "value": 0
     }
   ]
 }

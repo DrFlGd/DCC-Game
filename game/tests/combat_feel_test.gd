@@ -326,7 +326,7 @@ func _test_hitstop() -> void:
     var phase_boss: Dictionary = _spawn("armored_brute", Vector2(192, 192), "phase_boss")
     _arena([phase_boss], Vector2(100, 192))
     game.combat.fx = Fx.new()
-    game.combat.apply_damage(phase_boss, 22, {"source": "test"})
+    game.combat.apply_damage(phase_boss, int(phase_boss["max_hp"]) / 2 + 1, {"source": "test"})
     check(int(phase_boss["phase"]) == 1 and is_equal_approx(game.combat.hitstop, 0.09),
         "boss phase change: 90 ms hit-stop")
     check(game.combat.fx.current_shake() >= 3.9 * game.combat.fx.shake_scale, "boss phase change: heavy shake")
@@ -438,6 +438,9 @@ func _enter_normal_room() -> String:
         var here: Dictionary = rooms[rs.current_room_id]
         if here["neighbors"].has(direction) and rooms[int(here["neighbors"][direction])]["kind"] == "normal":
             game._enter_neighbor(direction)
+            # PR 4: one wave only, so these checks see a single fight (waves
+            # have their own tests in waves_test.gd).
+            rs.current_room()["waves"] = []
             for foe in rs.current_room()["enemies"]:
                 foe["dormant"] = 999.0
             rs.hp = 500

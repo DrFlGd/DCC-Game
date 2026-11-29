@@ -282,43 +282,113 @@ static func pick_boss(catalogue: Dictionary, depth: int, rng: RandomNumberGenera
         "role": "boss", "threat": 0, "boss": true}
 
 
-## Chooses the enemies for a room (ENCOUNTER_RULES §4.1) and returns
-## {kind, depth, band, intensity, budget, spent, elite_room, picks: [{id, role,
-## threat, elite, boss}]}. The boss (if any) is picks[0] and is not budgeted.
+## Chooses the enemies for a room (ENCOUNTER_RULES §4.1, waves §3.1) and
+## returns {kind, depth, band, intensity, budget, spent, waves: [{budget, spent,
+## picks}], picks: [{id, role, threat, elite, boss}]}. `picks` is every wave's
+## picks in order; the boss (if any) is picks[0] and is not budgeted.
+## Gameplay rework PR 4: the room budget is split over wave_count() waves
+## (wave_budgets()); each wave is composed with the rules of §4 on its share,
+## and the elite of an elite room (or a normal room's elite roll) joins the
+## last wave.
 static func compose_encounter(catalogue: Dictionary, kind: String, depth: int,
+        rng: RandomNumberGenerator, biome: String = "") -> Dictionary:
+    return compose_waves(catalogue, kind, depth, rng, biome)
+
+
+## See compose_encounter (the same plan; the name says what it returns).
+static func compose_waves(catalogue: Dictionary, kind: String, depth: int,
         rng: RandomNumberGenerator, biome: String = "") -> Dictionary:
     var cfg: Dictionary = settings(catalogue)
     var band: int = band_for_depth(catalogue, depth)
     var plan := {"kind": kind, "depth": depth, "band": band, "intensity": "standard",
-        "budget": 0, "spent": 0, "picks": []}
+        "budget": 0, "spent": 0, "picks": [], "waves": []}
     if not cfg.get("kind_multiplier", {}).has(kind):
         return plan
-    var picks: Array[Dictionary] = []
+    var boss: Dictionary = {}
     if kind == "boss":
-        var boss: Dictionary = pick_boss(catalogue, depth, rng)
-        if not boss.is_empty():
-            picks.append(boss)
+        boss = pick_boss(catalogue, depth, rng)
     else:
         plan["intensity"] = roll_intensity(catalogue, rng)
     var budget: int = threat_budget(catalogue, kind, depth, String(plan["intensity"]))
     plan["budget"] = budget
+    var wants_elite: bool = kind == "elite"
+    if kind == "normal":
+        var chance: float = float(cfg.get("elite_chance", {}).get(str(band), 0.0))
+        wants_elite = chance > 0.0 and rng.randf() < chance
+    var pool: Array[Dictionary] = eligible_pool(catalogue, depth, biome)
+    var count: int = wave_count(catalogue, kind, String(plan["intensity"]))
+    var shares: Array[int] = wave_budgets(catalogue, budget, count)
+    var picks: Array = []
+    var spent := 0
+    for index in range(count):
+        var seeded: Array[Dictionary] = []
+        if index == 0 and not boss.is_empty():
+            seeded.append(boss)
+        var wave: Dictionary = _compose_wave(catalogue, pool, kind, band, shares[index], seeded,
+            wants_elite and index == count - 1, rng)
+        plan["waves"].append(wave)
+        picks.append_array(wave["picks"])
+        spent += int(wave["spent"])
+    plan["picks"] = picks
+    plan["spent"] = spent
+    return plan
+
+
+## Waves for a room of `kind` at `intensity`: encounters.waves.kind_count[kind]
+## when listed, else count[intensity]; 1 without a waves block.
+static func wave_count(catalogue: Dictionary, kind: String, intensity: String) -> int:
+    var cfg: Dictionary = wave_settings(catalogue)
+    if cfg.is_empty():
+        return 1
+    var by_kind: Dictionary = cfg.get("kind_count", {})
+    if by_kind.has(kind):
+        return maxi(1, int(by_kind[kind]))
+    return maxi(1, int(cfg.get("count", {}).get(intensity, 1)))
+
+
+## The room budget split over `count` waves by encounters.waves.split[count]
+## (even shares when missing); every wave but the last is rounded, the last
+## takes the remainder, so the shares always add up to `budget`.
+static func wave_budgets(catalogue: Dictionary, budget: int, count: int) -> Array[int]:
+    var shares: Array = wave_settings(catalogue).get("split", {}).get(str(count), [])
+    var result: Array[int] = []
+    var used := 0
+    for index in range(count):
+        var share: float = float(shares[index]) if shares.size() == count else 1.0 / float(count)
+        var part: int = budget - used if index == count - 1 else int(round(float(budget) * share))
+        result.append(maxi(0, part))
+        used += part
+    return result
+
+
+## `encounters.waves` (empty when the catalogue has none: one wave per room).
+static func wave_settings(catalogue: Dictionary) -> Dictionary:
+    return settings(catalogue).get("waves", {})
+
+
+## One wave of a room: the §4.1 fill on `budget`, starting from `seeded` picks
+## (the boss of a boss room), with the elite first when `wants_elite`. Returns
+## {budget, spent, picks}. Rule 5 per wave: never fewer than
+## waves.min_per_wave non-summon enemies (min_enemies[kind] without a waves
+## block); the cheapest chaser may overspend by 2.
+static func _compose_wave(catalogue: Dictionary, pool: Array[Dictionary], kind: String,
+        band: int, budget: int, seeded: Array[Dictionary], wants_elite: bool,
+        rng: RandomNumberGenerator) -> Dictionary:
+    var cfg: Dictionary = settings(catalogue)
     var tolerance: float = float(cfg.get("budget", {}).get("tolerance", 0.1))
     var low: int = int(ceilf(float(budget) * (1.0 - tolerance) - 0.0001))
     var high: int = int(floorf(float(budget) * (1.0 + tolerance) + 0.0001))
     var max_count: int = int(cfg.get("max_enemies", {}).get(str(band), 4))
     var min_count: int = int(cfg.get("min_enemies", {}).get(kind, 2))
-    var pool: Array[Dictionary] = eligible_pool(catalogue, depth, biome)
-    var wants_elite: bool = kind == "elite"
-    if kind == "normal":
-        var chance: float = float(cfg.get("elite_chance", {}).get(str(band), 0.0))
-        wants_elite = chance > 0.0 and rng.randf() < chance
+    if kind != "boss" and not wave_settings(catalogue).is_empty():
+        min_count = int(wave_settings(catalogue).get("min_per_wave", min_count))
     var pressure: Array = cfg.get("pressure_roles", {}).get(str(band), ["chaser"])
     # Draw complete fills until one lands inside the tolerance window; keep the
     # closest. Every draw consumes the same rng, so the result is deterministic.
     var best: Array[Dictionary] = []
     var best_spent := -1
     for _attempt in range(int(cfg.get("budget", {}).get("attempts", 12))):
-        var trial: Array[Dictionary] = picks.duplicate()
+        var trial: Array[Dictionary] = seeded.duplicate()
         var got: int = _fill(catalogue, pool, trial, band, kind, budget, low, high, max_count,
             wants_elite, pressure, rng)
         if best_spent < 0 or absi(got - budget) < absi(best_spent - budget):
@@ -326,27 +396,31 @@ static func compose_encounter(catalogue: Dictionary, kind: String, depth: int,
             best_spent = got
         if got >= low and got <= high:
             break
-    picks = best
+    var picks: Array[Dictionary] = best
     var spent: int = maxi(0, best_spent)
     var count := 0
     for pick in picks:
         if not bool(pick.get("boss", false)):
             count += 1
-    # Rule 5: never fewer than the minimum; the cheapest chaser may overspend by 2.
+    # Rule 5: never fewer than the minimum; the cheapest chaser may overspend by
+    # 2 (PR 4: by its own threat when the wave's elite took the whole share, so
+    # an elite never arrives alone).
+    var has_elite: bool = picks.any(func(pick): return String(pick.get("elite", "")) != "")
     while count < min_count:
         var cheapest: Dictionary = {}
         for entry in pool:
             if String(entry["role"]) == "chaser" and _rule_allows(catalogue, entry, picks, band, kind) \
                     and (cheapest.is_empty() or int(entry["threat"]) < int(cheapest["threat"])):
                 cheapest = entry
-        if cheapest.is_empty() or spent + int(cheapest["threat"]) > budget + 2:
+        if cheapest.is_empty():
+            break
+        var allowance: int = maxi(2, int(cheapest["threat"])) if has_elite else 2
+        if spent + int(cheapest["threat"]) > budget + allowance:
             break
         picks.append(cheapest)
         spent += int(cheapest["threat"])
         count += 1
-    plan["picks"] = picks
-    plan["spent"] = spent
-    return plan
+    return {"budget": budget, "spent": spent, "picks": picks}
 
 
 ## One weighted fill (§4.1 step 4): an optional elite first, then a pressure
@@ -460,44 +534,104 @@ static func _weighted(options: Array[Dictionary], rng: RandomNumberGenerator) ->
 
 # --- Spawn placement ---------------------------------------------------------------
 
-## Generates the persisted enemy list for a room. Same (seed, room_id, depth,
-## blocked, links) -> same enemies. `links` is the room's neighbour map (portal
-## distances and reachability use it); without links the room midpoint is used.
-## `biome` applies R11 affinities (eligible_pool); "" keeps the base weights.
+## Generates the persisted enemy list for a room: every wave's enemies in
+## order, each at its first spawn candidate (generate_waves()). Same (seed,
+## room_id, depth, blocked, links) -> same enemies. `links` is the room's
+## neighbour map (portal distances and reachability use it); without links the
+## room midpoint is used. `biome` applies R11 affinities (eligible_pool); ""
+## keeps the base weights.
 static func generate_encounter(catalogue: Dictionary, kind: String, seed_value: int,
         room_id: int, blocked: Dictionary, depth: int = 1, links: Dictionary = {},
         biome: String = "") -> Array[Dictionary]:
     var results: Array[Dictionary] = []
+    for wave in generate_waves(catalogue, kind, seed_value, room_id, blocked, depth, links,
+            biome)["waves"]:
+        results.append_array(wave)
+    return results
+
+
+## Gameplay rework PR 4: the room's encounter as waves. Returns {plan
+## (compose_waves), waves: [Array[Dictionary] per wave]}. Every enemy carries
+## `wave` (0-based), `spawn_candidates` (encounters.waves.candidates points that
+## pass S1-S5; `pos` is the first) and `telegraph` (its spawn telegraph in
+## seconds, waves.telegraph range). Wave 0 keeps the S3 portal distances (the
+## crawler walks in through a door); later waves keep waves.later_portal_distance
+## from doors and pick their candidate at spawn time (Waves.pick_spawn), so
+## they never land on the crawler. The RNG is seeded as before
+## (seed x 73 + room x 10211 + 41) and drawn in a fixed order.
+static func generate_waves(catalogue: Dictionary, kind: String, seed_value: int,
+        room_id: int, blocked: Dictionary, depth: int = 1, links: Dictionary = {},
+        biome: String = "") -> Dictionary:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(seed_value) * 73 + int(room_id) * 10211 + 41
-    var plan: Dictionary = compose_encounter(catalogue, kind, depth, rng, biome)
+    var plan: Dictionary = compose_waves(catalogue, kind, depth, rng, biome)
     var cfg: Dictionary = settings(catalogue)
+    var wave_cfg: Dictionary = wave_settings(catalogue)
     var first: Array = cfg.get("first_cooldown", [0.4, 1.0])
+    var telegraph: Array = wave_cfg.get("telegraph", [0.75, 0.75])
+    var wanted: int = maxi(1, int(wave_cfg.get("candidates", 1)))
     var floods: Dictionary = {}
     var boss_pos := Vector2.INF
-    for pick in plan["picks"]:
-        var enemy_id: String = String(pick["id"])
-        if not catalogue.get("enemies", {}).has(enemy_id):
-            push_warning("Unknown enemy definition: " + enemy_id)
-            continue
-        var template: Dictionary = catalogue["enemies"][enemy_id]
-        var radius: float = float(template.get("collision_radius", 12))
-        var position := Vector2.INF
-        if bool(pick.get("boss", false)):
-            position = _boss_spot(radius, blocked)
-            boss_pos = position
-        else:
-            position = _find_spawn(catalogue, rng, template, radius, blocked, links, results,
-                boss_pos, floods)
-        if position == Vector2.INF:
-            push_warning("Could not place enemy " + enemy_id + " without blocking room")
-            continue
-        var foe: Dictionary = make_instance(catalogue, enemy_id, position, int(plan["band"]),
-            String(pick.get("elite", "")), "%d_%d" % [room_id, results.size()])
-        foe["attack_cooldown"] = rng.randf_range(float(first[0]), float(first[1]))
-        foe["rng_seed"] = rng.randi()
-        results.append(foe)
-    return results
+    var waves: Array = []
+    var serial := 0
+    for index in range(plan["waves"].size()):
+        var placed: Array[Dictionary] = []
+        for pick in plan["waves"][index]["picks"]:
+            var enemy_id: String = String(pick["id"])
+            if not catalogue.get("enemies", {}).has(enemy_id):
+                push_warning("Unknown enemy definition: " + enemy_id)
+                continue
+            var template: Dictionary = catalogue["enemies"][enemy_id]
+            var radius: float = float(template.get("collision_radius", 12))
+            var candidates: Array = []
+            if bool(pick.get("boss", false)):
+                boss_pos = _boss_spot(radius, blocked)
+                candidates.append(boss_pos)
+            else:
+                var keep_out: float = portal_distance(catalogue, template) if index == 0 \
+                    else float(wave_cfg.get("later_portal_distance", portal_distance(catalogue, template)))
+                candidates = _spawn_candidates(catalogue, rng, template, radius, blocked, links,
+                    placed, boss_pos, floods, keep_out, wanted)
+            if candidates.is_empty():
+                push_warning("Could not place enemy " + enemy_id + " without blocking room")
+                continue
+            var foe: Dictionary = make_instance(catalogue, enemy_id, candidates[0], int(plan["band"]),
+                String(pick.get("elite", "")), "%d_%d" % [room_id, serial])
+            serial += 1
+            foe["attack_cooldown"] = rng.randf_range(float(first[0]), float(first[1]))
+            foe["rng_seed"] = rng.randi()
+            foe["wave"] = index
+            foe["spawn_candidates"] = candidates
+            foe["telegraph"] = rng.randf_range(float(telegraph[0]), float(telegraph[1]))
+            placed.append(foe)
+        waves.append(placed)
+    return {"plan": plan, "waves": waves}
+
+
+## Up to `wanted` distinct spawn points for one enemy: the first passes every
+## S1-S5 check against `placed` (as _find_spawn); the others are spread at
+## least 16 px + the S2 gap apart and only checked against the room (the runtime pick
+## avoids live enemies). Returns [] when not even the first can be placed.
+static func _spawn_candidates(catalogue: Dictionary, rng: RandomNumberGenerator,
+        template: Dictionary, radius: float, blocked: Dictionary, links: Dictionary,
+        placed: Array, boss_pos: Vector2, floods: Dictionary, keep_out: float,
+        wanted: int) -> Array:
+    var result: Array = []
+    var first: Vector2 = _find_spawn(catalogue, rng, template, radius, blocked, links, placed,
+        boss_pos, floods, keep_out)
+    if first == Vector2.INF:
+        return result
+    result.append(first)
+    for _n in range(wanted - 1):
+        var others: Array = []
+        for point in result:
+            others.append({"pos": point, "radius": 16.0 - radius})
+        var extra: Vector2 = _find_spawn(catalogue, rng, template, radius, blocked, links, others,
+            boss_pos, floods, keep_out)
+        if extra == Vector2.INF:
+            break
+        result.append(extra)
+    return result
 
 
 ## Minimum portal distance for a template (ranged roles keep further back).
@@ -545,9 +679,10 @@ static func portal_targets(direction: String, radius: float) -> Array:
 
 static func _find_spawn(catalogue: Dictionary, rng: RandomNumberGenerator, template: Dictionary,
         radius: float, blocked: Dictionary, links: Dictionary, placed: Array,
-        boss_pos: Vector2, floods: Dictionary) -> Vector2:
+        boss_pos: Vector2, floods: Dictionary, keep_out: float = -1.0) -> Vector2:
     var spawn: Dictionary = settings(catalogue).get("spawn", {})
-    var keep_out: float = portal_distance(catalogue, template)
+    if keep_out < 0.0:
+        keep_out = portal_distance(catalogue, template)
     var gap: float = float(spawn.get("gap", 11))
     var boss_gap: float = float(spawn.get("escort_boss_gap", 48))
     var attempts: int = int(spawn.get("attempts", 150))

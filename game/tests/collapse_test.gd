@@ -10,8 +10,10 @@ const Generator = preload("res://scripts/floor_generator.gd")
 const RunRules = preload("res://scripts/core/run_rules.gd")
 const SEED := 424242
 const STEP := 1.0 / 60.0
-## COLLAPSE_SYSTEM §4: start ticks for depths 1-6 (22/26/30/34/40/44 rooms).
-const DOCUMENTED_BUDGETS := [26, 30, 36, 40, 46, 50]
+## COLLAPSE_SYSTEM §4: start ticks for depths 1-6. Gameplay rework PR 4:
+## 11/12/12/13/13/14 rooms, route 10, slack max(3, ceil(0.25 x rooms)).
+## Pre-PR 4 (22-44 rooms, slack max(8, ceil(0.45 x rooms))): 26/30/36/40/46/50.
+const DOCUMENTED_BUDGETS := [13, 13, 13, 14, 14, 14]
 var failures := 0
 var grace_started: Array = []
 var grace_ended: Array = []
@@ -164,13 +166,15 @@ func _test_policy_and_hazards() -> void:
 func _test_budgets() -> void:
     var cfg: Dictionary = Generator.default_config()
     var policy = Collapse.new(cfg["collapse"])
-    var floor_one: Dictionary = Generator.generate(SEED, 22)
-    check(Collapse.budget_for(floor_one, 22, policy) == 26, "budget_for floor 1 seed 424242 = 26")
-    check(Collapse.mandatory_route_cost(floor_one, policy) == 16
-        and Collapse.mandatory_budget_floor(floor_one, policy) == 16,
-        "route cost 16; the legacy diagnostic lost its +1")
-    check(int(floor_one["budget"]) == 26 and int(floor_one["mandatory_route_cost"]) == 16,
+    var floor_one: Dictionary = Generator.generate(SEED, 11)
+    check(Collapse.budget_for(floor_one, 11, policy) == 13, "budget_for floor 1 seed 424242 = 13")
+    check(Collapse.mandatory_route_cost(floor_one, policy) == 10
+        and Collapse.mandatory_budget_floor(floor_one, policy) == 10,
+        "route cost 10; the legacy diagnostic lost its +1")
+    check(int(floor_one["budget"]) == 13 and int(floor_one["mandatory_route_cost"]) == 10,
         "floor dict records route and budget")
+    check(Generator.visible_count(floor_one) == 11 and floor_one["rooms"].size() == 12,
+        "the secret room is not part of the visible count or the budget")
     for depth in range(1, 7):
         var count: int = RunRules.room_count(depth, cfg)
         var seed_value: int = SEED if depth == 1 else int((SEED + (depth - 1) * 1000003) % 2147483647)
@@ -187,7 +191,7 @@ func _test_budgets() -> void:
             var floor: Dictionary = Generator.generate(9000 + i * 13, count, {"depth": depth})
             routes.append(int(floor["mandatory_route_cost"]))
             check(int(floor["budget"]) <= 70, "budget <= 70")
-            check(int(floor["budget"]) - int(floor["mandatory_route_cost"]) >= 8, "slack >= 8")
+            check(int(floor["budget"]) - int(floor["mandatory_route_cost"]) >= 3, "slack >= 3")
             check(Collapse.mandatory_route_cost(floor, policy)
                 == int(Collapse.mandatory_route(floor, policy)["cost"]),
                 "route rooms query agrees with RunRules")
@@ -199,12 +203,12 @@ func _test_budgets() -> void:
 
 func _test_feasibility() -> void:
     var cfg: Dictionary = Generator.default_config()
-    var floor: Dictionary = Generator.generate(SEED, 22)
+    var floor: Dictionary = Generator.generate(SEED, 11)
     check(bool(floor["feasibility"]["ok"]) and int(floor["feasibility"]["attempt"]) == 0
         and int(floor["generation_seed"]) == SEED, "seed 424242 is feasible on attempt 0")
     # A fixed budget that cannot cover the route: every attempt fails, the
     # result falls back to attempt 0 and says so (push_error in the log).
-    var starved: Dictionary = Generator.generate(SEED, 22, {"budget": 12})
+    var starved: Dictionary = Generator.generate(SEED, 11, {"budget": 9})
     check(not bool(starved["feasibility"]["ok"]) and int(starved["feasibility"]["attempts"]) == 20
         and int(starved["generation_seed"]) == SEED
         and Array(starved["feasibility"]["checks"]["failed"]).has("slack"),
@@ -217,14 +221,14 @@ func _test_feasibility() -> void:
     var found := false
     for i in range(200):
         var seed_value: int = 3000 + i
-        var rolled: Dictionary = Generator.generate(seed_value, 22, {"config": tight})
+        var rolled: Dictionary = Generator.generate(seed_value, 11, {"config": tight})
         var attempt: int = int(rolled["feasibility"]["attempt"])
         if attempt == 0 or not bool(rolled["feasibility"]["ok"]):
             continue
         found = true
         check(int(rolled["generation_seed"]) == seed_value + attempt * 104729
             and int(rolled["seed"]) == seed_value, "re-roll uses seed + k x 104729")
-        var again: Dictionary = Generator.generate(seed_value, 22, {"config": tight})
+        var again: Dictionary = Generator.generate(seed_value, 11, {"config": tight})
         check(Generator.signature(again["rooms"]) == Generator.signature(rolled["rooms"]),
             "re-rolled floor is deterministic")
         break

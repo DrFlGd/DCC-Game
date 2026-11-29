@@ -894,6 +894,39 @@
       "duration": 0,
       "stacking": "ignore",
       "description": "Each kill takes 0.5s off your active skill cooldowns."
+    },
+    {
+      "id": "fx_pact_blood_damage",
+      "trigger": "passive",
+      "target": "self",
+      "operation": "add",
+      "stat": "damage_bonus",
+      "magnitude": 2,
+      "duration": 0,
+      "stacking": "stack_count:3",
+      "description": "+2 damage on every weapon hit (Blood Pact)."
+    },
+    {
+      "id": "fx_pact_blood_hp",
+      "trigger": "passive",
+      "target": "self",
+      "operation": "add",
+      "stat": "max_hp",
+      "magnitude": -3,
+      "duration": 0,
+      "stacking": "stack_count:3",
+      "description": "-3 maximum HP (Blood Pact)."
+    },
+    {
+      "id": "fx_pact_curse_frail",
+      "trigger": "passive",
+      "target": "self",
+      "operation": "multiply",
+      "stat": "damage_taken_mult",
+      "magnitude": 1.2,
+      "duration": 0,
+      "stacking": "stack_count:3",
+      "description": "Damage taken x1.2 (Cursed Gift)."
     }
   ]
 }

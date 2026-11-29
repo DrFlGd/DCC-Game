@@ -74,6 +74,11 @@ const SkillSystem = preload("res://scripts/skill_system.gd")
 const Audio = preload("res://scripts/audio.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
 const Companion = preload("res://scripts/companion.gd")
+const WaveDirector = preload("res://scripts/wave_director.gd")
+const Waves = preload("res://scripts/waves.gd")
+const PropSystem = preload("res://scripts/prop_system.gd")
+const Props = preload("res://scripts/props.gd")
+const Gauntlet = preload("res://scripts/gauntlet.gd")
 
 ## World room bounds (the 34x18-tile walkable interior); never changes with
 ## window size.
@@ -113,6 +118,10 @@ var _skill_held: Array = [false, false]
 var audio: Audio
 ## Mouse position last frame (screen px), for the aim source rules (3C).
 var _last_mouse_screen := Vector2.INF
+## Gameplay rework PR 4: spawn waves of the current room (wave_director.gd).
+var waves: WaveDirector
+## PR 4: destructible props, explosives and secret walls.
+var props: PropSystem
 ## Wave 3E follower prototype (companion.gd); null unless
 ## RunState.companion_enabled (prototype_rules `companion.enabled`, F8).
 var companion: Companion
@@ -162,6 +171,11 @@ func _ready() -> void:
     player.configure_input(RunState.config.get("input", {}))
     door_lock = _ensure_child("DoorLock", DoorLock) as DoorLock
     door_lock.setup(self)
+    waves = _ensure_child("WaveDirector", WaveDirector) as WaveDirector
+    waves.setup(self)
+    props = _ensure_child("PropSystem", PropSystem) as PropSystem
+    props.setup(self)
+    combat.props = props
     skills = _ensure_child("SkillSystem", SkillSystem) as SkillSystem
     skills.setup(self)
     renderer.setup(player, combat, null, catalogue)
@@ -257,7 +271,7 @@ func _start_floor(depth: int) -> void:
     var generated: Dictionary = Generator.generate(RunState.floor_seed(depth), room_count,
         {"depth": depth, "config": RunState.config})
     var route: int = RunRules.mandatory_route_cost(generated, rules)
-    var budget: int = route + RunRules.slack(generated["rooms"].size(), RunState.config)
+    var budget: int = route + RunRules.slack(RunRules.visible_rooms(generated), RunState.config)
     RunState.reset_for_floor(depth, budget)
     RunState.floor = generated
     clock.reset_floor()
@@ -285,18 +299,40 @@ func _load_room(id: int) -> void:
     var room: Dictionary = RunState.floor["rooms"][id]
     var floor_seed: int = RunState.floor_seed()
     var kind: String = String(room["kind"])
-    var contents: Dictionary = Contents.generate(floor_seed, id, room["neighbors"],
+    # PR 4: a room hiding a secret neighbour keeps that wall's door lane
+    # reachable too, so the secret door works once the wall gives way.
+    var links: Dictionary = Generator.links_with_secret(room)
+    var contents: Dictionary = Contents.generate(floor_seed, id, links,
         kind, int(RunState.config.get("obstacle_count", Contents.DEFAULT_DENSITY)),
         RunState.config.get("room_obstacle_caps", {}),
         RunState.config.get("hazards", {}).get("trap_plates", {}),
         String(room.get("biome", "")))
+    # PR 4: trap gauntlets (devices + the far chest), then destructible props;
+    # both before the encounter so spawns treat props as obstacles.
+    if kind == "trap":
+        Gauntlet.build(contents, floor_seed, id, links, RunState.depth, Gauntlet.rules(RunState.config))
+    var destructibles: Array = Props.place(floor_seed, id, kind, contents["blocked"], links,
+        Props.rules(RunState.config))
     # 2C: depth scales the threat budget; links drive portal-distance and
     # reachability checks. Elite and trap rooms have their own budgets.
-    var encounter: Array[Dictionary] = Enemies.generate_encounter(catalogue, kind, floor_seed,
-        id, contents["blocked"], RunState.depth, room["neighbors"], String(room.get("biome", "")))
+    # PR 4: the encounter comes in waves. Wave 1 is present on entry; later
+    # waves wait in `waves` for the WaveDirector. A challenge room keeps every
+    # wave back (unarmed) until its altar is used.
+    var spawned: Dictionary = Enemies.generate_waves(catalogue, kind, floor_seed, id,
+        contents["blocked"], RunState.depth, links, String(room.get("biome", "")))
+    var pending: Array = Array(spawned["waves"]).filter(func(wave): return not Array(wave).is_empty())
+    var armed: bool = kind != "challenge"
+    var present: Array = pending.pop_front() if armed and not pending.is_empty() else []
     RunState.room_states[id] = {"blocked": contents["blocked"], "props": contents["props"],
-        "enemies": encounter, "interactables": contents["interactables"],
-        "plates": contents["plates"], "patches": contents.get("patches", [])}
+        "enemies": present, "interactables": contents["interactables"],
+        "plates": contents["plates"], "patches": contents.get("patches", []),
+        "waves": pending, "incoming": [], "armed": armed,
+        "wave": 1 if not present.is_empty() else 0, "wave_total": pending.size() + (0 if present.is_empty() else 1),
+        "wave_threat": Waves.threat_of(present), "intensity": String(spawned["plan"].get("intensity", "")),
+        "destructibles": destructibles, "gauntlet": contents.get("gauntlet", {})}
+    if Generator.has_hidden_secret(room):
+        RunState.room_states[id]["secret_wall"] = {"direction": String(room["secret"]["direction"]),
+            "room": int(room["secret"]["room"]), "hits": 0, "revealed": false}
 
 
 ## Tries the door on side `direction` of the current room: exit gate, collapse
@@ -444,12 +480,18 @@ func _physics_process(delta: float) -> void:
     # A kill above may have opened the level-up modal; enemies freeze with it.
     if state == State.RUNNING:
         combat.update_enemies(step)
+    # PR 4: spawn telegraphs land and the next wave may start.
+    if state == State.RUNNING:
+        waves.update(step)
     # Wave 3E: the companion moves and bites after the enemies' turn.
     if state == State.RUNNING and companion != null:
         companion.update(step, companion.build_world())
     # Wave 2E: hazards, plates/prompts and the grace timer, each frozen by modals.
     if state == State.RUNNING:
         combat.update_hazards(step)
+    # PR 4: fuses burn and explosives blow (after the hazards, like a hazard).
+    if state == State.RUNNING:
+        props.update(step)
     if state == State.RUNNING:
         items.update(step)
     if state == State.RUNNING:

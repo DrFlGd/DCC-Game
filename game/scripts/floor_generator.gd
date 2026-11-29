@@ -10,6 +10,17 @@ extends RefCounted
 ## Wave 3B: every room gets a `biome` (and the floor its depth's biome) from
 ## Biomes.assign() after the layout is final; it draws no random numbers, so
 ## layouts, kinds and signature() are unchanged.
+## Gameplay rework PR 4: floors are 11-14 rooms (run.rooms_by_depth), the
+## special mix adds `challenge` rooms (an opt-in altar fight), every floor
+## guarantees its counts (feasibility check `mix`: a floor that had to drop a
+## special is re-rolled), and `generation.special_rooms.secret_by_depth`
+## appends hidden `secret` rooms after the visible count: a secret room sits on
+## a free grid cell next to one host room, which records it as
+## `room.secret = {direction, room}` instead of a link. The host's
+## `neighbors` gain the link only when the cracked wall is broken
+## (RoomServices.reveal_secret), so routes, budgets and the map never see an
+## unrevealed secret. `floor.room_count` is the visible count (budget slack
+## and the HUD use it; `rooms.size()` includes secrets).
 ## Pure module: no autoload references, safe to preload from tests.
 
 const Collapse = preload("res://scripts/collapse_policy.gd")
@@ -23,9 +34,14 @@ const CARDINAL := [
 ]
 const LABELS := ["N", "E", "S", "W"]
 ## Assignment order of the special kinds (PROCEDURAL_GENERATION §4.2).
-const SPECIAL_ORDER := ["treasure", "elite", "trap", "shrine"]
+const SPECIAL_ORDER := ["treasure", "elite", "challenge", "trap", "shrine"]
 ## Kinds with fixed roles; every other room is "normal" or a special kind.
 const FIXED_KINDS := ["start", "boss", "exit", "guild_hall"]
+## Hidden rooms appended after the visible count (PR 4).
+const SECRET_KIND := "secret"
+## Kinds that may host a secret room's cracked wall.
+const SECRET_HOSTS := ["normal", "elite", "challenge", "trap", "shrine", "treasure"]
+const OPPOSITE := {"N": "S", "E": "W", "S": "N", "W": "E"}
 
 static var _config_cache: Dictionary = {}
 
@@ -83,7 +99,8 @@ static func generate(seed_value: int, requested_count: int, options: Dictionary 
 
 ## Runs the generation checks on `floor` and records route/budget fields on it.
 ## Returns {ok, route (F1/F2), slack (F3), optional_off_route (F5, guild included),
-## guild_reachable (§9.4), budget_cap, failed [names]}.
+## guild_reachable (§9.4), budget_cap, mix (PR 4: no special count dropped),
+## failed [names]}.
 static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dictionary:
     var budget_settings: Dictionary = policy.settings.get("budget", {})
     var min_slack: int = int(budget_settings.get("min_slack", 8))
@@ -93,7 +110,7 @@ static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dic
     var rooms: Array = floor["rooms"]
     var route_cost: int = int(route["cost"])
     var budget: int = fixed_budget if fixed_budget > 0 \
-        else Collapse.budget_for(floor, rooms.size(), policy)
+        else Collapse.budget_for(floor, visible_count(floor), policy)
     floor["mandatory_route"] = route["rooms"]
     floor["mandatory_route_cost"] = route_cost
     floor["budget"] = budget
@@ -102,13 +119,22 @@ static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dic
         "slack": budget - route_cost >= min_slack,
         "budget_cap": budget <= cap,
         "optional_off_route": true,
-        "guild_reachable": true
+        "guild_reachable": true,
+        "mix": true
     }
+    # PR 4: the per-floor mix is a guarantee, not a wish: a floor that had to
+    # drop a special (relaxation level 3) re-rolls.
+    for relaxation in floor.get("relaxations", []):
+        if int(relaxation.get("level", 0)) >= 3:
+            checks["mix"] = false
     for id in route["rooms"]:
         if Collapse.OFF_ROUTE_KINDS.has(String(rooms[int(id)]["kind"])):
             checks["optional_off_route"] = false
     var guild_id: int = int(floor.get("guild_id", -1))
-    if guild_id >= 0:
+    # PR 4: small floors sometimes leave no eligible guild cell; re-roll then.
+    if guild_id >= 0 and int(_start_hops(floor).get(guild_id, 0)) < int(floor.get("guild_min_hops", 0)):
+        checks["guild_reachable"] = false
+    if guild_id >= 0 and checks["guild_reachable"]:
         var to_guild: Dictionary = Collapse.cheapest_path(rooms, int(floor["start_id"]),
             guild_id, policy, {int(floor["exit_id"]): true})
         checks["guild_reachable"] = not Array(to_guild["rooms"]).is_empty() \
@@ -120,6 +146,32 @@ static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dic
     checks["failed"] = failed
     checks["ok"] = failed.is_empty()
     return checks
+
+
+## Visible rooms of a floor (secret rooms excluded): `floor.room_count` when
+## set, else every room that is not a secret.
+static func visible_count(floor: Dictionary) -> int:
+    if floor.has("room_count"):
+        return int(floor["room_count"])
+    var count := 0
+    for room in floor.get("rooms", []):
+        if String(room.get("kind", "")) != SECRET_KIND:
+            count += 1
+    return count
+
+
+## Secret rooms on floor `depth` from `generation.special_rooms.secret_by_depth`
+## ([{min_depth, count}], the last row whose min_depth <= depth wins; 0 without).
+static func _start_hops(floor: Dictionary) -> Dictionary:
+    return hop_distances(floor["rooms"], int(floor.get("start_id", 0)))
+
+
+static func secret_count(depth: int, generation: Dictionary) -> int:
+    var count := 0
+    for row in generation.get("special_rooms", {}).get("secret_by_depth", []):
+        if int(row.get("min_depth", 1)) <= depth:
+            count = int(row.get("count", 0))
+    return count
 
 
 ## Special-room counts for `depth` from `generation.special_rooms.counts_by_depth`
@@ -204,6 +256,7 @@ static func _generate_layout(seed_value: int, requested_count: int, depth: int,
     var hops: Dictionary = hop_distances(rooms, 0)
     var special_rules: Dictionary = generation.get("special_rooms", {})
     var guild_min_hops: int = int(special_rules.get("guild_min_hops", 2))
+    floor["guild_min_hops"] = guild_min_hops
     var guild_limit: float = float(policy.settings.get("budget", {}).get("guild_max_ratio", 0.5)) \
         * float(Collapse.budget_for(floor, rooms.size(), policy))
     if not _guild_ok(floor, guild_id, hops, guild_min_hops, guild_limit, policy):
@@ -218,6 +271,8 @@ static func _generate_layout(seed_value: int, requested_count: int, depth: int,
     floor["guild_id"] = guild_id
     rooms[guild_id]["kind"] = "guild_hall"
     _assign_specials(floor, rng, special_counts(depth, generation), special_rules, hops, policy)
+    floor["room_count"] = rooms.size()
+    _add_secrets(floor, rng, occupied, secret_count(depth, generation))
     return floor
 
 
@@ -292,11 +347,17 @@ static func _pick_special(rooms: Array, rng: RandomNumberGenerator, kind: String
                 continue
             if kind == "elite" and int(hops.get(id, 0)) < elite_min_hops:
                 continue
+            # PR 4: the challenge altar is never next to the start room.
+            if kind == "challenge" and near.has("start"):
+                continue
             # Adjacency rules 5-7 (dropped at level 2).
             if level < 2:
                 if near.has(kind):
                     continue
-                if kind == "trap" and (near.has("guild_hall") or degree <= 1):
+                # PR 4: a trap gauntlet ends at its chest, so dead ends are fine.
+                if kind == "trap" and near.has("guild_hall"):
+                    continue
+                if kind == "challenge" and near.has("elite"):
                     continue
                 if kind == "shrine" and _has_special_neighbor(near):
                     continue
@@ -306,6 +367,8 @@ static func _pick_special(rooms: Array, rng: RandomNumberGenerator, kind: String
                 if kind == "treasure" and degree != 1:
                     continue
                 if kind == "elite" and near.has("treasure"):
+                    weight = 2.0
+                if (kind == "trap" or kind == "challenge") and degree == 1:
                     weight = 2.0
             ids.append(id)
             weights.append(weight)
@@ -320,6 +383,62 @@ static func _pick_special(rooms: Array, rng: RandomNumberGenerator, kind: String
             if point < 0.0 or i == ids.size() - 1:
                 return {"id": ids[i], "level": level}
     return {"id": -1, "level": 3}
+
+
+## Appends `count` hidden secret rooms (PR 4). Each sits on a free grid cell
+## whose only occupied neighbour is its host (a SECRET_HOSTS room off the
+## spine's boss/exit/start); the host records {direction, room} under
+## `secret` and its `neighbors` stay unchanged until the wall is broken. The
+## secret room links back to its host. Draws after every other choice.
+static func _add_secrets(floor: Dictionary, rng: RandomNumberGenerator, occupied: Dictionary,
+        count: int) -> void:
+    var rooms: Array = floor["rooms"]
+    floor["specials"][SECRET_KIND] = []
+    for _n in range(count):
+        var options: Array = []
+        for room in rooms:
+            if not SECRET_HOSTS.has(String(room["kind"])) or room.has("secret"):
+                continue
+            var grid: Vector2i = room["grid"]
+            for index in range(CARDINAL.size()):
+                var cell: Vector2i = grid + CARDINAL[index]
+                if occupied.has(cell):
+                    continue
+                var touching := 0
+                for step in CARDINAL:
+                    if occupied.has(cell + step):
+                        touching += 1
+                if touching == 1:
+                    options.append([int(room["id"]), index, cell])
+        if options.is_empty():
+            floor["relaxations"].append({"kind": SECRET_KIND, "level": 2,
+                "note": "no free cell next to a host room"})
+            return
+        var pick: Array = options[rng.randi_range(0, options.size() - 1)]
+        var host: Dictionary = rooms[int(pick[0])]
+        var direction: String = LABELS[int(pick[1])]
+        var id: int = rooms.size()
+        rooms.append({"id": id, "grid": pick[2], "kind": SECRET_KIND,
+            "neighbors": {OPPOSITE[direction]: int(host["id"])}, "secret_host": int(host["id"])})
+        occupied[pick[2]] = id
+        host["secret"] = {"direction": direction, "room": id}
+        floor["specials"][SECRET_KIND].append(id)
+
+
+## True when `room` hides an unrevealed secret wall.
+static func has_hidden_secret(room: Dictionary) -> bool:
+    if not room.has("secret"):
+        return false
+    return not room["neighbors"].has(String(room["secret"]["direction"]))
+
+
+## `room.neighbors` plus its secret wall's direction (revealed or not): the
+## links interiors keep reachable, so the secret door works once it opens.
+static func links_with_secret(room: Dictionary) -> Dictionary:
+    var links: Dictionary = room["neighbors"].duplicate()
+    if room.has("secret"):
+        links[String(room["secret"]["direction"])] = int(room["secret"]["room"])
+    return links
 
 
 static func _neighbor_kinds(rooms: Array, room: Dictionary) -> Array[String]:

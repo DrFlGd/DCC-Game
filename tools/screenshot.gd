@@ -416,8 +416,14 @@ func _show() -> void:
                 await _shot("clip/frame-%04d.png" % clip, false)
     await _shot("31-ratings-combo.png")
     # A fresh crate: its shadow telegraphs for 0.8 s before it lands.
-    director.drop_crate("tier_up", false)
-    for _i in range(22):
+    # Shoot with about two thirds of the telegraph left (crate still high), whatever the frame rate
+    # (a slow software renderer runs several physics steps per frame).
+    if not director.drop_crate("tier_up", false):
+        push_warning("screenshot: no spot for the telegraph crate")
+    var falling: Dictionary = director.drops.back() if not director.drops.is_empty() else {}
+    for _i in range(60):
+        if falling.is_empty() or float(falling["left"]) <= 0.65 * float(falling["total"]):
+            break
         await _fight(1)
         if clip_frames > 0 and clip < clip_frames:
             clip += 1

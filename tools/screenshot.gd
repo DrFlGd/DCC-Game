@@ -16,6 +16,16 @@ extends SceneTree
 ##   moments (the default of tools/capture.sh) 01-title.png, 02-first-room.png,
 ##           03-combat.png, 04-pause.png, 05-level-up.png: key moments of one
 ##           seed, for before/after comparisons in pull requests.
+##   show    (PR 5) the show layer on one seed: 30-challenge-hud (a sponsor
+##           challenge in the HUD strip and its toast), 31-ratings-combo (a high
+##           tier with a running combo and the tier banner), 32-drop-telegraph
+##           (a sponsor crate's falling shadow), 33-crate-landed, 34-toast-feed,
+##           35-clock-low (under 30 s, pulsing), 36-time-gain (ROOM CLEAR and
+##           the "+Ns" floats), 37-intermission (peak tier, best combo, the
+##           ratings bonus) and 38-summary (peak tier). The ratings are pushed
+##           with ShowDirector.score() on top of the bot's real kills, and the
+##           clock is set to 31 s for the low-time shot; the rest is real play.
+##           --clip-frames N records the combo and drop part of it.
 ##   rooms   (PR 4) one shot per room kind and room feature, jumping straight
 ##           to the first room of that kind on floors 1-6 of the seed:
 ##           10-challenge-altar, 11-challenge-waves, 12-shrine, 13-trap-gauntlet,
@@ -38,7 +48,7 @@ extends SceneTree
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const Layout = preload("res://scripts/room_layout.gd")
-const SETS := ["readme", "moments", "screens", "rooms"]
+const SETS := ["readme", "moments", "screens", "rooms", "show"]
 ## Frames after entering the fight room at which 03-combat.png is taken.
 const COMBAT_SHOT_FRAME := 50
 
@@ -95,6 +105,8 @@ func _run() -> void:
         await _screens()
     elif set_name == "rooms":
         await _rooms()
+    elif set_name == "show":
+        await _show()
     else:
         await _readme()
     print("CAPTURE %s %d files in %s (seed %d, set %s)" % [
@@ -184,8 +196,8 @@ func _screens() -> void:
     await _frames(4)
     await _shot("05-map.png")
     game.close_map()
-    game.services.dialog.open("A SHRINE HUMS", "Offer 2 ticks of the collapse clock for a blessing,"
-        + " or walk away. The audience is split.", [{"id": "pray", "label": "Pray (2 ticks)"},
+    game.services.dialog.open("A SHRINE HUMS", "Offer 30 seconds of HP for borrowed time,"
+        + " or walk away. The audience is split.", [{"id": "pray", "label": "Borrowed Time (+30s)"},
         {"id": "leave", "label": "Leave"}])
     game._change_state(game.State.DIALOG)
     await _frames(4)
@@ -214,8 +226,9 @@ func _screens() -> void:
     game._change_state(game.State.RUNNING)
     await _frames(2)
 
-    game.intermission_screen.open({"rooms_explored": 9, "rooms_total": 22, "ticks_left": 7,
-        "budget": 26, "kills": 14, "damage_taken": 11, "run_time_seconds": 312.0, "healed": 6}, 2, 6,
+    game.intermission_screen.open({"rooms_explored": 9, "rooms_total": 11, "clock_left": 47.0,
+        "budget": 195.0, "kills": 14, "damage_taken": 11, "run_time_seconds": 312.0, "healed": 6,
+        "show": {"peak_tier": 3, "best_combo": 9, "bonus_tier": 2, "bonus_credits": 12}}, 2, 6,
         run_state.hp, run_state.max_hp)
     game._change_state(game.State.INTERMISSION)
     await _frames(4)
@@ -378,6 +391,105 @@ func _rooms() -> void:
     events.enemy_killed.connect(game._on_enemy_killed)
 
 
+## PR 5: the show layer (see the class comment).
+func _show() -> void:
+    var events: Node = get_root().get_node("Events")
+    events.enemy_killed.disconnect(game._on_enemy_killed)
+    game.start_run(seed_value)
+    await _frames(5)
+    var director = game.show_director
+    if not await _jump_to_challenge():
+        push_warning("screenshot: no sponsor challenge on floors 1-4 for seed %d" % seed_value)
+    await _fight(40)
+    await _shot("30-challenge-hud.png")
+    # Real kills plus a burst of style events: a high tier with a combo.
+    if clip_frames > 0:
+        DirAccess.make_dir_recursive_absolute(out_dir.path_join("clip"))
+    var clip := 0
+    for burst in range(7):
+        director.score("kill")
+        director.score("multi_kill", {"count": 2}, 1.0, true)
+        for _i in range(6):
+            await _fight(1)
+            if clip_frames > 0 and clip < clip_frames:
+                clip += 1
+                await _shot("clip/frame-%04d.png" % clip, false)
+    await _shot("31-ratings-combo.png")
+    # A fresh crate: its shadow telegraphs for 0.8 s before it lands.
+    director.drop_crate("tier_up", false)
+    for _i in range(22):
+        await _fight(1)
+        if clip_frames > 0 and clip < clip_frames:
+            clip += 1
+            await _shot("clip/frame-%04d.png" % clip, false)
+    await _shot("32-drop-telegraph.png")
+    for _i in range(40):
+        director.score("kill", {}, 0.3)
+        await _fight(1)
+        if clip_frames > 0 and clip < clip_frames:
+            clip += 1
+            await _shot("clip/frame-%04d.png" % clip, false)
+    await _shot("33-crate-landed.png")
+    while clip_frames > 0 and clip < clip_frames:
+        await _fight(1)
+        clip += 1
+        await _shot("clip/frame-%04d.png" % clip, false)
+    await _fight(30)
+    await _shot("34-toast-feed.png")
+    # Low time: the clock drains through 30 s for real.
+    run_state.clock = 31.0
+    await _fight(90)
+    await _shot("35-clock-low.png")
+    # Clear the room: ROOM CLEAR, the clear and ratings seconds float up.
+    var room: Dictionary = run_state.current_room()
+    for _i in range(600):
+        if not load("res://scripts/waves.gd").hostiles_remaining(room):
+            break
+        for foe in room["enemies"].duplicate():
+            if int(foe["hp"]) > 0:
+                game.combat.apply_damage(foe, int(foe["hp"]) + 50, {"source": "player"})
+        game.waves.land_all_now()
+        await _idle(1)
+    await _idle(12)
+    await _shot("36-time-gain.png")
+    await _idle(30)
+    # The exit: the real floor bonus and the intermission recap.
+    run_state.boss_defeated = true
+    game.hud.banner_queue.clear()
+    game._complete_floor()
+    await _frames(8)
+    await _shot("37-intermission.png")
+    game.descend()
+    await _frames(5)
+    events.enemy_killed.connect(game._on_enemy_killed)
+    game._end_run("defeated", "YOU DIED! R = retry, N = new seed.", "rat_scavenger")
+    await _frames(8)
+    await _shot("38-summary.png")
+
+
+## Enters normal or elite rooms on floors 1-4 until one posts a sponsor
+## challenge (ShowDirector rolls it on entry). Returns false if none does.
+func _jump_to_challenge() -> bool:
+    for depth in range(1, 5):
+        if depth != int(run_state.depth):
+            game._start_floor(depth)
+        for room in run_state.floor["rooms"]:
+            var id: int = int(room["id"])
+            if not String(room["kind"]) in ["normal", "elite"] or id == int(run_state.floor["start_id"]):
+                continue
+            var door: String = String(room["neighbors"].keys()[0])
+            run_state.current_room_id = id
+            run_state.visited[id] = true
+            game.combat.clear_projectiles()
+            game.combat.clear_hazards()
+            game.player.enter_through({"N": "S", "S": "N", "E": "W", "W": "E"}[door])
+            game._load_room(id)
+            run_state.get_node("/root/Events").room_entered.emit(id, String(room["kind"]), {}, true)
+            if not Dictionary(run_state.show.get("challenge", {})).is_empty():
+                return true
+    return false
+
+
 func _wants(kind: String) -> bool:
     return room_filter == "" or room_filter == kind
 
@@ -392,7 +504,7 @@ func _idle(frames: int) -> void:
 
 ## Moves the run to the first room of `kind` on floors 1-6 (changing floor if
 ## needed) and enters it through its first door, as a real transition would
-## look (room_entered fires; no ticks are spent). "secret" finds a room with a
+## look (room_entered fires; doors cost no time). "secret" finds a room with a
 ## hidden secret wall; "explosive" a normal room with explosive barrels;
 ## "reward" a normal room whose clear reward is a pick-1-of-2 ("reward:<kind>"
 ## for another reward kind); "normal" the

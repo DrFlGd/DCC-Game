@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "_doc": "Art direction PR: dynamic 2D lighting (scripts/art/lighting.gd, docs/art/STYLE_GUIDE.md section 4). Presentation only: nothing here changes gameplay. ambient = the multiply colour of an unlit floor per biome; every light adds color * energy * (1 - (d/radius)^2)^2 (clamped at 1). modes: the Lighting setting (max_lights is the hard budget, ambient_mix lifts the ambient toward white). high_contrast_mix lifts it further in high-contrast mode. actor_min: the darkest an enemy or the crawler is ever drawn (luminance floor, 0..1), so nothing hides in the dark. Units: px, seconds.",
+  "max_shader_lights": 32,
+  "modes": {
+    "full": {"max_lights": 32, "ambient_mix": 0.0, "glow": 1.0, "projectiles": true, "flicker": true, "sweep": true},
+    "reduced": {"max_lights": 12, "ambient_mix": 0.45, "glow": 0.5, "projectiles": false, "flicker": false, "sweep": false},
+    "off": {"max_lights": 0, "ambient_mix": 1.0, "glow": 0.0, "projectiles": false, "flicker": false, "sweep": false}
+  },
+  "high_contrast_mix": 0.6,
+  "actor_min": {"enemy": 0.86, "player": 0.92, "prop": 0.62},
+  "biomes": {
+    "stone_crypt": {"ambient": "#8a85a6", "torch": "#ffb23e"},
+    "fungal_cavern": {"ambient": "#6f9a95", "torch": "#6fe0c0"},
+    "flooded_catacombs": {"ambient": "#7a96b4", "torch": "#8fc4ff"},
+    "maintenance_tunnels": {"ambient": "#9a968f", "torch": "#ffe58a"},
+    "bone_foundry": {"ambient": "#a87a70", "torch": "#e86a2c"},
+    "guild_interior": {"ambient": "#cdb59c", "torch": "#ffb23e"}
+  },
+  "room_kinds": {
+    "boss": {"ambient_scale": 0.85, "spotlights": 2},
+    "challenge": {"ambient_scale": 0.9, "spotlights": 1},
+    "elite": {"ambient_scale": 0.92, "spotlights": 1},
+    "guild_hall": {"ambient_scale": 1.12, "spotlights": 0},
+    "exit": {"ambient_scale": 1.0, "spotlights": 0}
+  },
+  "sources": {
+    "torch": {"radius": 84, "energy": 0.62, "squash": 1.25},
+    "sconce": {"radius": 60, "energy": 0.42, "squash": 1.25},
+    "crawler": {"radius": 100, "energy": 0.6, "color": "#fff0d6", "squash": 1.2},
+    "muzzle": {"radius": 46, "energy": 0.9, "color": "#ffc65c"},
+    "player_shot": {"radius": 18, "energy": 0.4, "color": "#ffb23e"},
+    "enemy_shot": {"radius": 20, "energy": 0.45, "color": "#ff86c8"},
+    "explosion": {"radius": 120, "energy": 1.3, "color": "#ffb23e"},
+    "kill": {"radius": 40, "energy": 0.5},
+    "sponsor_crate": {"radius": 40, "energy": 0.55, "color": "#d23b9a"},
+    "pickup": {"radius": 22, "energy": 0.3},
+    "spotlight": {"radius": 52, "energy": 0.62, "color": "#fff0c8", "squash": 1.35},
+    "hazard": {"radius": 30, "energy": 0.35},
+    "feature": {"radius": 40, "energy": 0.4},
+    "stairs": {"radius": 56, "energy": 0.45, "color": "#ffe58a"},
+    "boss_eyes": {"radius": 48, "energy": 0.35, "color": "#ea4a4a"}
+  },
+  "flash": {"explosion": 0.18, "reduced_flash_scale": 0.3}
+}

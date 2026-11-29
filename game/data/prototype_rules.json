@@ -71,7 +71,26 @@
         "reasons": ["room_clear", "wave_clear", "secret_found", "ratings", "perk:"]
       },
       "amber_seconds": 60,
-      "low_seconds": [30, 10]
+      "low_seconds": [30, 10],
+      "per_room": {
+        "_doc": "Per-room clock mode (Settings clock_mode = per_room, COLLAPSE_SYSTEM 14). UNTUNED: set by playtesting. Nothing drains over time; every door move costs time. start = round_up_to(sum of move costs over the mandatory route + explore_ratio x backtrack_factor x sum of move costs over the rooms off the route + slack_seconds, round_to), capped at max_start_seconds. Gains, the earned cap and grace are shared with the real-time mode; room_rates do not apply.",
+        "_doc_transit_seconds": "Seconds one door move into a room costs.",
+        "transit_seconds": 10,
+        "_doc_by_kind": "Per destination kind, overrides transit_seconds (e.g. guild_hall: 5). The exit is free.",
+        "by_kind": {"exit": 0},
+        "_doc_revisit_ratio": "A move into an already-visited room costs this x the move cost (1.0 = full price, 0.5 = half).",
+        "revisit_ratio": 1.0,
+        "_doc_explore_ratio": "Share of the off-route rooms the floor's starting time pays for (1.0 = all of them).",
+        "explore_ratio": 1.0,
+        "_doc_backtrack_factor": "Moves paid per off-route room in the starting time (2 = in and back out).",
+        "backtrack_factor": 2,
+        "_doc_slack_seconds": "Flat seconds added to every floor's starting time.",
+        "slack_seconds": 10,
+        "_doc_round_to": "Starting times are rounded up to a multiple of this.",
+        "round_to": 5,
+        "_doc_max_start_seconds": "Cap on a floor's starting time.",
+        "max_start_seconds": 600
+      }
     },
     "grace": {
       "seconds": 10,

@@ -12,6 +12,9 @@ extends "res://scripts/ui/screen_base.gd"
 ## so Game saves it like any other setting. Changing text size or contrast
 ## rebuilds this page at once, keeping focus. The rows sit in a scroll box so
 ## the page fits a 480 px tall window at 150 % text.
+## Clock modes (after v0.2.0): a "Floor clock" row (Real time / Per room) with
+## a one-line hint for the chosen mode. The mode applies from the next run.
+## In the pause menu a mode other than the run's adds "From the next run."
 
 signal setting_changed(key: String, value: Variant)
 signal closed
@@ -20,6 +23,9 @@ const Settings = preload("res://scripts/core/settings.gd")
 const ControlsScreen = preload("res://scripts/ui/controls_screen.gd")
 ## Settings that change how this page itself looks (rebuilt after a change).
 const RESTYLE_KEYS := ["text_scale", "high_contrast"]
+## Floor clock options, in Settings.CLOCK_MODES order: name and one-line hint.
+const CLOCK_MODE_NAMES := ["Real time", "Per room"]
+const CLOCK_MODE_HINTS := ["Drains while you play.", "Only door moves cost time."]
 
 var settings
 var back_button: Button
@@ -29,6 +35,10 @@ var volume_label: Label
 var music_label: Label
 var sfx_label: Label
 var shake_label: Label
+var clock_hint: Label
+## The run's clock mode while a run is in progress ("" on the title screen);
+## the hint says when the chosen mode differs from it.
+var run_clock_mode := ""
 
 
 func _ready() -> void:
@@ -42,8 +52,11 @@ func _ready() -> void:
     controls_screen.closed.connect(_on_controls_closed)
 
 
-func open(target_settings) -> void:
+## `current_run_mode` is the clock mode of the run in progress (the pause
+## menu), "" when there is none (the title screen).
+func open(target_settings, current_run_mode: String = "") -> void:
     settings = target_settings
+    run_clock_mode = current_run_mode
     _build_page("")
 
 
@@ -124,6 +137,23 @@ func _build_page(focus_name: String) -> void:
     grid.add_child(_toggle("colorblind_telegraphs"))
     grid.add_child(_label("Gamepad aim assist"))
     grid.add_child(_toggle("aim_assist"))
+    # Gameplay: the floor clock mode (applies from the next run).
+    grid.add_child(_label("Floor clock"))
+    var clock_mode := OptionButton.new()
+    clock_mode.name = "clock_mode"
+    for option in CLOCK_MODE_NAMES:
+        clock_mode.add_item(option)
+    clock_mode.select(maxi(0, Settings.CLOCK_MODES.find(settings.clock_mode)))
+    clock_mode.item_selected.connect(func(index: int):
+        change("clock_mode", Settings.CLOCK_MODES[index]))
+    _style_control(clock_mode)
+    grid.add_child(clock_mode)
+    grid.add_child(Control.new())
+    clock_hint = _text("", 8, MUTED)
+    clock_hint.name = "clock_hint"
+    clock_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    clock_hint.custom_minimum_size.x = 150
+    grid.add_child(clock_hint)
     # Last row of the grid so D-pad down reaches it before Back.
     grid.add_child(_label("Controls"))
     controls_button = _button("Remap controls…", open_controls)
@@ -132,7 +162,8 @@ func _build_page(focus_name: String) -> void:
     _update_labels()
 
     var note := _text("Music also sets the ambience; effects also set menu sounds. Reduced flashing"
-        + " also caps hit-stop and screen shake. Saved to user://settings.cfg.", 8, MUTED)
+        + " also caps hit-stop and screen shake. The floor clock applies from the next run."
+        + " Saved to user://settings.cfg.", 8, MUTED)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.custom_minimum_size.x = 370
     content.add_child(note)
@@ -234,3 +265,14 @@ func _update_labels() -> void:
         sfx_label.text = "Effects volume  %d%%" % roundi(settings.sfx_volume * 100.0)
     if shake_label != null and is_instance_valid(shake_label):
         shake_label.text = "Screen shake  %d%%" % roundi(settings.screen_shake * 100.0)
+    if clock_hint != null and is_instance_valid(clock_hint):
+        clock_hint.text = clock_mode_hint(settings.clock_mode, run_clock_mode)
+
+
+## The hint under the Floor clock row: what `mode` does, plus "from the next
+## run" while a run in `run_mode` is in progress with another mode.
+static func clock_mode_hint(mode: String, run_mode: String = "") -> String:
+    var hint: String = CLOCK_MODE_HINTS[maxi(0, Settings.CLOCK_MODES.find(mode))]
+    if run_mode != "" and run_mode != mode:
+        hint += " From the next run."
+    return hint

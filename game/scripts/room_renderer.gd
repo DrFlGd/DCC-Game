@@ -151,14 +151,15 @@ func setup(player_node, combat_node, collapse_rules, enemy_catalogue: Dictionary
 ## Gameplay rework PR 5: the door preview for neighbour `next_id` of `kind`
 ## (CollapsePolicy.door_label: "+8s" for a fight still ahead, "II" paused,
 ## "1/2" slowed, "" none). A room counts as cleared once visited with no
-## hostiles left.
+## hostiles left. Per-room clock mode: the move's cost too ("-10s +5s"; a
+## visited room at the revisit rate, every door free during grace).
 static func door_preview(policy, kind: String, next_id: int) -> String:
     if policy == null:
         return ""
     var state: Dictionary = RunState.room_states.get(next_id, {})
     var cleared: bool = not state.is_empty() and not Waves.hostiles_remaining(state) \
         and Waves.pending(state) == 0
-    return policy.door_label(kind, cleared)
+    return policy.door_label(kind, cleared, RunState.visited.has(next_id), RunState.grace_active())
 
 
 func _draw() -> void:
@@ -510,9 +511,14 @@ func _draw_door(direction: String, next_id: int) -> void:
     _piece(leaf, door_center + door_offset, Vector2(TILE, TILE), rotation, color)
     _draw_door_lock(door_center, rotation)
     # PR 5: doors cost no time; the label says what the room gives back.
+    # Per-room mode: a "-10s" cost (coral) leads the label.
     var label: String = door_preview(rules, kind, next_id)
     if label != "":
-        _text(label, label_pos, 11, Color("#9be7a1") if label.begins_with("+") else Color("#9fd3ff"))
+        var tint: Color = Color("#9be7a1") if label.begins_with("+") else (
+            Color("#ff9d8f") if label.begins_with("-") else Color("#9fd3ff"))
+        if label.length() > 5 and direction == "E":
+            label_pos.x -= 6.0 * float(label.length() - 5)
+        _text(label, label_pos, 11, tint)
 
 
 ## Obstacles block movement and shots, so each sits on a dark footprint of its

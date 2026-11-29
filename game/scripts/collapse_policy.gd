@@ -9,6 +9,11 @@ extends RefCounted
 ## start -> boss -> exit route by those weights is the floor's mandatory
 ## route, which keeps special rooms optional and the guild hall reachable.
 ## Route weights never touch the clock.
+## Clock modes (playtest feedback after v0.2.0): `realtime` (the default, the
+## PR 5 clock above) or `per_room`, where nothing drains over time and every
+## door move costs seconds instead (`collapse.clock.per_room`: move_cost,
+## per_room_start_seconds, door_label). The mode is fixed per run
+## (RunState.clock_mode) and passed to the constructor.
 ## No autoload references: tests may preload this script.
 ## No number is a claim about the book canon. They are prototype defaults.
 
@@ -35,19 +40,47 @@ const CLOCK_DEFAULTS := {
     "gains": {"room_clear": {"default": 5, "elite": 10, "challenge": 10, "boss": 0},
         "wave_clear": 1, "secret_found": 8},
     "earned_cap": {"ratio": 0.2, "reasons": ["room_clear", "wave_clear", "secret_found", "ratings", "perk:"]},
-    "amber_seconds": 60.0, "low_seconds": [30, 10]
+    "amber_seconds": 60.0, "low_seconds": [30, 10],
+    # Per-room clock mode (COLLAPSE_SYSTEM §14). Untuned defaults, set by
+    # playtesting; prototype_rules.json documents each key.
+    "per_room": {"transit_seconds": 10.0, "by_kind": {"exit": 0}, "revisit_ratio": 1.0,
+        "explore_ratio": 1.0, "backtrack_factor": 2.0, "slack_seconds": 10.0, "round_to": 5.0,
+        "max_start_seconds": 600.0}
 }
+## Clock modes (Settings `clock_mode`, RunState.clock_mode); the first is the default.
+const MODES := ["realtime", "per_room"]
 ## Kinds whose clear buys time back (rooms with enemies).
 const COMBAT_KINDS := ["normal", "elite", "challenge", "boss"]
 
 var settings: Dictionary
 ## `settings.clock` merged over CLOCK_DEFAULTS.
 var clock: Dictionary
+## "realtime" or "per_room" (MODES), fixed for the run.
+var mode := "realtime"
+## per_room_config(), computed once (door labels ask for move costs every frame).
+var per_room_rules: Dictionary
 
 
-func _init(config: Dictionary = {}) -> void:
+func _init(config: Dictionary = {}, clock_mode: String = "realtime") -> void:
     settings = config
     clock = clock_config(config)
+    mode = normalize_mode(clock_mode)
+    per_room_rules = per_room_config()
+
+
+## `value` if it is one of MODES, else the default "realtime".
+static func normalize_mode(value) -> String:
+    return String(value) if value is String and MODES.has(value) else MODES[0]
+
+
+## True in the per-room mode: no real-time drain, door moves cost time.
+func per_room() -> bool:
+    return mode == "per_room"
+
+
+## True when the clock drains with time (the real-time mode).
+func drains() -> bool:
+    return mode == "realtime"
 
 
 ## `collapse.clock` with every default filled in.
@@ -111,6 +144,8 @@ func secret_seconds() -> float:
 ## clamped to max_start_seconds. Uses floor_data.mandatory_route when the
 ## generator set it, else recomputes the route.
 func start_seconds(floor_data: Dictionary, depth: int) -> float:
+    if per_room():
+        return per_room_start_seconds(floor_data)
     var rooms: Array = floor_data.get("rooms", [])
     if rooms.is_empty():
         return float(clock["slack_seconds"])
@@ -127,6 +162,69 @@ func start_seconds(floor_data: Dictionary, depth: int) -> float:
         + float(clock["slack_per_room"]) * float(RunRules.visible_rooms(floor_data))
     var step: float = maxf(1.0, float(clock["round_to"]))
     return minf(float(clock["max_start_seconds"]), ceilf(snappedf(raw / step, 0.0001)) * step)
+
+
+# --- Per-room clock mode -------------------------------------------------------
+
+## `collapse.clock.per_room` with defaults (by_kind merged key by key).
+func per_room_config() -> Dictionary:
+    var result: Dictionary = CLOCK_DEFAULTS["per_room"].duplicate(true)
+    var raw = clock.get("per_room", {})
+    if raw is Dictionary:
+        for key in raw:
+            if String(key).begins_with("_"):
+                continue
+            if key == "by_kind" and raw[key] is Dictionary:
+                result["by_kind"].merge(raw[key], true)
+            else:
+                result[key] = raw[key]
+    return result
+
+
+## Seconds a door move into a room of `kind` costs in the per-room mode:
+## `by_kind[kind]` (else transit_seconds), times revisit_ratio when the room
+## was visited before. The exit costs 0 by default. 0 in the real-time mode.
+func move_cost(kind: String, revisit: bool = false) -> float:
+    if not per_room():
+        return 0.0
+    var rules: Dictionary = per_room_rules
+    var base: float = maxf(0.0, float(rules["by_kind"].get(kind, rules["transit_seconds"])))
+    if revisit:
+        base *= maxf(0.0, float(rules["revisit_ratio"]))
+    return base
+
+
+## Starting seconds of a floor in the per-room mode (COLLAPSE_SYSTEM §14):
+##   route   = sum of move_cost(kind) over the mandatory route, start excluded
+##   explore = explore_ratio x backtrack_factor x sum of move_cost(kind) over
+##             the rooms off the route (hidden secret rooms excluded)
+##   start   = round_up(route + explore + slack_seconds, round_to)
+## clamped to max_start_seconds. The depth does not matter: a move costs the
+## same on every floor; bigger floors get more exploration time.
+func per_room_start_seconds(floor_data: Dictionary) -> float:
+    var rules: Dictionary = per_room_rules
+    var rooms: Array = floor_data.get("rooms", [])
+    if rooms.is_empty():
+        return float(rules["slack_seconds"])
+    var route: Array = floor_data.get("mandatory_route", [])
+    if route.is_empty():
+        route = mandatory_route(floor_data, self)["rooms"]
+    var start_id: int = int(floor_data.get("start_id", 0))
+    var on_route: Dictionary = {}
+    var route_cost := 0.0
+    for id in route:
+        on_route[int(id)] = true
+        if int(id) != start_id:
+            route_cost += move_cost(String(rooms[int(id)]["kind"]))
+    var off_route := 0.0
+    for room in rooms:
+        if on_route.has(int(room["id"])) or String(room["kind"]) == "secret":
+            continue
+        off_route += move_cost(String(room["kind"]))
+    var raw: float = route_cost + float(rules["explore_ratio"]) * float(rules["backtrack_factor"]) \
+        * off_route + float(rules["slack_seconds"])
+    var step: float = maxf(1.0, float(rules["round_to"]))
+    return minf(float(rules["max_start_seconds"]), ceilf(snappedf(raw / step, 0.0001)) * step)
 
 
 ## The amber / red colour band of `seconds` left: "normal", "amber" (<= 60 s)
@@ -153,7 +251,18 @@ func crossed_low(before: float, after: float) -> Array:
 ## to the clock. Rooms whose fight is still ahead show the seconds their clear
 ## buys back ("+8s"); the start room and guild hall show "II" (paused), a
 ## shrine "1/2" (half speed); everything else "" (no label).
-func door_label(kind: String, cleared: bool) -> String:
+## Per-room mode: the move's cost first ("-10s", "-5s" for a visited room,
+## nothing when it is free: the exit, or any door while `free` (grace)), then
+## the clear bonus of a fight still ahead ("-10s +5s"). Room rates do not apply.
+func door_label(kind: String, cleared: bool, visited: bool = false, free: bool = false) -> String:
+    if per_room():
+        var parts: PackedStringArray = []
+        var cost: float = 0.0 if free else move_cost(kind, visited)
+        if cost > 0.0:
+            parts.append("-%ds" % roundi(cost))
+        if clear_seconds(kind) > 0.0 and not cleared:
+            parts.append("+%ds" % int(clear_seconds(kind)))
+        return " ".join(parts)
     if room_rate(kind) <= 0.0:
         return "II"
     if room_rate(kind) < 1.0:

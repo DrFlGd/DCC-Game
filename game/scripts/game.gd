@@ -33,6 +33,9 @@ extends Node2D
 ## style events, sponsor drops and challenges). The collapse clock is real time
 ## now: CollapseClock drains RunState.clock every RUNNING physics step, so every
 ## modal state pauses it; doors cost nothing.
+## Clock modes (after v0.2.0): start_run() fixes the run's clock mode from the
+## `clock_mode` setting. In the per-room mode nothing drains and every door
+## move costs time (_enter_neighbor, CollapsePolicy.move_cost).
 signal state_changed(previous: int, current: int)
 
 ## RUNNING: simulation ticks. LEVEL_UP / PAUSED: CharacterMenu is modal and the
@@ -242,11 +245,16 @@ func _ensure_child(child_name: String, script: Script) -> Node:
 
 
 ## Starts a fresh run on floor 1 from any state (title, summary, mid-run or a
-## test). Same seed + same inputs = same run.
-func start_run(new_seed: int) -> void:
-    RunState.start_run(new_seed)
+## test). Same seed + same inputs = same run. `clock_mode` ("realtime" or
+## "per_room") overrides the `clock_mode` setting for this run (tests and
+## tools/room_pace.gd); "" reads the setting. The mode is fixed until the next
+## run start.
+func start_run(new_seed: int, clock_mode: String = "") -> void:
+    var mode: String = clock_mode if clock_mode != "" else String(settings.clock_mode
+        if settings != null else "realtime")
+    RunState.start_run(new_seed, mode)
     _sync_companion()
-    rules = Collapse.new(RunState.config.get("collapse", {}))
+    rules = Collapse.new(RunState.config.get("collapse", {}), RunState.clock_mode)
     renderer.rules = rules
     _close_screens()
     character_menu.close_menu()
@@ -278,7 +286,7 @@ func descend() -> void:
 ## Opens the settings page over the title screen or the pause menu.
 func open_settings() -> void:
     if state == State.TITLE or state == State.PAUSED:
-        settings_screen.open(settings)
+        settings_screen.open(settings, RunState.clock_mode if state == State.PAUSED else "")
 
 
 ## A positive 31-bit seed for "New run" / N.
@@ -299,6 +307,7 @@ func _start_floor(depth: int) -> void:
         {"depth": depth, "config": RunState.config})
     # PR 5: the clock is real time; its starting seconds come from the
     # mandatory route's expected pace plus slack (CollapsePolicy.start_seconds).
+    # Per-room mode: from the route's move costs plus an exploration allowance.
     var budget: float = rules.start_seconds(generated, depth)
     RunState.reset_for_floor(depth, budget)
     RunState.floor = generated
@@ -307,9 +316,10 @@ func _start_floor(depth: int) -> void:
     combat.clear_projectiles()
     combat.clear_hazards()
     player.reset(ROOM.get_center(), float(RunState.config.get("player_speed", Player.DEFAULT_SPEED)))
-    var text := "Floor %d/%d (%s) | Seed %d | %d rooms | clock %s" % [
+    var text := "Floor %d/%d (%s) | Seed %d | %d rooms | clock %s%s" % [
         depth, RunRules.target_depth(RunState.config), Biomes.display_name(
-        String(generated.get("biome", ""))), RunState.seed, room_count, Collapse.format(budget)]
+        String(generated.get("biome", ""))), RunState.seed, room_count, Collapse.format(budget),
+        " (%ds per room)" % roundi(rules.move_cost("normal")) if rules.per_room() else ""]
     print(text)
     Events.say(text, "info")
     var start_id: int = int(generated["start_id"])
@@ -369,6 +379,10 @@ func _load_room(id: int) -> void:
 ## instead (CollapseClock). Only the sealed exit refuses.
 ## Wave 2D (D-07): doors sealed by DoorLock also refuse, until the room is
 ## cleared; the grace unlock wins (DoorLock.is_locked() is false during grace).
+## Per-room clock mode: the move costs move_cost(kind, revisit) seconds
+## (RunState.add_time reason "transition", so the ledger, the HUD and
+## clock_changed see it; reaching 0 starts grace). Moves during grace and
+## into the exit are free. A move is never refused for lack of time.
 func _enter_neighbor(direction: String) -> void:
     var room: Dictionary = RunState.floor["rooms"][RunState.current_room_id]
     if not room["neighbors"].has(direction):
@@ -383,21 +397,36 @@ func _enter_neighbor(direction: String) -> void:
         Events.say("EXIT SEALED: defeat the boss before descending.", "collapse")
         return
     var first_visit: bool = not RunState.visited.has(next_id)
+    var cost: float = move_cost(kind, not first_visit)
     var entry: Dictionary = {"room_id": next_id, "room_kind": kind, "first_visit": first_visit,
-        "source": "transition", "clock": RunState.clock}
+        "source": "transition", "clock": RunState.clock, "cost": cost}
     RunState.current_room_id = next_id
     RunState.visited[next_id] = true
     combat.clear_projectiles()
     combat.clear_hazards()
     player.enter_through(direction)
     _load_room(next_id)
+    var paid: float = -RunState.add_time(-cost, "transition") if cost > 0.0 else 0.0
     Events.say("Room %d [%s] | %s on the clock" % [next_id, kind.replace("_", " "),
         Collapse.format(RunState.clock)], "collapse")
     Events.room_entered.emit(next_id, kind, entry, first_visit)
+    # Per-room mode: a "-10s" pop over the crawler (after room_entered, which
+    # clears the room's feedback).
+    if paid > 0.0:
+        combat.fx.number("clock", player.world_position + Vector2(0, -14), "-%ds" % roundi(paid), "clock")
     # The unsealed exit is a floor success, during grace too (outcome "exit").
     if kind == "exit":
         clock.resolve_exit()
         _complete_floor()
+
+
+## Seconds a door move into a room of `kind` costs now: CollapsePolicy.move_cost
+## in the per-room mode (`revisit` for a visited room), 0 during grace and in
+## the real-time mode.
+func move_cost(kind: String, revisit: bool) -> float:
+    if rules == null or RunState.grace_active():
+        return 0.0
+    return rules.move_cost(kind, revisit)
 
 
 ## Exit taken: floor_cleared, then victory on target_depth or the intermission.
@@ -682,7 +711,7 @@ func open_map() -> bool:
         return false
     floor_map.open(FloorMap.build_model(RunState.floor, RunState.visited,
         RunState.current_room_id, RunState.clock, rules, RunState.room_states,
-        RunState.boss_defeated))
+        RunState.boss_defeated, RunState.grace_active()))
     _change_state(State.MAP)
     return true
 

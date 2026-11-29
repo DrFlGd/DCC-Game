@@ -18,6 +18,10 @@ extends CanvasLayer
 ##   low threshold) with PAUSED / SLOWED while the room's clock rate is not 1,
 ##   and a "+8s" float beside it on every gain. show_banner() takes a colour
 ##   and a subtitle and queues big moments so none is lost.
+## Per-room clock mode (COLLAPSE_SYSTEM §14): the label row reads "DOOR -10s"
+##   (the cost of a move into a new room) instead of COLLAPSE / PAUSED, every
+##   move shows its "-10s" float, and the red band holds steady instead of
+##   pulsing, because the clock does not move until the next door.
 ## The full loadout and stat detail live in the pause menu; the control hint
 ## lines left the HUD (controls screen and pause menu). hint_segments() stays
 ## for those screens.
@@ -100,6 +104,8 @@ var banner_queue: Array = []
 var clock_floats: Array = []
 ## HUD clock time (seconds since _ready) for the low-clock pulse.
 var _pulse_time := 0.0
+## door_cost() of the current run (-1 until computed).
+var _door_cost := -1.0
 const BANNER_QUEUE := 3
 ## Wave 3E: the Companion node while the prototype is on (set by Game), else null.
 var companion = null
@@ -122,6 +128,7 @@ func _ready() -> void:
     add_child(canvas)
     Events.message.connect(_on_message)
     Events.clock_changed.connect(_on_clock_changed)
+    Events.run_started.connect(func(_seed): _door_cost = -1.0)
     Events.input_device_changed.connect(func(_device): refresh())
     Events.settings_changed.connect(func(_values): refresh())
 
@@ -913,8 +920,11 @@ static func clock_color(seconds: float, amber: float = CLOCK_AMBER, red: float =
 
 
 ## The clock widget's label: PAUSED where the room stops the clock (start,
-## guild hall), SLOWED where it runs slower (shrine), else COLLAPSE.
-static func clock_label(rate: float) -> String:
+## guild hall), SLOWED where it runs slower (shrine), else COLLAPSE. In the
+## per-room mode (`door_cost` >= 0) it names the cost of a door move instead.
+static func clock_label(rate: float, door_cost: float = -1.0) -> String:
+    if door_cost >= 0.0:
+        return "DOOR -%ds" % roundi(door_cost)
     if rate <= 0.0:
         return "PAUSED"
     if rate < 1.0:
@@ -946,10 +956,12 @@ func _draw_clock(view: Vector2) -> void:
     var seconds: float = RunState.clock
     var color: Color = clock_color(seconds, amber, red)
     var fill := Color("#222c39")
+    var per_room: bool = RunState.clock_mode == "per_room"
     if seconds <= red:
         # Under the first low threshold the panel pulses red, faster near zero.
+        # Per-room mode: a steady red, since nothing drains until the next door.
         var speed: float = 6.0 if seconds > red * 0.34 else 11.0
-        var wave: float = Accessibility.steady(0.5 + 0.5 * sin(_pulse_time * speed), 0.5)
+        var wave: float = 0.5 if per_room else Accessibility.steady(0.5 + 0.5 * sin(_pulse_time * speed), 0.5)
         fill = Color("#222c39").lerp(Color("#6a1218"), 0.35 + 0.5 * wave)
         color = Color("#ff6b6b").lerp(Color("#ffffff"), 0.4 * wave)
     _panel(Rect2(origin, size), fill)
@@ -957,8 +969,11 @@ func _draw_clock(view: Vector2) -> void:
     var gain: Dictionary = clock_floats.back() if not clock_floats.is_empty() else {}
     var number: int = 18 if Accessibility.text_scale() <= 1.0 else 15
     if gain.is_empty():
-        _text(clock_label(rate), origin + Vector2(4, 8), 6,
-            Color("#9fd3ff") if rate < 1.0 else Color("#dce6f0"))
+        if per_room:
+            _text(clock_label(rate, door_cost()), origin + Vector2(4, 8), 6, Color("#ff9d8f"))
+        else:
+            _text(clock_label(rate), origin + Vector2(4, 8), 6,
+                Color("#9fd3ff") if rate < 1.0 else Color("#dce6f0"))
         _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number, color, true)
         return
     # A gain (green) or a loss (red) floats up over the label row, the digits
@@ -971,6 +986,15 @@ func _draw_clock(view: Vector2) -> void:
         size.x, 9, Color(tint, alpha), true)
     _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number,
         color.lerp(tint, clampf(1.0 - t * 2.5, 0.0, 1.0)), true)
+
+
+## Per-room clock mode: what a door move into a new normal room costs
+## (`collapse.clock.per_room.transit_seconds`).
+## Cached per run (reset on run_started).
+func door_cost() -> float:
+    if _door_cost < 0.0:
+        _door_cost = Collapse.new(RunState.config.get("collapse", {}), RunState.clock_mode).move_cost("normal")
+    return _door_cost
 
 
 ## Red dust vignette while grace runs; it thickens as time runs out.

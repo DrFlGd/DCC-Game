@@ -19,6 +19,11 @@ extends Node
 ##   during grace. Any time gained during grace stabilises the floor (the
 ##   clock restarts from the gain). The grace timer reaching 0 is a hard
 ##   collapse: Game ends the run "collapsed". The exit resolves first.
+## - Per-room clock mode (RunState.clock_mode "per_room", COLLAPSE_SYSTEM §14):
+##   update() skips the drain (clock_rate 0) but still runs grace. Game charges
+##   each door move through RunState.add_time(-cost, "transition"); a loss that
+##   crosses a low threshold fires Events.clock_low here, a loss to 0 starts
+##   grace as above. Room rates do not apply.
 ## The rules themselves are pure functions in collapse_policy.gd.
 const Collapse = preload("res://scripts/collapse_policy.gd")
 const Hazards = preload("res://scripts/hazards.gd")
@@ -74,6 +79,11 @@ func policy():
     return game.rules if game != null else null
 
 
+## True when this run uses the per-room clock mode (fixed at run start).
+func per_room() -> bool:
+    return RunState.clock_mode == "per_room"
+
+
 ## One RUNNING frame: drains the clock (or advances grace), fires low-time and
 ## zero-clock events, spawns debris waves.
 func update(delta: float) -> void:
@@ -81,6 +91,10 @@ func update(delta: float) -> void:
         return
     if RunState.grace_active():
         _update_grace(delta)
+        return
+    # Per-room mode: time does not drain; door moves cost it instead.
+    if per_room():
+        RunState.clock_rate = 0.0
         return
     var rate: float = current_rate()
     RunState.clock_rate = rate
@@ -111,10 +125,14 @@ func _update_grace(delta: float) -> void:
 
 
 ## A one-step change (add_time): a drain that hits 0 starts grace; a gain
-## during grace stabilises the floor.
-func _on_clock_changed(before: float, after: float, _reason: String) -> void:
+## during grace stabilises the floor. In the per-room mode every loss (door
+## moves, drain plates) is a step, so the low-time thresholds fire here too.
+func _on_clock_changed(before: float, after: float, reason: String) -> void:
     if RunState.outcome != "running":
         return
+    if per_room() and after < before and policy() != null and not reason.begins_with("floor "):
+        for threshold in policy().crossed_low(before, after):
+            Events.clock_low.emit(float(threshold))
     if before > 0.0 and after <= 0.0:
         _on_zero()
     elif after > before and RunState.grace_active():

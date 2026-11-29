@@ -48,6 +48,8 @@ const STYLES := {
     "player_graze": {"color": Color("#c98f8f"), "size": 9, "rise": 9.0, "life": 0.5},
     "player_crit": {"color": Color("#ff3b3b"), "size": 16, "rise": 16.0, "life": 0.8},
     "heal": {"color": Color("#7cf08a"), "size": 11, "rise": 12.0, "life": 0.6},
+    # Per-room clock mode: the "-10s" a door move cost, over the crawler.
+    "clock": {"color": Color("#ff8a7a"), "size": 12, "rise": 14.0, "life": 1.0},
 }
 ## [amplitude px, duration s]. Translation only, never rotation.
 const SHAKE_LIGHT := [0.6, 0.06]

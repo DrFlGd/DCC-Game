@@ -47,6 +47,12 @@ var floor: Dictionary = {}
 var current_room_id := 0
 ## Seconds left on the collapse clock (gameplay rework PR 5: real time).
 var clock := 0.0
+## Clock mode of this run: "realtime" (drains every running frame) or
+## "per_room" (door moves cost time; COLLAPSE_SYSTEM §14). Set once by
+## start_run() from the Settings value Game passes in, so changing the
+## setting mid-run cannot change the current run; summary() and every floor
+## record carry it.
+var clock_mode := "realtime"
 ## Starting seconds of the current floor (CollapsePolicy.start_seconds; 0 until set).
 var floor_budget := 0.0
 ## PR 8 (COLLAPSE_SYSTEM §4.2): seconds bought back this floor from the capped
@@ -183,8 +189,11 @@ func ensure_config() -> bool:
 ## Game's job; it calls reset_for_floor(depth, budget) and fills `floor`
 ## afterwards. `collapse.clock.slack_seconds` is only a provisional clock until
 ## that budget is set (and the value RunState alone uses, e.g. in unit tests).
-func start_run(new_seed: int) -> void:
+## `mode` is the run's clock mode (Settings.clock_mode); an unknown value
+## falls back to "realtime".
+func start_run(new_seed: int, mode: String = "realtime") -> void:
     ensure_config()
+    clock_mode = Collapse.normalize_mode(mode)
     seed = new_seed
     rng.seed = new_seed
     clock = float(config.get("collapse", {}).get("clock", {}).get("slack_seconds", 20.0))
@@ -559,13 +568,24 @@ func floor_stats() -> Dictionary:
         "grace_triggered": int(grace.get("count", 0)),
         "grace_outcome": String(grace.get("outcome", "")),
         "grace_time_used": float(grace.get("elapsed", 0.0)),
-        "time_capped": floor_capped_lost
+        "time_capped": floor_capped_lost, "clock_mode": clock_mode,
+        "transit_time": transit_seconds()
     }
     for key in FLOOR_KEYS:
         var gained = telemetry.get(key, 0) - _floor_baseline.get(key, 0)
         result[key] = float(gained) if FLOAT_KEYS.has(key) else int(gained)
     result["show"] = Dictionary(show.get("floor", {})).duplicate(true)
     return result
+
+
+## Seconds this floor's door moves cost (ledger reason "transition"; always 0
+## in the real-time mode).
+func transit_seconds() -> float:
+    var total := 0.0
+    for entry in clock_ledger:
+        if String(entry.get("reason", "")) == "transition":
+            total -= float(entry.get("amount", 0.0))
+    return total
 
 
 ## Appends floor_stats() plus `result` ("cleared" or the run outcome) to
@@ -601,7 +621,7 @@ func end_run(new_outcome: String, new_cause: String = "") -> Dictionary:
 func progression_context() -> Dictionary:
     return {
         "depth": depth, "target_depth": int(config.get("run", {}).get("target_depth", 6)),
-        "room_id": current_room_id, "clock": clock,
+        "room_id": current_room_id, "clock": clock, "clock_mode": clock_mode,
         "level": level, "xp": xp,
         "next_xp": RPG.next_level_xp(level) if level < 20 else "MAX",
         "hp": hp, "max_hp": max_hp, "ac": ac, "proficiency": proficiency,
@@ -617,7 +637,7 @@ func progression_context() -> Dictionary:
 func summary() -> Dictionary:
     var result: Dictionary = telemetry.duplicate(true)
     result.merge({
-        "seed": seed, "depth": depth, "outcome": outcome, "cause": cause,
+        "seed": seed, "depth": depth, "outcome": outcome, "cause": cause, "clock_mode": clock_mode,
         "target_depth": int(config.get("run", {}).get("target_depth", 6)),
         "floor_budget": floor_budget, "floors": floor_history.duplicate(true),
         "rooms_total": int(floor.get("room_count", floor.get("rooms", []).size())), "level": level,

@@ -46,7 +46,7 @@ Every action can be rebound under **Settings → Remap controls…** (saved to `
 ## Features
 
 - **Six floors, three biomes.** Seeded floor graphs with branches and loops: combat rooms in 2–3 telegraphed waves, challenge rooms (ring the altar for three hard waves and a chest), elite rooms, trap gauntlets, shrines with trade-offs, treasure, a shop, the guild hall and a secret room behind a cracked wall. Stone crypt (floors 1–2), fungal cavern with poison spore clouds (3–4) and a drowned stage (5–6, tinted crypt art for now). Crates, barrels and chain-reacting explosive barrels double as cover.
-- **The collapse clock.** Real time in seconds. Doors are free; menus and safe rooms pause it, shrines slow it. Clears, secrets and good ratings buy time back, capped per floor, so speed matters more than farming.
+- **The collapse clock.** Real time in seconds. Doors are free; menus and safe rooms pause it, shrines slow it. Clears, secrets and good ratings buy time back, capped per floor, so speed matters more than farming. Or switch **Settings → Floor clock** to **Per room**: time stands still inside rooms and every door move costs 10 s instead, so exploring is a route-planning choice rather than a race (applies from the next run).
 - **The show.** A ratings meter (Dead Air → Watchable → Trending → Must-See → Legendary) fed by multi-kills, crits, close dodges, explosions and clean or fast clears; it decays when you play passively. High ratings drop **sponsor crates**; about a third of combat rooms post a **sponsor challenge** ("melee only", "no hits") for a prize.
 - **Combat that reads.** 160 px/s movement, fast shots, hit-stop, recoil and bright hit flashes; enemies flank, strafe and wind up visibly. 10 enemy types in seven roles, **eight elite modifiers** that change behaviour (volatile, splitting, overclocked, riot shield, leeching, blinking, copycat, rallying) and two mini-bosses.
 - **Three scripted bosses.** The Armored Brute (floors 1–2), the Sump Warden (3–4) and the Grand Marquee (5–6), each with three phases, phase roars that change the arena and patterns that always leave a dodge gap. On the second floor of each pair the boss comes back tougher (a rematch).
@@ -140,7 +140,7 @@ data/canon/                schema for the research catalogue (empty apart from a
 | --- | --- |
 | [Roadmap](docs/ROADMAP.md) | Vision, decision log D-01…D-19, what exists, next milestones, risks |
 | [Game design](docs/design/GAME_DESIGN.md) | Run loop, what persists, intermission, summary, screen flow, the System, scope and IP |
-| [Collapse system](docs/design/COLLAPSE_SYSTEM.md) | The real-time clock: drain and room rates, starting time by depth, time gains and their per-floor cap, the grace period, feasibility |
+| [Collapse system](docs/design/COLLAPSE_SYSTEM.md) | The real-time clock: drain and room rates, starting time by depth, time gains and their per-floor cap, the grace period, feasibility; the per-room clock mode |
 | [Balance](docs/design/BALANCE.md) | Targets, the auto-play bot and its profiles, before/after results, known gaps, how to re-run |
 | [Playtest script](docs/PLAYTEST.md) | A 20-minute first playtest: what to try per floor, what to watch for, how to report |
 | [Ratings and sponsors](docs/design/RATINGS_AND_SPONSORS.md) | The ratings meter, style events, combo and decay, sponsor crates and buffs, sponsor challenges, the toast feed |

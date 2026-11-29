@@ -74,16 +74,18 @@ func has_trigger(trigger: String) -> bool:
 
 ## Picks a line for `trigger` and records it in the log and history, without
 ## queueing it. Returns {} if the trigger has no lines, is cooling down or has
-## used up its once-per-run lines.
+## used up its once-per-run lines. Lines tagged with another `clock_mode` than
+## context.clock_mode (default "realtime") are skipped.
 func pick(trigger: String, context: Dictionary, now: float) -> Dictionary:
     event_counter += 1
     if not has_trigger(trigger) or now < float(_ready_at.get(trigger, -1.0e9)):
         return {}
     var candidates: Array = lines[trigger]
+    var mode: String = String(context.get("clock_mode", "realtime"))
     var eligible: Array[int] = []
     var total := 0.0
     for index in candidates.size():
-        if not _used.has("%s#%d" % [trigger, index]):
+        if not _used.has("%s#%d" % [trigger, index]) and Lines.fits_clock_mode(candidates[index], mode):
             eligible.append(index)
             total += maxf(0.0, float(candidates[index].get("weight", 1.0)))
     if eligible.is_empty() or total <= 0.0:

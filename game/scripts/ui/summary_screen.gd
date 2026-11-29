@@ -6,13 +6,16 @@ extends "res://scripts/ui/screen_base.gd"
 ## playtest reports: version, seed, outcome, build and one record per floor)
 ## on the clipboard with DisplayServer.clipboard_set, which the browser build
 ## maps to the page's clipboard API (allowed from the button press).
+## Clock modes: the summary and the report name the run's floor clock
+## ("Real time" / "Per room", `clock_mode`), and each floor record carries
+## the seconds its door moves cost (`transit_time`, per-room mode).
 
 const Collapse = preload("res://scripts/collapse_policy.gd")
 const ShowRules = preload("res://scripts/show/show_rules.gd")
 const VersionInfo = preload("res://scripts/core/version_info.gd")
 ## Per-floor keys copied into the run report.
 const REPORT_FLOOR_KEYS := ["depth", "result", "budget", "clock_left", "time_spent", "time_earned",
-    "grace_triggered", "grace_outcome", "rooms_explored", "rooms_total", "kills", "damage_dealt",
+    "transit_time", "grace_triggered", "grace_outcome", "rooms_explored", "rooms_total", "kills", "damage_dealt",
     "damage_taken", "run_time_seconds", "sponsor_drops", "challenges_won", "challenges_failed"]
 
 signal retry_requested
@@ -51,8 +54,9 @@ func open(run_summary: Dictionary) -> void:
         ["Depth reached", "Floor %d of %d  (%d cleared)" % [int(summary.get("depth", 1)),
             int(summary.get("target_depth", 6)), int(summary.get("floors_cleared", 0))]],
         ["Rooms explored", str(int(summary.get("rooms_entered", 0)))],
-        ["Time spent / earned", "%s / %s" % [Collapse.format(float(summary.get("time_spent", 0.0))),
-            Collapse.format(float(summary.get("time_earned", 0.0)))]],
+        ["Time spent / earned", "%s / %s  ·  %s clock" % [Collapse.format(float(summary.get("time_spent", 0.0))),
+            Collapse.format(float(summary.get("time_earned", 0.0))),
+            clock_mode_name(String(summary.get("clock_mode", "realtime"))).to_lower()]],
         ["Peak ratings", peak_line(summary.get("show", {}))],
         ["Sponsor challenges", "%d won / %d failed  ·  %d crates" % [
             int(summary.get("show", {}).get("challenges_won", 0)),
@@ -92,6 +96,11 @@ func open(run_summary: Dictionary) -> void:
     # Wave 3C: worded for the last-used device (R / N are keyboard shortcuts).
     _add_hint(content)
     retry_button.grab_focus()
+
+
+## "Real time" or "Per room" for a run's `clock_mode`.
+static func clock_mode_name(mode: String) -> String:
+    return "Per room" if mode == "per_room" else "Real time"
 
 
 ## "LEGENDARY  ·  best combo 14" from the run's show record.
@@ -142,6 +151,7 @@ static func report_text(run_summary: Dictionary, version: String = "") -> String
         skills.append("%s %d" % [String(entry.get("id", "")), int(entry.get("rank", 1))])
     var report := {
         "game": "DCC Game", "version": version, "seed": int(run_summary.get("seed", 0)),
+        "clock_mode": String(run_summary.get("clock_mode", "realtime")),
         "outcome": String(run_summary.get("outcome", "")), "cause": String(run_summary.get("cause", "")),
         "depth": int(run_summary.get("depth", 1)), "level": int(run_summary.get("level", 1)),
         "hp": "%d/%d" % [int(run_summary.get("hp", 0)), int(run_summary.get("max_hp", 0))],

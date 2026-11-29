@@ -255,21 +255,21 @@ func _test_passives_and_stats() -> void:
         "removing the passives restores AC and max HP")
     Inventory.acquire("itm_knockoff_sneakers")
     game.items.update(FRAME)
-    check(is_equal_approx(game.player.speed, 105.0 * 1.12), "sneakers: move speed x1.12 (%.2f)" %
+    check(is_equal_approx(game.player.speed, 160.0 * 1.12), "sneakers: move speed x1.12 (%.2f)" %
         game.player.speed)
     StatusSystem.apply("player", {"status": "slowed"})
     game.items.update(FRAME)
-    check(is_equal_approx(game.player.speed, 105.0 * 1.12 * 0.6), "slowed stacks multiplicatively")
+    check(is_equal_approx(game.player.speed, 160.0 * 1.12 * 0.6), "slowed stacks multiplicatively")
     Inventory.acquire("itm_ricochet_wax")
     game.items.update(FRAME)
     check(int(game.items.profile("ranged")["pierce"]) == 1, "ricochet wax: +1 pierce on the pistol")
     rs.inventory["passives"].append({"id": "itm_last_gasp_adrenaline", "count": 1})
     events.inventory_changed.emit()
     game.items.update(FRAME)
-    check(is_equal_approx(game.items.cooldown("melee"), 0.5), "adrenaline idle above 35 % HP")
+    check(is_equal_approx(game.items.cooldown("melee"), 0.4), "adrenaline idle above 35 % HP")
     rs.hp = 2
     events.player_damaged.emit(0, "test")
-    check(is_equal_approx(game.items.cooldown("melee"), 0.4), "adrenaline: melee cooldown x0.8 below 35 %")
+    check(is_equal_approx(game.items.cooldown("melee"), 0.32), "adrenaline: melee cooldown x0.8 below 35 %")
 
 
 func _test_scripted_pickups() -> void:

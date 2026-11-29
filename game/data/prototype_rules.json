@@ -9,7 +9,7 @@
     "starting_loadout": ["wpn_crowbar", "wpn_nail_pistol"]
   },
   "start_ticks": 26,
-  "player_speed": 105,
+  "player_speed": 160,
   "collapse": {
     "default": {
       "first_entry_cost": 2,
@@ -152,6 +152,27 @@
     "shrine_heal_ratio": 0.5
   },
   "feel": {
+    "hit": {
+      "graze_mult": 0.5,
+      "crit_range_base": 1,
+      "crit_range_per_dex_mod": 1,
+      "crit_range_max": 6,
+      "enemy_crit_range": 1
+    },
+    "movement": {
+      "accel": 3000,
+      "decel": 4200
+    },
+    "projectiles": {
+      "enemy_ttl": 2.6
+    },
+    "juice": {
+      "recoil_px": 1.5,
+      "heavy_recoil_mult": 1.8,
+      "melee_kick_px": 1.0,
+      "low_hp_fraction": 0.3,
+      "low_hp_pulse_hz": 1.4
+    },
     "stamina": {
       "max": 100,
       "regen_per_second": 30,
@@ -160,17 +181,17 @@
     },
     "dodge": {
       "cost": 35,
-      "distance": 48,
-      "duration": 0.25,
-      "iframes": 0.2,
-      "recovery": 0.1,
+      "distance": 64,
+      "duration": 0.22,
+      "iframes": 0.18,
+      "recovery": 0.08,
       "cooldown": 0.0,
       "buffer": 0.12
     },
     "attack_timing": {
-      "melee_active": 0.1,
-      "melee_recovery": 0.18,
-      "ranged_recovery": 0.28
+      "melee_active": 0.08,
+      "melee_recovery": 0.12,
+      "ranged_recovery": 0.2
     },
     "attack_move_multipliers": {
       "arc": 0.6,
@@ -179,14 +200,14 @@
       "ranged": 0.85
     },
     "knockback": {
-      "default_melee": 20,
+      "default_melee": 30,
       "boss_mult": 0.25,
       "str_bonus_per_mod": 0.05
     },
     "hitstop": {
-      "hit": 0.04,
-      "crit": 0.07,
-      "kill": 0.09,
+      "hit": 0.0,
+      "crit": 0.05,
+      "kill": 0.06,
       "phase": 0.09,
       "player_hit": 0.05,
       "room_clear": 0.12,

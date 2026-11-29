@@ -11,6 +11,11 @@ extends Node
 ## that Combat.player_move_multiplier() turns into movement penalties. Stamina
 ## lives in RunState; Game spends it before calling start_dodge().
 ##
+## Gameplay rework PR 3 (tempo): 160 px/s with near-instant acceleration
+## (`feel.movement`: accel 3000 px/s^2 reaches full speed in ~0.05 s, decel
+## 4200 stops in ~0.04 s); step_move() keeps the velocity, walls zero the
+## blocked axis. The dodge is 64 px over 0.22 s, the default shot 0.20 s.
+##
 ## Wave 3C (D-02) adds gamepad aiming: update_aim() picks the aim source each
 ## frame (right stick past the deadzone, else the mouse when it moved or the
 ## keyboard/mouse was used last, else the held direction or the movement
@@ -21,26 +26,30 @@ const Layout = preload("res://scripts/room_layout.gd")
 
 const RADIUS := 5.5
 const DOOR_HALF := 16.0
-const FIRE_COOLDOWN := 0.28
-const MELEE_COOLDOWN := 0.50
+const FIRE_COOLDOWN := 0.20
+const MELEE_COOLDOWN := 0.40
 const MELEE_FLASH := 0.17
 const HIT_INVULNERABILITY := 0.8
-const DEFAULT_SPEED := 105.0
+const DEFAULT_SPEED := 160.0
 ## Distance from the wall where the player appears after a door transition.
 const ENTRY_INSET := 21.0
 ## Dodge defaults (COMBAT_AND_RPG §3); `feel.dodge` in prototype_rules.json
 ## overrides them through configure().
-const DODGE_DISTANCE := 48.0
-const DODGE_DURATION := 0.25
-const DODGE_IFRAMES := 0.20
-const DODGE_RECOVERY := 0.10
+const DODGE_DISTANCE := 64.0
+const DODGE_DURATION := 0.22
+const DODGE_IFRAMES := 0.18
+const DODGE_RECOVERY := 0.08
 const DODGE_COST := 35.0
 const DODGE_BUFFER := 0.12
 ## Melee/ranged phase defaults while 2B's weapon patterns are not in yet:
 ## the prototype swing resolves instantly, so it has no wind-up.
-const MELEE_ACTIVE := 0.10
-const MELEE_RECOVERY := 0.18
-const RANGED_RECOVERY := 0.28
+const MELEE_ACTIVE := 0.08
+const MELEE_RECOVERY := 0.12
+const RANGED_RECOVERY := 0.20
+## Movement acceleration defaults (px/s^2); `feel.movement` overrides them.
+## 0 means instant (the pre-PR 3 behaviour).
+const MOVE_ACCEL := 3000.0
+const MOVE_DECEL := 4200.0
 ## Gamepad aim defaults (COMBAT_AND_RPG §2); `input` in prototype_rules.json
 ## overrides them through configure_input().
 const AIM_DEFAULTS := {"aim_deadzone": 0.25, "aim_fallback_to_move": true,
@@ -62,6 +71,10 @@ var aim_settings := AIM_DEFAULTS.duplicate()
 ## 0..7, clockwise from east (E, SE, S, SW, W, NW, N, NE), matching the sheets.
 var facing := 0
 var speed := DEFAULT_SPEED
+## Current walking velocity (px/s); step_move() eases it toward the input.
+var velocity := Vector2.ZERO
+var move_accel := MOVE_ACCEL
+var move_decel := MOVE_DECEL
 var fire_cooldown := 0.0
 var melee_cooldown := 0.0
 ## Seconds left on the melee arc telegraph.
@@ -112,6 +125,7 @@ func reset(start: Vector2, move_speed: float = DEFAULT_SPEED) -> void:
     aim_assisted = false
     facing = 0
     speed = move_speed
+    velocity = Vector2.ZERO
     fire_cooldown = 0.0
     melee_cooldown = 0.0
     melee_flash = 0.0
@@ -137,6 +151,22 @@ func configure(feel: Dictionary) -> void:
     var timing: Dictionary = feel.get("attack_timing", {})
     for key in attack_timing.keys():
         attack_timing[key] = float(timing.get(key, attack_timing[key]))
+    var movement: Dictionary = feel.get("movement", {})
+    move_accel = float(movement.get("accel", MOVE_ACCEL))
+    move_decel = float(movement.get("decel", MOVE_DECEL))
+
+
+## One frame of walking: eases `velocity` toward `target` (px/s) by
+## move_accel (speeding up or turning) or move_decel (no input), and returns
+## the displacement for this frame. accel 0 = instant.
+func step_move(target: Vector2, delta: float) -> Vector2:
+    if move_accel <= 0.0:
+        velocity = target
+    else:
+        var rate: float = move_decel if target.length_squared() < 0.0001 \
+            or velocity.dot(target) < 0.0 else move_accel
+        velocity = velocity.move_toward(target, rate * delta)
+    return velocity * delta
 
 
 func tick_timers(delta: float) -> void:
@@ -251,6 +281,8 @@ func start_dash(direction: Vector2, distance: float, duration: float, iframes: f
     dodge_recovery = 0.0
     dodge_buffer = 0.0
     attack_recovery = 0.0
+    # Leave the roll already moving: walking resumes at full speed if held.
+    velocity = dodge_direction * speed
     if attack_windup <= 0.0 and attack_active <= 0.0:
         attack_pattern = ""
     facing = facing_from_vector(dodge_direction)
@@ -297,15 +329,20 @@ func move(change: Vector2, blocked: Dictionary) -> String:
     var horizontal := world_position + Vector2(change.x, 0.0)
     if Contents.can_occupy(horizontal, RADIUS, blocked):
         world_position.x = horizontal.x
+    elif change.x != 0.0:
+        velocity.x = 0.0
     var vertical := world_position + Vector2(0.0, change.y)
     if Contents.can_occupy(vertical, RADIUS, blocked):
         world_position.y = vertical.y
+    elif change.y != 0.0:
+        velocity.y = 0.0
     return ""
 
 
 ## Places the player just inside the door opposite to `direction`.
 func enter_through(direction: String) -> void:
     cancel_dash()
+    velocity = Vector2.ZERO
     var room: Rect2 = Layout.ARENA
     var mid: Vector2 = room.get_center()
     match direction:

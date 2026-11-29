@@ -12,7 +12,7 @@
       "hp": 16,
       "hp_per_level": 3,
       "ac": 13,
-      "speed": 118,
+      "speed": 178,
       "return_speed_mult": 1.35,
       "follow_distance": 28,
       "leash_distance": 170,

@@ -73,6 +73,10 @@ signal guild_rested()
 
 ## An enemy instance (enemy["instance_id"], e.g. "3_1") lost `amount` HP.
 signal enemy_damaged(instance_id: String, amount: int, critical: bool)
+## Gameplay rework PR 3: the crawler landed a critical hit (the d20 rolled in
+## its crit range) on an enemy of type `definition_id` for `amount`; `killed`
+## when it was the killing blow. Announcer-eligible (trigger `critical_hit`).
+signal critical_hit(definition_id: String, amount: int, killed: bool)
 ## An enemy of type `definition_id` died at world `position`, worth `xp`.
 ## XP is awarded by Game in response to this signal.
 signal enemy_killed(definition_id: String, xp: int, position: Vector2)

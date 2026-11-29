@@ -154,12 +154,12 @@
         5
       ],
       "max_hit": 7,
-      "min_wind_up": 0.35,
+      "min_wind_up": 0.26,
       "speed": [
-        25,
-        55
+        40,
+        110
       ],
-      "projectile_max": 140,
+      "projectile_max": 200,
       "xp_per_threat": [
         10,
         25
@@ -192,12 +192,12 @@
         6
       ],
       "max_hit": 12,
-      "min_wind_up": 0.3,
+      "min_wind_up": 0.23,
       "speed": [
-        25,
-        65
+        40,
+        115
       ],
-      "projectile_max": 160,
+      "projectile_max": 210,
       "xp_per_threat": [
         15,
         30
@@ -230,12 +230,12 @@
         7
       ],
       "max_hit": 17,
-      "min_wind_up": 0.28,
+      "min_wind_up": 0.21,
       "speed": [
-        25,
-        75
+        40,
+        120
       ],
-      "projectile_max": 180,
+      "projectile_max": 220,
       "xp_per_threat": [
         15,
         30
@@ -268,12 +268,12 @@
         8
       ],
       "max_hit": 24,
-      "min_wind_up": 0.25,
+      "min_wind_up": 0.19,
       "speed": [
-        30,
-        85
+        45,
+        125
       ],
-      "projectile_max": 200,
+      "projectile_max": 240,
       "xp_per_threat": [
         20,
         40
@@ -306,12 +306,12 @@
         10
       ],
       "max_hit": 33,
-      "min_wind_up": 0.22,
+      "min_wind_up": 0.17,
       "speed": [
-        30,
-        95
+        45,
+        130
       ],
-      "projectile_max": 230,
+      "projectile_max": 260,
       "xp_per_threat": [
         30,
         50
@@ -549,6 +549,60 @@
       }
     }
   },
+  "ai": {
+    "_doc": "Gameplay rework PR 3: enemy movement feel. crawler_speed is the reference for the charge cap (2.5x). separation pushes overlapping enemies apart (px/s); flank spreads chasers around the crawler by a per-enemy angle from a hash of the instance id (no RNG); strafe moves ranged enemies sideways inside their preferred band; role_speeds are validated guardrails (px/s at the base band).",
+    "crawler_speed": 160,
+    "area_min_wind_up": 0.4,
+    "separation": {
+      "padding": 6,
+      "speed": 70
+    },
+    "flank": {
+      "spread_degrees": 60,
+      "commit_distance": 44,
+      "ring": 0.55,
+      "max_offset": 96
+    },
+    "strafe": {
+      "speed_mult": 0.75,
+      "switch_seconds": 1.3,
+      "band": 1.35
+    },
+    "role_speeds": {
+      "chaser": [
+        75,
+        110
+      ],
+      "ranged": [
+        50,
+        70
+      ],
+      "tank": [
+        45,
+        55
+      ],
+      "charger": [
+        50,
+        70
+      ],
+      "summoner": [
+        45,
+        65
+      ],
+      "support": [
+        55,
+        75
+      ],
+      "boss": [
+        35,
+        70
+      ]
+    },
+    "charge_speed": [
+      280,
+      400
+    ]
+  },
   "enemies": {
     "rat_scavenger": {
       "name": "Rat Scavenger",
@@ -584,7 +638,7 @@
         "WIS": 10,
         "CHA": 5
       },
-      "speed": 43,
+      "speed": 95,
       "collision_radius": 6,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -593,7 +647,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.35,
         "preferred_distance": 13,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -604,8 +658,8 @@
           "ability": "STR",
           "proficient": true,
           "range": 19,
-          "cooldown": 1.05,
-          "wind_up": 0.35,
+          "cooldown": 0.9,
+          "wind_up": 0.26,
           "recovery": 0.3,
           "damage_die": 4,
           "damage_bonus": 0
@@ -650,7 +704,7 @@
         "WIS": 11,
         "CHA": 4
       },
-      "speed": 37,
+      "speed": 60,
       "collision_radius": 6,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -658,8 +712,8 @@
         "mode": "kite",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
-        "preferred_distance": 105,
-        "detection_range": 450
+        "preferred_distance": 140,
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -668,14 +722,14 @@
           "telegraph": "line",
           "ability": "DEX",
           "proficient": true,
-          "range": 185,
-          "cooldown": 2.2,
-          "wind_up": 0.45,
+          "range": 230,
+          "cooldown": 1.7,
+          "wind_up": 0.34,
           "recovery": 0.4,
           "damage_die": 4,
           "damage_bonus": 0,
           "damage_type": "toxic",
-          "projectile_speed": 117.5
+          "projectile_speed": 170
         }
       ]
     },
@@ -715,7 +769,7 @@
         "WIS": 9,
         "CHA": 5
       },
-      "speed": 28,
+      "speed": 50,
       "collision_radius": 9,
       "knockback_resist": 0.25,
       "dr": 0,
@@ -724,7 +778,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.25,
         "preferred_distance": 15.5,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -733,16 +787,16 @@
           "telegraph": "dash",
           "ability": "STR",
           "proficient": true,
-          "range": 72,
+          "range": 96,
           "min_range": 30,
-          "cooldown": 3.5,
-          "wind_up": 0.5,
+          "cooldown": 3.0,
+          "wind_up": 0.38,
           "recovery": 0.6,
-          "dash_distance": 48,
-          "dash_speed": 70,
+          "dash_distance": 64,
+          "dash_speed": 220,
           "damage_die": 4,
           "damage_bonus": 0,
-          "knockback": 12
+          "knockback": 18
         },
         {
           "id": "claw",
@@ -752,8 +806,8 @@
           "ability": "STR",
           "proficient": true,
           "range": 23,
-          "cooldown": 1.6,
-          "wind_up": 0.4,
+          "cooldown": 1.3,
+          "wind_up": 0.3,
           "recovery": 0.4,
           "damage_die": 4,
           "damage_bonus": 0
@@ -799,7 +853,7 @@
         "WIS": 8,
         "CHA": 4
       },
-      "speed": 32,
+      "speed": 60,
       "collision_radius": 8,
       "knockback_resist": 0.5,
       "dr": 0,
@@ -807,8 +861,8 @@
         "mode": "charge",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
-        "preferred_distance": 90,
-        "detection_range": 450
+        "preferred_distance": 110,
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -817,17 +871,17 @@
           "telegraph": "dash",
           "ability": "STR",
           "proficient": true,
-          "range": 140,
-          "min_range": 60,
-          "cooldown": 3.0,
-          "wind_up": 0.6,
+          "range": 180,
+          "min_range": 70,
+          "cooldown": 2.6,
+          "wind_up": 0.45,
           "recovery": 0.5,
-          "dash_distance": 120,
-          "dash_speed": 210,
+          "dash_distance": 160,
+          "dash_speed": 340,
           "stun_on_wall": 1.2,
           "damage_die": 8,
           "damage_bonus": 0,
-          "knockback": 40
+          "knockback": 56
         }
       ]
     },
@@ -879,7 +933,7 @@
         "pathfinding": "stationary",
         "repath_seconds": 1.0,
         "preferred_distance": 0,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -889,7 +943,7 @@
           "target": "self",
           "range": 110,
           "cooldown": 4.0,
-          "wind_up": 0.6,
+          "wind_up": 0.45,
           "recovery": 0.4,
           "aoe_radius": 32,
           "requires_los": false,
@@ -939,7 +993,7 @@
         "WIS": 12,
         "CHA": 6
       },
-      "speed": 30,
+      "speed": 55,
       "collision_radius": 8,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -947,8 +1001,8 @@
         "mode": "summon",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
-        "preferred_distance": 120,
-        "detection_range": 450
+        "preferred_distance": 140,
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -957,7 +1011,7 @@
           "telegraph": "circle",
           "range": 300,
           "cooldown": 6.0,
-          "wind_up": 0.8,
+          "wind_up": 0.6,
           "recovery": 0.5,
           "aoe_radius": 22,
           "requires_los": false,
@@ -998,7 +1052,7 @@
         "WIS": 8,
         "CHA": 4
       },
-      "speed": 50,
+      "speed": 105,
       "collision_radius": 4,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -1007,7 +1061,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.3,
         "preferred_distance": 10,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -1019,7 +1073,7 @@
           "proficient": true,
           "range": 15,
           "cooldown": 1.0,
-          "wind_up": 0.35,
+          "wind_up": 0.26,
           "recovery": 0.3,
           "damage_die": 3,
           "damage_bonus": 0
@@ -1063,7 +1117,7 @@
         "WIS": 14,
         "CHA": 12
       },
-      "speed": 40,
+      "speed": 65,
       "collision_radius": 6,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -1071,8 +1125,8 @@
         "mode": "support",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
-        "preferred_distance": 90,
-        "detection_range": 450,
+        "preferred_distance": 110,
+        "detection_range": 640,
         "ally_radius": 80
       },
       "attacks": [
@@ -1085,7 +1139,7 @@
           "duration": 6.0,
           "range": 400,
           "cooldown": 5.0,
-          "wind_up": 0.6,
+          "wind_up": 0.45,
           "recovery": 0.4,
           "aoe_radius": 80,
           "requires_los": false,
@@ -1099,7 +1153,7 @@
           "amount": 4,
           "range": 400,
           "cooldown": 7.0,
-          "wind_up": 0.6,
+          "wind_up": 0.45,
           "recovery": 0.4,
           "aoe_radius": 80,
           "requires_los": false,
@@ -1151,7 +1205,7 @@
         "WIS": 8,
         "CHA": 2
       },
-      "speed": 26,
+      "speed": 45,
       "collision_radius": 11,
       "knockback_resist": 0.75,
       "dr": 2,
@@ -1160,7 +1214,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
         "preferred_distance": 20,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -1172,12 +1226,12 @@
           "proficient": true,
           "range": 28,
           "cooldown": 2.2,
-          "wind_up": 0.7,
+          "wind_up": 0.52,
           "recovery": 0.8,
           "aoe_radius": 28,
           "damage_die": 10,
           "damage_bonus": 0,
-          "knockback": 40
+          "knockback": 56
         }
       ]
     },
@@ -1220,7 +1274,7 @@
         "WIS": 10,
         "CHA": 6
       },
-      "speed": 34,
+      "speed": 55,
       "collision_radius": 6,
       "knockback_resist": 0.0,
       "dr": 0,
@@ -1228,8 +1282,8 @@
         "mode": "kite",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
-        "preferred_distance": 140,
-        "detection_range": 450
+        "preferred_distance": 160,
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -1238,9 +1292,9 @@
           "telegraph": "circle",
           "target": "player",
           "ability": "DEX",
-          "range": 220,
+          "range": 260,
           "cooldown": 3.0,
-          "wind_up": 0.5,
+          "wind_up": 0.4,
           "recovery": 0.4,
           "aoe_radius": 22,
           "requires_los": false,
@@ -1294,7 +1348,7 @@
         "WIS": 10,
         "CHA": 7
       },
-      "speed": 31,
+      "speed": 55,
       "collision_radius": 14,
       "knockback_resist": 0.5,
       "dr": 0,
@@ -1303,7 +1357,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.3,
         "preferred_distance": 22.5,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -1315,11 +1369,11 @@
           "proficient": true,
           "range": 30,
           "cooldown": 1.85,
-          "wind_up": 0.5,
+          "wind_up": 0.4,
           "recovery": 0.6,
           "damage_die": 8,
           "damage_bonus": -2,
-          "knockback": 16
+          "knockback": 24
         },
         {
           "id": "shoulder_charge",
@@ -1327,17 +1381,17 @@
           "telegraph": "dash",
           "ability": "STR",
           "proficient": true,
-          "range": 150,
+          "range": 190,
           "min_range": 48,
           "cooldown": 4.0,
-          "wind_up": 0.7,
+          "wind_up": 0.52,
           "recovery": 0.6,
-          "dash_distance": 110,
-          "dash_speed": 200,
+          "dash_distance": 150,
+          "dash_speed": 320,
           "stun_on_wall": 1.0,
           "damage_die": 6,
           "damage_bonus": -2,
-          "knockback": 36
+          "knockback": 50
         }
       ],
       "phases": [
@@ -1399,7 +1453,7 @@
         "WIS": 12,
         "CHA": 8
       },
-      "speed": 24,
+      "speed": 40,
       "collision_radius": 16,
       "knockback_resist": 1.0,
       "dr": 0,
@@ -1408,7 +1462,7 @@
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.4,
         "preferred_distance": 90,
-        "detection_range": 450
+        "detection_range": 640
       },
       "attacks": [
         {
@@ -1419,11 +1473,11 @@
           "proficient": true,
           "range": 220,
           "cooldown": 3.0,
-          "wind_up": 0.5,
+          "wind_up": 0.4,
           "recovery": 0.4,
           "count": 5,
           "spread": 60,
-          "projectile_speed": 130,
+          "projectile_speed": 160,
           "damage_die": 6,
           "damage_bonus": 0
         },
@@ -1435,11 +1489,11 @@
           "proficient": true,
           "range": 220,
           "cooldown": 3.0,
-          "wind_up": 0.5,
+          "wind_up": 0.4,
           "recovery": 0.4,
           "count": 7,
           "spread": 72,
-          "projectile_speed": 130,
+          "projectile_speed": 160,
           "damage_die": 6,
           "damage_bonus": 0
         },
@@ -1450,7 +1504,7 @@
           "target": "player",
           "range": 320,
           "cooldown": 9.0,
-          "wind_up": 1.0,
+          "wind_up": 0.75,
           "recovery": 0.4,
           "aoe_radius": 56,
           "requires_los": false,
@@ -1468,7 +1522,7 @@
           "telegraph": "circle",
           "range": 400,
           "cooldown": 8.0,
-          "wind_up": 0.8,
+          "wind_up": 0.6,
           "recovery": 0.4,
           "aoe_radius": 24,
           "requires_los": false,
@@ -1486,7 +1540,7 @@
           "target": "self",
           "range": 70,
           "cooldown": 7.0,
-          "wind_up": 0.8,
+          "wind_up": 0.6,
           "recovery": 0.1,
           "aoe_radius": 60,
           "pull": 32,
@@ -1502,11 +1556,11 @@
           "proficient": true,
           "range": 34,
           "cooldown": 7.0,
-          "wind_up": 0.5,
+          "wind_up": 0.4,
           "recovery": 0.8,
           "damage_die": 10,
           "damage_bonus": 1,
-          "knockback": 24,
+          "knockback": 34,
           "follow_up_only": true
         }
       ],

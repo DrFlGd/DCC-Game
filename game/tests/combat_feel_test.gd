@@ -76,7 +76,7 @@ func _arena(foes: Array, player_pos: Vector2) -> Array:
     game.combat.projectiles.clear()
     game.combat.hitstop = 0.0
     game.combat.fx.clear()
-    game.player.reset(player_pos, 105.0)
+    game.player.reset(player_pos, 160.0)
     rs.xp = 0
     rs.hp = 500
     rs.max_hp = 500
@@ -105,25 +105,27 @@ func _test_dodge_distance_and_iframes() -> void:
     check(seen["dodged"].size() == 1 and seen["dodged"][0] == Vector2.RIGHT,
         "Events.dodged fires with the roll direction: %s" % [seen["dodged"]])
     check(int(rs.telemetry["dodges"]) >= 1, "dodges telemetry counts the roll")
-    _frames(11)
-    check(game.player.is_dodging() and game.player.world_position.x < 148.0,
-        "still rolling at 0.18 s (x=%.2f)" % game.player.world_position.x)
+    # PR 3 tempo: 64 px over 0.22 s, i-frames 0.18 s, recovery 0.08 s.
+    _frames(10)
+    check(game.player.is_dodging() and game.player.world_position.x < 164.0,
+        "still rolling at 0.17 s (x=%.2f)" % game.player.world_position.x)
     check(game.combat.apply_damage(game.player, 3, {"source": "test"}) == 0,
-        "i-frames block damage at 0.18 s")
+        "i-frames block damage at 0.17 s")
     check(not game.combat.hit_player(100, 6, 0, "test"), "hit_player is refused during i-frames")
-    _frames(2)
-    check(game.player.dodge_iframes <= 0.0, "i-frames end after 0.20 s")
+    _frames(1)
+    check(game.player.dodge_iframes <= 0.0, "i-frames end after 0.18 s")
     check(game.combat.apply_damage(game.player, 3, {"source": "test"}) == 3,
-        "damage lands after the i-frame window (0.22 s, still rolling)")
+        "damage lands after the i-frame window (0.18 s, still rolling)")
+    check(game.player.is_dodging(), "still rolling at 0.18 s")
     game.player.invulnerability = 0.0
     game.combat.hitstop = 0.0
     _frames(3)
-    check(not game.player.is_dodging(), "the roll ends at 0.25 s")
-    check(absf(game.player.world_position.x - 148.0) < 0.05 and is_equal_approx(game.player.world_position.y, 192.0),
-        "the roll covers 48 px (x=%.3f)" % game.player.world_position.x)
-    check(game.player.attack_locked() and not game.player.can_dodge(), "0.10 s recovery: no attack, no dodge")
-    _frames(7)
-    check(not game.player.attack_locked() and game.player.can_dodge(), "recovery over after 0.10 s")
+    check(not game.player.is_dodging(), "the roll ends at 0.22 s")
+    check(absf(game.player.world_position.x - 164.0) < 0.05 and is_equal_approx(game.player.world_position.y, 192.0),
+        "the roll covers 64 px (x=%.3f)" % game.player.world_position.x)
+    check(game.player.attack_locked() and not game.player.can_dodge(), "0.08 s recovery: no attack, no dodge")
+    _frames(5)
+    check(not game.player.attack_locked() and game.player.can_dodge(), "recovery over after 0.08 s")
     # Standing still rolls along the aim; obstacles stop it and it slides along walls.
     _arena([], Vector2(100, 192))
     game.player.aim_direction = Vector2.UP
@@ -134,7 +136,8 @@ func _test_dodge_distance_and_iframes() -> void:
     _frames(20)
     check(game.player.world_position.y < start.y - 40.0, "the aim roll travels (y=%.1f)" % game.player.world_position.y)
     _arena([], Vector2(100, 192))
-    rs.current_room()["blocked"] = {Vector2i(7, 12): true, Vector2i(7, 11): true, Vector2i(7, 13): true}
+    rs.current_room()["blocked"] = {Vector2i(7, 12): true, Vector2i(7, 11): true, Vector2i(7, 13): true,
+        Vector2i(7, 14): true, Vector2i(7, 15): true}
     game.try_dodge(Vector2(1, 1).normalized())
     _frames(20)
     check(game.player.world_position.x < 106.6 and game.player.world_position.y > 210.0,
@@ -144,7 +147,7 @@ func _test_dodge_distance_and_iframes() -> void:
     _arena([rat], Vector2(100, 192))
     game.try_dodge(Vector2.RIGHT)
     _frames(20)
-    check(game.player.world_position.x > 147.0, "the roll passes through enemies")
+    check(game.player.world_position.x > 163.0, "the roll passes through enemies")
 
 
 func _test_stamina() -> void:
@@ -168,7 +171,7 @@ func _test_stamina() -> void:
     while not game.try_dodge(Vector2.RIGHT) and elapsed < 1.0:
         _frames(1)
         elapsed += FRAME
-    check(absf(elapsed - 0.35) < 0.02, "second dodge as soon as roll + recovery end (%.3f s)" % elapsed)
+    check(absf(elapsed - 0.30) < 0.02, "second dodge as soon as roll + recovery end (%.3f s)" % elapsed)
     check(is_equal_approx(rs.stamina, 30.0), "two dodges leave 30 stamina")
     game.player.world_position = Vector2(60, 192)
     elapsed = 0.0
@@ -223,8 +226,8 @@ func _test_knockback() -> void:
     var rat: Dictionary = _spawn("rat_scavenger", Vector2(200, 192))
     _arena([rat], Vector2(160, 192))
     game.combat.apply_damage(rat, 1, {"source": "player", "slot": "melee", "direction": Vector2.RIGHT})
-    check(absf(float(rat["pos"].x) - 222.0) < 0.6,
-        "melee default knockback 20 px +5 %% per STR mod (x=%.1f)" % float(rat["pos"].x))
+    check(absf(float(rat["pos"].x) - 233.0) < 0.6,
+        "melee default knockback 30 px +5 %% per STR mod (x=%.1f)" % float(rat["pos"].x))
     rat = _spawn("rat_scavenger", Vector2(200, 192))
     _arena([rat], Vector2(160, 192))
     game.combat.apply_damage(rat, 1, {"source": "player", "slot": "ranged", "direction": Vector2.RIGHT})
@@ -293,21 +296,33 @@ func _test_hitstop() -> void:
     check(used > 0.0 and used < FRAME, "the frame that ends the stop simulates only its remainder (%.4f)" % used)
     check(float(rs.telemetry["run_time_seconds"]) > before_time, "time advances again")
     # Cues and the 120 ms per 0.5 s budget.
+    # PR 3: ordinary hits never stop time; crits 50 ms, kills 60 ms (the
+    # fx.gd defaults equal prototype_rules.json feel.hitstop).
     var fx = Fx.new()
-    check(is_equal_approx(fx.hitstop_for("hit"), 0.04), "hit 40 ms")
+    for cue in ["hit", "crit", "kill", "phase", "player_hit", "room_clear"]:
+        check(is_equal_approx(float(fx.config[cue]), float(rs.config["feel"]["hitstop"][cue])),
+            "fx default %s matches the data" % cue)
+    check(fx.hitstop_for("hit") == 0.0, "ordinary hits do not stop time")
+    check(is_equal_approx(fx.hitstop_for("kill"), 0.06), "kill 60 ms")
     fx.hitstop = 0.0
-    check(is_equal_approx(fx.hitstop_for("kill"), 0.08), "kill tops up to the 120 ms budget only")
+    check(is_equal_approx(fx.hitstop_for("kill"), 0.06), "a second kill fills the 120 ms budget")
     fx.hitstop = 0.0
     check(fx.hitstop_for("crit") == 0.0, "budget spent inside the window")
     fx.update(0.6)
-    check(is_equal_approx(fx.hitstop_for("crit"), 0.07), "budget refills after 0.5 s: crit 70 ms")
-    check(is_equal_approx(fx.hitstop_for("room_clear"), 0.05), "room clear is forced past the budget (to 120 ms)")
-    # A kill by the crawler stops time for 90 ms.
+    check(is_equal_approx(fx.hitstop_for("crit"), 0.05), "budget refills after 0.5 s: crit 50 ms")
+    check(is_equal_approx(fx.hitstop_for("room_clear"), 0.07), "room clear is forced past the budget (to 120 ms)")
+    # A kill by the crawler stops time for 60 ms, a crit 50 ms, a plain hit not at all.
     rat = _spawn("rat_scavenger", Vector2(300, 192))
     _arena([rat], Vector2(100, 192))
     game.combat.fx = Fx.new()
+    rat["hp"] = 50
+    game.combat.apply_damage(rat, 1, {"source": "player"})
+    check(game.combat.hitstop == 0.0, "a plain hit does not stop time")
+    game.combat.apply_damage(rat, 1, {"source": "player", "critical": true})
+    check(is_equal_approx(game.combat.hitstop, 0.05), "crit hit-stop 50 ms (%.3f)" % game.combat.hitstop)
+    game.combat.hitstop = 0.0
     game.combat.apply_damage(rat, 99, {"source": "player"})
-    check(is_equal_approx(game.combat.hitstop, 0.09), "kill hit-stop 90 ms (%.3f)" % game.combat.hitstop)
+    check(is_equal_approx(game.combat.hitstop, 0.06), "kill hit-stop 60 ms (%.3f)" % game.combat.hitstop)
     var phase_boss: Dictionary = _spawn("armored_brute", Vector2(192, 192), "phase_boss")
     _arena([phase_boss], Vector2(100, 192))
     game.combat.fx = Fx.new()
@@ -343,16 +358,22 @@ func _test_numbers_and_feedback() -> void:
     check(Fx.STYLES["crit"]["size"] > Fx.STYLES["normal"]["size"], "crit numbers are bigger")
     game.combat.fx.clear()
     rat["hp"] = 500
-    var missed := false
+    # PR 3: no MISS any more. With a hopeless to-hit every non-crit is a graze:
+    # it still deals damage and shows a small grey number.
+    var grazed := false
     for _i in range(8):
+        var before: int = int(rat["hp"])
+        game.combat.fx.clear()
         game.combat.hit_enemy(0, -100, 6, 0)
+        check(int(rat["hp"]) < before, "every hit_enemy call deals damage")
         for entry in game.combat.fx.numbers:
-            if entry["text"] == "MISS":
-                missed = true
-                check(entry["style"] == "miss" and entry["color"] == Fx.STYLES["miss"]["color"], "MISS is grey")
-        if missed:
-            break
-    check(missed, "a miss shows MISS")
+            check(String(entry["text"]) != "MISS", "no MISS floaters")
+            if entry["style"] == "graze":
+                grazed = true
+                check(entry["color"] == Fx.STYLES["graze"]["color"]
+                    and int(entry["size"]) < int(Fx.STYLES["normal"]["size"]), "a graze is small and grey")
+    check(grazed, "a hopeless roll grazes")
+    check(not Fx.STYLES.has("miss"), "the MISS style is gone")
     # Kills burst, the crawler flashes, shakes respect the setting.
     game.combat.apply_damage(rat, 9999, {"source": "player"})
     check(game.combat.fx.bursts.size() == 1 and game.combat.fx.bursts[0]["particles"].size() >= 6,
@@ -384,13 +405,15 @@ func _test_move_penalties() -> void:
     check(is_equal_approx(game.combat.player_move_multiplier(), 0.85), "every ranged pattern 85 %")
     player.tick_timers(0.3)
     check(is_equal_approx(game.combat.player_move_multiplier(), 1.0), "full speed after recovery")
-    # Live frame: the penalty slows real movement.
+    # Live frames: the penalty slows real movement (after the ~0.03 s ramp-up).
     player.begin_attack("melee", 0.0, 0.1, 0.18)
     Input.action_press("move_right")
+    _frames(4)
+    var before: float = player.world_position.x
     _frames(1)
     Input.action_release("move_right")
-    var moved: float = player.world_position.x - 192.0
-    check(absf(moved - 105.0 * 0.6 * FRAME) < 0.01, "attacking crawler moves at 60 %% (%.3f px)" % moved)
+    var moved: float = player.world_position.x - before
+    check(absf(moved - 160.0 * 0.6 * FRAME) < 0.01, "attacking crawler moves at 60 %% (%.3f px)" % moved)
 
 
 func _test_door_lock_kinds() -> void:

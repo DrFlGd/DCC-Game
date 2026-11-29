@@ -211,7 +211,7 @@ func _test_learn_and_ranks() -> void:
     game.items.recompute()
     var melee: Dictionary = game.items.profile("melee")
     check(int(melee["damage_bonus"]) == RPG.modifier(int(rs.ability_scores["STR"])) + 2
-        and is_equal_approx(float(melee["cooldown"]), 0.45), "brawler 3 changes the melee profile: %s" % [melee])
+        and is_equal_approx(float(melee["cooldown"]), 0.36), "brawler 3 changes the melee profile: %s" % [melee])
     # Passive recompute happens through ItemSystem's skill_learned hook.
     rs.skill_points = 1
     SkillSystem.learn("skl_iron_gut")

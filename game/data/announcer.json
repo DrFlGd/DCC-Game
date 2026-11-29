@@ -309,6 +309,13 @@
       {"text": "Hostiles processed. Please collect your dignity on the way out.", "weight": 1.0, "priority": 2, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"},
       {"text": "Area secured. Our insurers would like a word about the mess.", "weight": 1.0, "priority": 2, "cooldown_seconds": 8, "once_per_run": false, "category": "sponsor"},
       {"text": "Clear! The audience at home has upgraded you to 'mildly interesting'.", "weight": 1.0, "priority": 2, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"}
+    ],
+    "critical_hit": [
+      {"text": "Critical! {damage} damage on the {enemy}. The sponsors felt that one.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
+      {"text": "That {enemy} just took a {damage}-point critical. Somebody clip that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
+      {"text": "A perfect hit on the {enemy}. The judges award full marks and a slow-motion replay.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
+      {"text": "Critical strike for {damage}. The {enemy}'s insurance does not cover that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
+      {"text": "Right in the weak spot. The {enemy} is reconsidering its career.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"}
     ]
   }
 }

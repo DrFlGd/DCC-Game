@@ -161,7 +161,7 @@ static func weapon_base_stats(weapon_record: Dictionary) -> Dictionary:
         "damage_bonus": int(weapon_record.get("damage_bonus", 0)),
         "melee_damage_bonus": 0, "ranged_damage_bonus": 0, "attack_bonus": 0,
         "knockback": float(weapon_record.get("knockback", 0)),
-        "pierce": int(weapon_record.get("pierce", 0)), "crit_threshold": 20
+        "pierce": int(weapon_record.get("pierce", 0)), "crit_threshold": 20, "crit_range": 0
     }
     if slot == "melee":
         stats["melee_reach"] = float(weapon_record.get("reach", 32))
@@ -177,8 +177,12 @@ static func weapon_base_stats(weapon_record: Dictionary) -> Dictionary:
 ## attack bonus = ability modifier + proficiency (+ attack_bonus modifiers);
 ## damage = 1d(die) + ability modifier + weapon bonus (+ damage modifiers).
 ## `modifiers` are passive stat/projectile modifiers from collect_modifiers().
+## `hit_rules` is `feel.hit` from prototype_rules.json (crit range from DEX,
+## gameplay rework PR 3); `crit_range` is the number of d20 faces that crit:
+## RPG.crit_range() of the effective scores plus the `crit_range` stat, and
+## at least 21 - `crit_threshold` when an item lowers the threshold.
 static func attack_profile(weapon_record: Dictionary, scores: Dictionary, level: int,
-        modifiers: Array = []) -> Dictionary:
+        modifiers: Array = [], hit_rules: Dictionary = {}) -> Dictionary:
     var slot: String = String(weapon_record.get("slot", "melee"))
     var ability: String = String(weapon_record.get("ability", "STR"))
     var effective_scores: Dictionary = Resolver.apply_stat_modifiers(scores, modifiers)
@@ -195,6 +199,8 @@ static func attack_profile(weapon_record: Dictionary, scores: Dictionary, level:
         "knockback": float(stats.get("knockback", 0.0)), "pierce": int(stats.get("pierce", 0)),
         "crit_threshold": int(stats.get("crit_threshold", 20))
     }
+    profile["crit_range"] = maxi(RPG.crit_range(effective_scores, int(stats.get("crit_range", 0)),
+        hit_rules), 21 - clampi(int(profile["crit_threshold"]), 1, 20))
     if slot == "melee":
         profile["reach"] = float(stats["melee_reach"])
         profile["arc_degrees"] = float(stats["arc_degrees"])

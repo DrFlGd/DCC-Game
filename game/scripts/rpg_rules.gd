@@ -29,10 +29,45 @@ static func armor_class(scores: Dictionary, bonus: int = 0) -> int:
 static func attack_bonus(scores: Dictionary, ability: String, level: int, proficient: bool = true) -> int:
     return modifier(int(scores.get(ability, 10))) + (proficiency(level) if proficient else 0)
 
+## Legacy d20-vs-AC check (hit or miss). Player and enemy attacks no longer
+## use it (gameplay rework PR 3: hits always land, see resolve_attack); kept
+## for content tools and old callers.
 static func roll_to_hit(rng: RandomNumberGenerator, bonus: int, target_ac: int) -> Dictionary:
     var d20: int = rng.randi_range(1, 20)
     return {"d20": d20, "total": d20 + bonus,
         "critical": d20 == 20, "hit": d20 == 20 or (d20 != 1 and d20 + bonus >= target_ac)}
+
+
+## The PR 3 hit rule: an attack whose hitbox touched its target always lands.
+## One d20 is rolled (one RNG draw, like roll_to_hit) and decides only how well:
+##   critical  natural roll >= 21 - crit_range (crit_range 1 = natural 20 only);
+##             the damage dice are doubled;
+##   graze     not a critical, and the natural roll is 1 or d20 + bonus < AC:
+##             the damage is multiplied by the graze multiplier (minimum 1);
+##   full      otherwise.
+## Returns {d20, total, critical, graze, hit (always true)}.
+static func resolve_attack(rng: RandomNumberGenerator, bonus: int, target_ac: int,
+        crit_range: int = 1) -> Dictionary:
+    var d20: int = rng.randi_range(1, 20)
+    var critical: bool = d20 >= 21 - clampi(crit_range, 1, 20)
+    var graze: bool = not critical and (d20 == 1 or d20 + bonus < target_ac)
+    return {"d20": d20, "total": d20 + bonus, "critical": critical, "graze": graze, "hit": true}
+
+
+## Damage after the graze rule: floor(damage x mult), never below 1.
+static func graze_damage(damage: int, mult: float = 0.5) -> int:
+    return maxi(1, int(floorf(float(damage) * mult)))
+
+
+## Faces of the d20 that crit: `base` (1 = natural 20) plus `per_mod` per
+## positive DEX modifier plus `bonus` (the `crit_range` stat from items),
+## clamped to 1..`cap`. DEX 14 (+2) with the defaults crits on 18-20.
+static func crit_range(scores: Dictionary, bonus: int = 0, rules: Dictionary = {}) -> int:
+    var dex: int = maxi(0, modifier(int(scores.get("DEX", 10))))
+    var faces: int = int(rules.get("crit_range_base", 1)) \
+        + int(floorf(float(dex) * float(rules.get("crit_range_per_dex_mod", 1.0)))) + bonus
+    return clampi(faces, 1, int(rules.get("crit_range_max", 6)))
+
 
 static func roll_damage(rng: RandomNumberGenerator, die: int, bonus: int, critical: bool) -> int:
     var total: int = rng.randi_range(1, maxi(1, die))

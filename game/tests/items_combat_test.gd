@@ -108,25 +108,25 @@ func _test_starter_equivalence() -> void:
     var pistol: Dictionary = Loadout.attack_profile("ranged")
     check(pistol["weapon_id"] == "wpn_nail_pistol" and pistol["die"] == Combat.PLAYER_SHOT_DIE
         and is_equal_approx(float(pistol["projectile_speed"]), Combat.PLAYER_SHOT_SPEED)
-        and is_equal_approx(float(pistol["ttl"]), Combat.PLAYER_SHOT_TTL), "pistol: d6, 215 px/s, 2.0 s")
+        and is_equal_approx(float(pistol["ttl"]), Combat.PLAYER_SHOT_TTL), "pistol: d6, 380 px/s, 600 px")
     check(int(pistol["damage_bonus"]) == RPG.modifier(int(scores["DEX"]))
         and int(pistol["attack_bonus"]) == RPG.attack_bonus(scores, "DEX", rs.level),
         "pistol: DEX mod damage and DEX + proficiency to hit")
-    check(is_equal_approx(game.items.cooldown("ranged"), 0.28), "pistol cooldown 0.28 s")
+    check(is_equal_approx(game.items.cooldown("ranged"), 0.2), "pistol cooldown 0.20 s")
     var crowbar: Dictionary = Loadout.attack_profile("melee")
     check(crowbar["die"] == Combat.MELEE_DIE and is_equal_approx(float(crowbar["reach"]), Combat.MELEE_REACH)
-        and is_equal_approx(game.items.cooldown("melee"), 0.5)
+        and is_equal_approx(game.items.cooldown("melee"), 0.4)
         and int(crowbar["damage_bonus"]) == RPG.modifier(int(scores["STR"]))
         and int(crowbar["attack_bonus"]) == RPG.attack_bonus(scores, "STR", rs.level),
-        "crowbar: d6 STR, 32 px, 0.5 s")
+        "crowbar: d6 STR, 32 px, 0.40 s")
     check(absf(float(crowbar["dot_threshold"]) - Combat.MELEE_ARC_DOT) < 0.005,
         "crowbar arc 127 degrees ~ the prototype's 0.45 dot test")
     game.combat.player_fire()
     check(game.combat.projectiles.size() == 1, "single pattern: one bolt")
     var shot: Dictionary = game.combat.projectiles[0]
     check(Vector2(shot["pos"]).is_equal_approx(Vector2(100, 192) + Vector2.RIGHT * Combat.PLAYER_SHOT_SPAWN)
-        and Vector2(shot["velocity"]).is_equal_approx(Vector2.RIGHT * 215.0)
-        and is_equal_approx(float(shot["ttl"]), 2.0) and shot["die"] == 6
+        and Vector2(shot["velocity"]).is_equal_approx(Vector2.RIGHT * 380.0)
+        and is_equal_approx(float(shot["ttl"]), 600.0 / 380.0) and shot["die"] == 6
         and shot["bonus"] == RPG.modifier(int(scores["DEX"])) and shot["owner"] == "player"
         and shot["source"] == "player", "the bolt matches the prototype dictionary")
     check(shot["pierce"] == 0 and shot["weapon_id"] == "wpn_nail_pistol" and shot.has("knockback")
@@ -145,7 +145,7 @@ func _test_spread() -> void:
     angles.sort()
     check(absf(float(angles[0]) + 20.0) < 0.01 and absf(float(angles[3]) - 20.0) < 0.01,
         "pellets fan over 40 degrees: %s" % [angles])
-    check(is_equal_approx(float(shots[0]["ttl"]), 170.0 / 200.0), "lifetime = range / speed")
+    check(is_equal_approx(float(shots[0]["ttl"]), 230.0 / 350.0), "lifetime = range / speed")
     check(Combat.spread_angles(1, 40.0) == [0.0], "one projectile flies straight")
 
 
@@ -198,7 +198,7 @@ func _test_melee_geometry() -> void:
     _equip("wpn_mop_pike")
     var pike: Dictionary = Loadout.attack_profile("melee")
     check(pike["pattern"] == "thrust" and is_equal_approx(float(pike["reach"]), 48.0)
-        and is_equal_approx(game.items.cooldown("melee"), 0.62), "mop pike: thrust, 48 px, 0.62 s")
+        and is_equal_approx(game.items.cooldown("melee"), 0.5), "mop pike: thrust, 48 px, 0.50 s")
     var origin := Vector2(100, 192)
     var foes: Array = [_foe(origin + Vector2(20, 3)), _foe(origin + Vector2(30, 14)),
         _foe(origin + Vector2(40, -2)), _foe(origin + Vector2(10, 0)), _foe(origin + Vector2(50, 0)),
@@ -414,7 +414,7 @@ func _test_feel_integration() -> void:
     rs.inventory["effect_cooldowns"] = {}
     events.inventory_changed.emit()
     game.items.recompute()
-    game.player.reset(Vector2(150, 150), 105.0)
+    game.player.reset(Vector2(150, 150), 160.0)
     rs.refill_stamina()
     check(game.try_dodge(Vector2.RIGHT), "the crawler can dodge")
     check(rs.statuses.has("evasive") and absf(float(rs.statuses["evasive"]["remaining"])
@@ -423,7 +423,7 @@ func _test_feel_integration() -> void:
     rs.inventory["passives"] = []
     events.inventory_changed.emit()
     game.items.recompute()
-    game.player.reset(Vector2(150, 150), 105.0)
+    game.player.reset(Vector2(150, 150), 160.0)
     rs.statuses = {}
     _equip("wpn_mop_pike")
     game.player.begin_attack(String(game.items.profile("melee")["pattern"]), 0.0, 0.1, 0.18)
@@ -431,14 +431,14 @@ func _test_feel_integration() -> void:
     game.player.begin_attack("melee", 0.0, 0.1, 0.18)
     check(is_equal_approx(game.combat.player_move_multiplier(), 0.4),
         "a generic melee attack resolves the equipped weapon id's pattern")
-    game.player.reset(Vector2(100, 192), 105.0)
+    game.player.reset(Vector2(100, 192), 160.0)
     _equip("wpn_demolition_maul")
     var rat: Dictionary = _foe(Vector2(120, 192), "kb")
     _arena([rat])
     var profile: Dictionary = game.items.profile("melee")
     var context: Dictionary = game.combat._attack_context(profile, "melee", Vector2.RIGHT)
     var str_mod: int = maxi(0, RPG.modifier(int(rs.ability_scores["STR"])))
-    check(is_equal_approx(float(context["knockback"]), 60.0 * (1.0 + 0.05 * str_mod)),
+    check(is_equal_approx(float(context["knockback"]), 80.0 * (1.0 + 0.05 * str_mod)),
         "melee weapon knockback is STR-scaled like the default shove")
     var before: float = float(rat["pos"].x)
     game.combat.apply_damage(rat, 1, context.merged({"source": "player"}))

@@ -3,7 +3,7 @@
 //
 // Usage (from the repository root, after exporting the "Web" preset):
 //   node tools/web_capture.js --serve builds/web [--seed 5150] [--out DIR]
-//   node tools/web_capture.js --url https://drflgd.github.io/dcc-game/pr-12/ [--out DIR]
+//   node tools/web_capture.js --url https://drflgd.github.io/DCC-Game/pr-12/ [--out DIR]
 //
 // --serve DIR starts a small static server for DIR (correct .wasm MIME type, no
 // special headers: the Web preset is single-threaded). --url points at any

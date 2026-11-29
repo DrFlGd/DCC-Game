@@ -63,7 +63,7 @@ This runs the import step, a compile check of every script, 23 test suites and a
 
 **CI.** [`.github/workflows/godot-ci.yml`](.github/workflows/godot-ci.yml) runs the same script (with `--clean`) on pull requests and on pushes to `main` that touch `game/` or `tools/`.
 
-**Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/dcc-game/**, and every pull request at `https://drflgd.github.io/dcc-game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Deploy from a branch → `gh-pages` / (root)**. Details: [Browser build](game/README.md#browser-build).
+**Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/DCC-Game/**, and every pull request at `https://drflgd.github.io/DCC-Game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Deploy from a branch → `gh-pages` / (root)**. Details: [Browser build](game/README.md#browser-build).
 
 **Screenshots for pull requests.** `tools/capture.sh --seed N --out DIR` saves 1× shots of the title, the first room, a fight, the pause menu and the level-up overlay (Godot under Xvfb). See [Capture screenshots](game/README.md#capture-screenshots).
 

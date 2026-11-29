@@ -48,13 +48,20 @@ const SEED := 424242
 ## (21, 144) with 11 ticks left. Pre-PR 4: 1b0ee58c39bb5fb500913cf4125d7d4a /
 ## 1f25c833199dc62df2768615b93107fe / af51196f2ab0ae9ff4fe15284cd720d8 /
 ## 508c33eb40d7e52a89145add4117e7ad / d61df64649f730023b7a60a290d4f3b4.
+## Gameplay rework PR 5 regenerated TRACE only, on purpose: the collapse clock
+## is real time, so the trace's first line records the clock in seconds
+## ("195.0", the floor's starting time, doors are free) instead of the ticks
+## left after the door ("11"). Every other line, the d20 rolls and damage are
+## byte-identical: the show layer (ratings, drops, challenges) seeds its own
+## RNGs and never draws from RunState.rng. Floor, geometry, obstacles and
+## encounters are unchanged. Pre-PR 5 trace: 1a2338e18e0d89fbeb253f88484da960.
 const SIGNATURE_MD5 := "9e39cf68170c76fa58a8e6cfadb21eb6"
 const GEOMETRY_MD5 := "8bb43307fddc691e01240be6c8b92b91"
 const OBSTACLES_MD5 := "0b97df7b25b9169dfdbb1e388345e65a"
 const ENCOUNTERS_MD5 := "947022a8419b96832fbf2a7a51ee0083"
-const TRACE_MD5 := "1a2338e18e0d89fbeb253f88484da960"
+const TRACE_MD5 := "85c0ef13729da82438108aa24503eab6"
 ## First lines of the captured trace, kept readable for debugging diffs.
-const TRACE_HEAD := ["7 11 (21.0, 144.0)", "2 12 0 Graze Rat Scavenger for 4 damage",
+const TRACE_HEAD := ["7 195.0 (21.0, 144.0)", "2 12 0 Graze Rat Scavenger for 4 damage",
     "2 6 0 Hit Rat Scavenger for 6 damage"]
 var failures := 0
 var last_message := ""
@@ -151,7 +158,7 @@ func _combat_trace(game, run_state: Node) -> PackedStringArray:
                 rooms[int(start["neighbors"][direction])]["kind"] == "normal":
             game._enter_neighbor(direction)
             break
-    trace.append("%d %d %s" % [run_state.current_room_id, run_state.ticks,
+    trace.append("%d %.1f %s" % [run_state.current_room_id, run_state.clock,
         str(game.player.world_position)])
     var foes: Array = run_state.current_room()["enemies"]
     for _i in range(60):

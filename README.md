@@ -69,7 +69,7 @@ This runs the import step, a compile check of every script, 31 test suites (amon
 
 **CI.** [`.github/workflows/godot-ci.yml`](.github/workflows/godot-ci.yml) runs the same script (with `--clean`) on pull requests and on pushes to `main` that touch `game/` or `tools/`.
 
-**Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/DCC-Game/**, and every pull request at `https://drflgd.github.io/DCC-Game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Deploy from a branch → `gh-pages` / (root)**. Details: [Browser build](game/README.md#browser-build).
+**Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/DCC-Game/**, and every pull request at `https://drflgd.github.io/DCC-Game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Source → GitHub Actions**. Details: [Browser build](game/README.md#browser-build).
 
 **Balance sweep.** `tools/balance_sweep.sh [--quick]` runs the auto-play bot's probes (full runs, floors, rooms and bosses for three player profiles) and writes logs and JSON to `captures/balance/`; see [BALANCE.md](docs/design/BALANCE.md#7-how-to-re-run).
 

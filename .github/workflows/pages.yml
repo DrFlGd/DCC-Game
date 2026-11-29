@@ -1,0 +1,54 @@
+name: Publish Pages
+
+# Serves the gh-pages branch (written by web-preview.yml) through the Pages
+# API. GitHub's own branch publisher never ran for this repository, so the
+# site is published here after every Web preview run instead.
+# One-time setup: Settings -> Pages -> Build and deployment -> Source
+# "GitHub Actions".
+# workflow_run always runs in the context of the default branch, which the
+# github-pages environment allows, so pull request runs publish their
+# pr-N/ previews too.
+
+on:
+  workflow_run:
+    workflows: ["Web preview"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Queue, never cancel, so the newest gh-pages always ends up live.
+concurrency:
+  group: pages-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish gh-pages
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

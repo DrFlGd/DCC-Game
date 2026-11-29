@@ -465,14 +465,14 @@ func _test_scaling_and_elites() -> void:
     var front: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.LEFT, "slot": "melee"})
     var back: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.RIGHT, "slot": "melee"})
     check(front < back / 3 and back == 38, "riot shield: front %d vs back %d" % [front, back])
-    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 800
-        and int(Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 1)["max_hp"]) == 650
-        and int(Enemies.make_instance(catalogue, "grand_marquee", Enemies.MID, 3)["max_hp"]) == 950,
-        "boss HP: brute 650, warden 800, marquee 950")
+    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 720
+        and int(Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 1)["max_hp"]) == 520
+        and int(Enemies.make_instance(catalogue, "grand_marquee", Enemies.MID, 3)["max_hp"]) == 880,
+        "boss HP: brute 520, warden 720, marquee 880")
     # PR 8: a rematch scales HP, adds to damage and attack rolls and shortens pauses.
     var rematch: Dictionary = Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)
     Enemies.apply_rematch(rematch, {"hp_mult": 1.15, "damage_add": 2, "pause_mult": 0.8})
-    check(int(rematch["max_hp"]) == 920 and int(rematch["hp"]) == 920, "rematch HP 800 x1.15 = 920")
+    check(int(rematch["max_hp"]) == 828 and int(rematch["hp"]) == 828, "rematch HP 720 x1.15 = 828")
     check(int(rematch["damage_bonus_add"]) == 2 and int(rematch["attack_bonus_add"]) == 2
         and is_equal_approx(float(rematch["pause_mult"]), 0.8) and bool(rematch["rematch"]),
         "rematch damage, attack and pause")

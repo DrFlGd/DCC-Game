@@ -574,8 +574,8 @@
           {
             "id": "armored_brute",
             "rematch": {
-              "hp_mult": 1.15,
-              "damage_add": 0,
+              "hp_mult": 1.1,
+              "damage_add": 1,
               "pause_mult": 1.0
             }
           }
@@ -621,7 +621,7 @@
             "id": "grand_marquee",
             "rematch": {
               "hp_mult": 1.15,
-              "damage_add": 2,
+              "damage_add": 1,
               "pause_mult": 0.8
             }
           }
@@ -1594,12 +1594,12 @@
       },
       "sprite": "brute_boss",
       "level": 3,
-      "hp": 650,
+      "hp": 520,
       "ac": 15,
       "xp": 250,
       "abilities": [],
       "scores": {
-        "STR": 16,
+        "STR": 12,
         "DEX": 9,
         "CON": 16,
         "INT": 7,
@@ -1642,7 +1642,7 @@
       },
       "sprite": "sump_warden",
       "level": 5,
-      "hp": 800,
+      "hp": 720,
       "ac": 14,
       "xp": 450,
       "abilities": [],
@@ -1690,13 +1690,13 @@
       },
       "sprite": "grand_marquee",
       "level": 7,
-      "hp": 950,
+      "hp": 880,
       "ac": 14,
       "xp": 700,
       "abilities": [],
       "scores": {
         "STR": 14,
-        "DEX": 17,
+        "DEX": 16,
         "CON": 16,
         "INT": 12,
         "WIS": 10,

@@ -38,7 +38,7 @@
     },
     "scripts": {
         "armored_brute": {
-            "pause": [0.9, 1.4],
+            "pause": [1.2, 1.7],
             "title": "THE ARMORED BRUTE",
             "epithet": "Undefeated in 41 hallway brawls",
             "sponsor": "Knuckle Butter: spreads on anything, including you",
@@ -81,8 +81,8 @@
                     "name": "Maul Combo", "telegraph": 0.5, "recovery": 0.55, "cooldown": 2.0,
                     "move": "chase", "range": [0, 70],
                     "steps": [
-                        {"type": "swipe", "at": 0.0, "arc": 130, "reach": 36, "die": 6, "bonus": -1, "knockback": 26},
-                        {"type": "swipe", "at": 0.45, "arc": 130, "reach": 40, "die": 6, "bonus": -1, "knockback": 30, "track": true}
+                        {"type": "swipe", "at": 0.0, "arc": 130, "reach": 36, "die": 4, "bonus": -1, "knockback": 26},
+                        {"type": "swipe", "at": 0.45, "arc": 130, "reach": 40, "die": 4, "bonus": -1, "knockback": 30, "track": true}
                     ]
                 },
                 "shoulder_charge": {
@@ -90,14 +90,14 @@
                     "move": "hold", "range": [60, 999],
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 300, "distance": 240, "bounces": 0, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 48, "stun": 1.1}
+                            "die": 4, "bonus": 0, "knockback": 48, "stun": 1.1}
                     ]
                 },
                 "ground_pound": {
                     "name": "Ground Pound", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 40, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 125, "max_radius": 230, "thickness": 10, "gap": 70}]}
                     ]
                 },
@@ -106,14 +106,14 @@
                     "move": "hold",
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 330, "distance": 520, "bounces": 2, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 50, "stun": 1.0}
+                            "die": 4, "bonus": 0, "knockback": 50, "stun": 1.0}
                     ]
                 },
                 "quake_stomp": {
                     "name": "Quake Stomp", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 44, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 44, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 130, "max_radius": 240, "thickness": 10, "gap": 70},
                                 {"speed": 95, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 180}]}
                     ]
@@ -133,8 +133,8 @@
                     "move": "hold",
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 340, "distance": 760, "bounces": 3, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 50, "stun": 0.0},
-                        {"type": "slam", "at": "after", "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                            "die": 4, "bonus": 0, "knockback": 50, "stun": 0.0},
+                        {"type": "slam", "at": "after", "radius": 40, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 130, "max_radius": 220, "thickness": 10, "gap": 70}]}
                     ]
                 },
@@ -142,7 +142,7 @@
                     "name": "Aftershock", "telegraph": 0.7, "recovery": 0.6, "cooldown": 6.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 42, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 42, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70},
                                 {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 120, "delay": 0.5},
                                 {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 240, "delay": 1.0}]}

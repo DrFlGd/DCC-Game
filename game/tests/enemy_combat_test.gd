@@ -149,30 +149,31 @@ func _test_twin_shot() -> void:
 
 
 func _test_boss_phases() -> void:
-    # PR 7: scripted thresholds (bosses.json): brute 60 % / 30 %, warden 65 % / 30 %.
+    # PR 7: scripted thresholds (bosses.json): brute 60 % / 30 %, warden 65 % / 30 %;
+    # PR 8: the brute has 520 HP (60 % = 312).
     var brute: Dictionary = _spawn("armored_brute", Enemies.MID, 1, "", "boss_test")
     _arena([brute], Vector2(40, 40))
     game.combat.projectiles.append({"pos": Vector2(50, 50), "velocity": Vector2.ZERO, "ttl": 5.0,
         "owner": "enemy", "die": 4, "bonus": 0, "attack_bonus": 0, "source": "test"})
-    check(game.combat.apply_damage(brute, 260) == 260 and int(brute["phase"]) == 0,
+    check(game.combat.apply_damage(brute, 208) == 208 and int(brute["phase"]) == 0,
         "brute stays in phase 1 at exactly 60 %")
     game.combat.apply_damage(brute, 1)
     check(int(brute["phase"]) == 1, "brute enters phase 2 below 60 %")
     check(float(brute["invulnerable"]) > 0.0 and game.combat.projectiles.is_empty(),
         "phase change roars and clears hostile projectiles")
     check(messages.back().contains("redecorating"), "phase announcement: %s" % messages.back())
-    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 389, "roar is invulnerable")
+    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 311, "roar is invulnerable")
     check(String(brute["boss_state"]["mode"]) == "roar", "the boss roars")
     var warden: Dictionary = _spawn("sump_warden", Enemies.MID, 2, "", "warden_test")
     _arena([warden], Vector2(40, 40))
-    # PR 8: the warden has 800 HP (65 % = 520, 30 % = 240).
-    game.combat.apply_damage(warden, 280)
+    # PR 8: the warden has 720 HP (65 % = 468, 30 % = 216).
+    game.combat.apply_damage(warden, 252)
     check(int(warden["phase"]) == 0, "warden phase 1 at 65 %")
     game.combat.apply_damage(warden, 1)
     check(int(warden["phase"]) == 1, "warden phase 2 below 65 %")
     warden["invulnerable"] = 0.0
-    game.combat.apply_damage(warden, 280)
-    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 239, "warden phase 3 below 30 %")
+    game.combat.apply_damage(warden, 252)
+    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 215, "warden phase 3 below 30 %")
 
 
 func _test_elites() -> void:

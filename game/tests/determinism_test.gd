@@ -72,10 +72,13 @@ const SEED := 424242
 ## graze leaves it at 18 HP (was 12). The floor signature and geometry are
 ## byte-identical. Pre-PR 8: 0b97df7b25b9169dfdbb1e388345e65a /
 ## 6296bb572f0b376393464b49d80ad9e1 / 85c0ef13729da82438108aa24503eab6.
+## The second PR 8 tuning pass (the Armored Brute at 520 HP) changed the boss
+## room's entry, so ENCOUNTERS moved once more (first pass:
+## 5d933eb871ffdf22ca529bd49a27a978); everything else is byte-identical.
 const SIGNATURE_MD5 := "9e39cf68170c76fa58a8e6cfadb21eb6"
 const GEOMETRY_MD5 := "8bb43307fddc691e01240be6c8b92b91"
 const OBSTACLES_MD5 := "9d67b6af26d1bdff69fe234de0d7fb08"
-const ENCOUNTERS_MD5 := "5d933eb871ffdf22ca529bd49a27a978"
+const ENCOUNTERS_MD5 := "78a88bfec5097c88feaa537a727a341b"
 const TRACE_MD5 := "44b253118f2cf3bb99a87d62dbe86a34"
 ## First lines of the captured trace, kept readable for debugging diffs.
 const TRACE_HEAD := ["7 130.0 (21.0, 144.0)", "2 18 0 Graze Rat Scavenger for 4 damage",

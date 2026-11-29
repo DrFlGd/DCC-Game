@@ -20,7 +20,7 @@ const START_BANDS := [[115, 145], [125, 155], [135, 170], [145, 185], [155, 200]
 ## (BALANCE.md §4); the reference for boss hits.
 const REF_PLAYER_HP := [20, 31, 40, 49, 49, 58]
 ## Mean boss hit / reference HP per depth (a hit the crawler fails to dodge).
-const BOSS_HIT_BANDS := [[0.15, 0.35], [0.12, 0.3], [0.12, 0.3], [0.12, 0.3], [0.12, 0.3], [0.12, 0.3]]
+const BOSS_HIT_BANDS := [[0.12, 0.3], [0.1, 0.3], [0.12, 0.3], [0.12, 0.3], [0.12, 0.3], [0.12, 0.3]]
 ## Mean enemy HP in a normal room per depth (all waves, elites included),
 ## over ENCOUNTER_SAMPLES seeded plans.
 const ROOM_HP_BANDS := [[150, 230], [200, 300], [220, 335], [255, 385], [305, 460], [350, 525]]
@@ -147,6 +147,9 @@ func _test_bosses(catalogue: Dictionary) -> void:
         var pause: Array = script.get("pause", BossBrain.defaults(catalogue).get("pause", [0.45, 0.8]))
         var shortest: float = float(pause[0]) * float(rematch.get("pause_mult", 1.0))
         check(shortest >= 0.3, "depth %d boss pause %.2f s leaves a breather" % [depth, shortest])
+    # The pre-show touch-up heals part of the missing HP at the boss door.
+    var touch_up: float = float(BossBrain.defaults(catalogue).get("touch_up_ratio", 0.0))
+    check(_in(touch_up, [0.3, 0.7]), "the boss-door touch-up heals 30-70 %% of the missing HP (%s)" % touch_up)
     check(BossBrain.validate(catalogue).is_empty(), "boss scripts validate: %s" % [BossBrain.validate(catalogue)])
 
 

@@ -16,20 +16,28 @@ extends RefCounted
 ## Event dictionaries: {"type": <signal name>, "time": run seconds, ...fields}.
 ## Fields used: enemy_killed.definition_id, player_damaged.amount/.source,
 ## player_died.cause, room_entered.kind/.first_visit/.door, floor_started.depth,
-## floor_cleared.depth, level_up.level, run_ended.outcome.
+## floor_cleared.depth, level_up.level, run_ended.outcome; PR 5:
+## ratings_tier_changed.tier/.previous, combo_changed.combo,
+## style_scored.kind/.count, challenge_resolved.id/.success,
+## sponsor_crate_opened.kind.
 const PATH := "res://data/achievements.json"
 const SCHEMA_VERSION := 1
 const OPERATORS := [">=", "<=", ">", "<", "==", "!=", "in", "contains"]
 const EVENTS := ["run_started", "floor_started", "room_entered", "room_cleared",
     "enemy_killed", "player_damaged", "player_died", "level_up", "boss_defeated",
-    "floor_cleared", "run_ended", "ticks_changed", "chest_opened", "shrine_used",
-    "guild_rested", "grace_started", "grace_ended", "hazard_spawned", "item_picked_up"]
+    "floor_cleared", "run_ended", "clock_changed", "chest_opened", "shrine_used",
+    "guild_rested", "grace_started", "grace_ended", "hazard_spawned", "item_picked_up",
+    # PR 5, the show layer.
+    "clock_low", "ratings_tier_changed", "combo_changed", "style_scored", "sponsor_crate_opened",
+    "sponsor_drop_incoming", "challenge_posted", "challenge_resolved"]
 ## Per-run counters kept by observe().
 const TRACKER_KEYS := ["run.kills", "run.streak", "run.doors", "run.chests", "run.shrines",
     "run.guild_rests", "run.graces", "run.floors_cleared", "run.cause", "room.kills",
-    "room.damage_taken", "floor.damage_taken", "floor.revisits", "floor.start_time"]
+    "room.damage_taken", "floor.damage_taken", "floor.revisits", "floor.start_time",
+    "run.challenges_won", "run.challenges_failed", "run.crates", "run.close_dodges",
+    "run.peak_tier", "run.best_combo"]
 ## Keys build_snapshot() adds from live RunState values and the profile.
-const LIVE_KEYS := ["hp", "max_hp", "hp_fraction", "ticks", "depth", "level", "outcome",
+const LIVE_KEYS := ["hp", "max_hp", "hp_fraction", "clock", "depth", "level", "outcome",
     "seed", "run_time", "floor.seconds", "life.kills", "life.runs", "life.floors"]
 const FIELDS := ["id", "title", "description", "quip", "event", "requires", "secret"]
 
@@ -168,9 +176,21 @@ static func observe(tracker: Dictionary, event: Dictionary) -> void:
             _bump(tracker, "run.guild_rests")
         "grace_ended":
             _bump(tracker, "run.graces")
+        "ratings_tier_changed":
+            tracker["run.peak_tier"] = maxi(int(tracker["run.peak_tier"]), int(event.get("tier", 0)))
+        "combo_changed":
+            tracker["run.best_combo"] = maxi(int(tracker["run.best_combo"]), int(event.get("combo", 0)))
+        "style_scored":
+            if String(event.get("kind", "")) == "close_dodge":
+                _bump(tracker, "run.close_dodges")
+        "sponsor_crate_opened":
+            _bump(tracker, "run.crates")
+        "challenge_resolved":
+            _bump(tracker, "run.challenges_won" if bool(event.get("success", false))
+                else "run.challenges_failed")
 
 
-## The dictionary evaluate() reads. `live` holds hp, max_hp, ticks, depth,
+## The dictionary evaluate() reads. `live` holds hp, max_hp, clock, depth,
 ## level, outcome, seed and run_time; `lifetime` is Profile stats from before
 ## this run; `unlocked` is id -> anything for achievements already earned.
 static func build_snapshot(tracker: Dictionary, live: Dictionary, lifetime: Dictionary,

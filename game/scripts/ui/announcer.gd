@@ -47,6 +47,10 @@ const TOAST_GAP := 2.0
 const TOAST_FONT := 8
 const ACHIEVEMENT_FONT := 7
 const TOAST_PADDING := Vector2(5, 2)
+## PR 6: the in-play feed never runs below this y (logical px); toasts that
+## would cross it wait (oldest stay on top), so the feed cannot creep over the
+## room or other overlays. toast_rects() is the pure layout.
+const TOAST_BOTTOM := 168.0
 ## Widest toast text (logical px) before it wraps.
 const TOAST_MAX_WIDTH := 190.0
 ## Panel screens keep centred toasts this wide.
@@ -618,18 +622,27 @@ func _draw_toasts() -> void:
     var y: float = TOAST_TOP + 24.0 * (Accessibility.text_scale() - 1.0)
     if from_bottom:
         y = view.y - 4.0
+    var sizes: Array = []
+    var widths: Array = []
+    var fonts: Array = []
     for entry in brain.on_screen:
         var text: String = String(entry["text"])
-        var alpha: float = brain.alpha_for(entry, clock)
         var font_size: int = Accessibility.px(ACHIEVEMENT_FONT if String(entry["category"])
             == "achievement" else TOAST_FONT)
         var natural: Vector2 = font.get_multiline_string_size(text, align, -1, font_size)
         var text_width: float = minf(natural.x, max_text)
         var text_size: Vector2 = font.get_multiline_string_size(text, align, text_width, font_size)
-        var box_size: Vector2 = Vector2(text_width, text_size.y) + TOAST_PADDING * 2.0
-        var box := Rect2(Vector2(view.x - TOAST_RIGHT - box_size.x, y), box_size)
-        if from_bottom:
-            box.position = Vector2((view.x - box_size.x) * 0.5, y - box_size.y)
+        sizes.append(Vector2(text_width, text_size.y) + TOAST_PADDING * 2.0)
+        widths.append(text_width)
+        fonts.append(font_size)
+    var rects: Array = toast_rects(sizes, view, from_bottom, y)
+    for index in range(rects.size()):
+        var entry: Dictionary = brain.on_screen[index]
+        var text: String = String(entry["text"])
+        var alpha: float = brain.alpha_for(entry, clock)
+        var font_size: int = int(fonts[index])
+        var text_width: float = float(widths[index])
+        var box: Rect2 = rects[index]
         var accent: Color = CATEGORY_COLORS.get(entry["category"], Color.WHITE)
         var strong: bool = int(entry["priority"]) >= 4 or contrast
         _canvas.draw_rect(box, Color(0.0, 0.0, 0.0, alpha) if contrast
@@ -645,4 +658,26 @@ func _draw_toasts() -> void:
                 text_width, font_size, -1, Accessibility.OUTLINE, Color(0, 0, 0, alpha))
         _canvas.draw_multiline_string(font, text_at, text, align,
             text_width, font_size, -1, Color(accent, alpha))
-        y += -(box.size.y + TOAST_GAP) if from_bottom else box.size.y + TOAST_GAP
+
+
+## PR 6: the toast boxes for `sizes` (in feed order) on a `view` canvas. In
+## play they stack down from `top` at the right edge, TOAST_GAP apart, and
+## stop before TOAST_BOTTOM (the rest are left out); on panel screens they
+## are centred and stack up from the bottom edge. Boxes never overlap.
+static func toast_rects(sizes: Array, view: Vector2, from_bottom: bool, top: float) -> Array:
+    var rects: Array = []
+    var y: float = top
+    for size in sizes:
+        var box_size: Vector2 = size
+        var box := Rect2(Vector2(view.x - TOAST_RIGHT - box_size.x, y), box_size)
+        if from_bottom:
+            box.position = Vector2((view.x - box_size.x) * 0.5, y - box_size.y)
+            if box.position.y < 0.0:
+                break
+            y -= box_size.y + TOAST_GAP
+        else:
+            if box.end.y > maxf(TOAST_BOTTOM, top + box_size.y):
+                break
+            y += box_size.y + TOAST_GAP
+        rects.append(box)
+    return rects

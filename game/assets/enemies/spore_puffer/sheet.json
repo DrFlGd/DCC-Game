@@ -1,0 +1,73 @@
+{
+  "id": "spore_puffer",
+  "generated": true,
+  "generator": "tools/sprites/gen_sprites.py",
+  "license": "original generated art (see game/assets/README.md); no third-party pixels",
+  "role": "zoner",
+  "cell": [
+    32,
+    32
+  ],
+  "pivot": [
+    16,
+    26
+  ],
+  "body": [
+    7,
+    13,
+    25,
+    28
+  ],
+  "rows": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N"
+  ],
+  "mirror": {
+    "SW": "SE",
+    "W": "E",
+    "NW": "NE"
+  },
+  "columns": 19,
+  "anims": {
+    "idle": {
+      "start": 0,
+      "frames": 4,
+      "fps": 5.0,
+      "loop": true
+    },
+    "walk": {
+      "start": 4,
+      "frames": 4,
+      "fps": 10.0,
+      "loop": true
+    },
+    "windup": {
+      "start": 8,
+      "frames": 2,
+      "fps": 8.0,
+      "loop": false
+    },
+    "strike": {
+      "start": 10,
+      "frames": 2,
+      "fps": 12.0,
+      "loop": false
+    },
+    "hurt": {
+      "start": 12,
+      "frames": 1,
+      "fps": 10.0,
+      "loop": false
+    },
+    "death": {
+      "start": 13,
+      "frames": 6,
+      "fps": 12.0,
+      "loop": false
+    }
+  },
+  "phases": {}
+}

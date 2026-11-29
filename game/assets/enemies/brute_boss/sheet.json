@@ -1,0 +1,76 @@
+{
+  "id": "brute_boss",
+  "generated": true,
+  "generator": "tools/sprites/gen_sprites.py",
+  "license": "original generated art (see game/assets/README.md); no third-party pixels",
+  "role": "boss",
+  "cell": [
+    64,
+    64
+  ],
+  "pivot": [
+    32,
+    58
+  ],
+  "body": [
+    18,
+    23,
+    46,
+    62
+  ],
+  "rows": [
+    "S",
+    "SE",
+    "E",
+    "NE",
+    "N"
+  ],
+  "mirror": {
+    "SW": "SE",
+    "W": "E",
+    "NW": "NE"
+  },
+  "columns": 19,
+  "anims": {
+    "idle": {
+      "start": 0,
+      "frames": 4,
+      "fps": 5.0,
+      "loop": true
+    },
+    "walk": {
+      "start": 4,
+      "frames": 4,
+      "fps": 10.0,
+      "loop": true
+    },
+    "windup": {
+      "start": 8,
+      "frames": 2,
+      "fps": 8.0,
+      "loop": false
+    },
+    "strike": {
+      "start": 10,
+      "frames": 2,
+      "fps": 12.0,
+      "loop": false
+    },
+    "hurt": {
+      "start": 12,
+      "frames": 1,
+      "fps": 10.0,
+      "loop": false
+    },
+    "death": {
+      "start": 13,
+      "frames": 6,
+      "fps": 12.0,
+      "loop": false
+    }
+  },
+  "phases": {
+    "2": "sheet_p2.png",
+    "3": "sheet_p3.png"
+  }
+}

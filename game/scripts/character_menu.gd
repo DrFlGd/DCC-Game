@@ -415,7 +415,10 @@ func _card_button(card: Dictionary, index: int) -> Button:
     var tint: Color = RARITY_COLORS.get(rarity, Color.WHITE)
     var button := Button.new()
     button.name = "card_%d" % index
-    button.custom_minimum_size = Vector2(CARD_WIDTH, CARD_HEIGHT * Accessibility.text_scale())
+    # Grows at most 12 % with larger text (which drops the flavour line), so
+    # the cards and the reroll still fit the 640x360 canvas.
+    button.custom_minimum_size = Vector2(CARD_WIDTH,
+        CARD_HEIGHT * minf(Accessibility.text_scale(), 1.12))
     button.pressed.connect(Callable(self, "pick_card").bind(index))
     for state in ["normal", "hover", "pressed", "focus", "disabled"]:
         var box := StyleBoxFlat.new()
@@ -439,6 +442,12 @@ func _card_button(card: Dictionary, index: int) -> Button:
     body.add_theme_constant_override("separation", 2)
     margin.add_child(body)
     var kind: String = String(card.get("kind", "perk"))
+    # A rarity strip across the top of the card.
+    var strip := ColorRect.new()
+    strip.color = tint
+    strip.custom_minimum_size = Vector2(CARD_WIDTH - 12.0, 3)
+    strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    body.add_child(strip)
     var banner := "%s %s" % [rarity.to_upper(), KIND_LABELS.get(kind, kind.to_upper())]
     if kind != "perk":
         banner = String(KIND_LABELS.get(kind, kind.to_upper()))
@@ -461,9 +470,14 @@ func _card_button(card: Dictionary, index: int) -> Button:
         _:
             for line in card.get("lines", []):
                 detail.append(String(line))
-    var text := _card_text("\n".join(detail), 8, Color("#dfe8ef"))
-    text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    body.add_child(text)
+    body.add_child(_card_text("\n".join(detail), 8, Color("#dfe8ef")))
+    # The perk's flavour line, muted, fills the middle of the card (left out
+    # with larger text, so the three cards and the reroll still fit 640x360).
+    var show_flavour: bool = kind == "perk" and Accessibility.text_scale() <= 1.0
+    var flavour := _card_text(String(card.get("description", "")) if show_flavour else "", 7,
+        Color("#7f93a6"))
+    flavour.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    body.add_child(flavour)
     var completes: Array = card.get("completes", [])
     var advances: Array = card.get("advances", [])
     if not completes.is_empty():
@@ -476,6 +490,17 @@ func _card_button(card: Dictionary, index: int) -> Button:
         body.add_child(_card_text("stack %d/%d" % [int(card.get("stack", 1)), int(card.get("stack_max", 1))],
             7, Color("#8ea3b3")))
     return button
+
+
+## Sort key of a synergy row: active ones first (0), then by missing tags.
+static func _synergy_rank(entry: Dictionary) -> int:
+    if bool(entry.get("active", false)):
+        return 0
+    var missing := 0
+    for tag in entry.get("requires", []):
+        if not Array(entry.get("have", [])).has(tag):
+            missing += 1
+    return missing
 
 
 func _card_text(value: String, font_size: int, color: Color) -> Label:
@@ -753,18 +778,11 @@ func _inventory_content(content: VBoxContainer) -> void:
     for entry in belt:
         _inventory_row(rows, "Consumable [%s]: %s  x%d/%d" % [key_name("use_consumable"),
             String(entry["name"]), int(entry["count"]), int(entry.get("stack_max", 1))], entry)
-    rows.add_child(_text("PERKS", 9, Color("#f6d48d")))
-    var passives: Array = view.get("passives", [])
-    if passives.is_empty():
-        rows.add_child(_text("None yet. Level up or loot a perk. The sponsors are watching.", 8,
-            Color("#8ea3b3")))
-    for entry in passives:
-        var tags: Array = entry.get("tags", [])
-        _inventory_row(rows, "%s  x%d/%d   %s" % [String(entry["name"]), int(entry["count"]),
-            int(entry.get("stack_max", 1)), ("[" + ", ".join(PackedStringArray(tags)) + "]")
-            if not tags.is_empty() else ""], entry)
     rows.add_child(_text("SYNERGIES  (each tag from a different perk)", 9, Color("#f6d48d")))
-    for entry in synergies:
+    # Active synergies first, then the ones closest to switching on.
+    var ordered: Array = synergies.duplicate()
+    ordered.sort_custom(func(a, b): return _synergy_rank(a) < _synergy_rank(b))
+    for entry in ordered:
         var on: bool = bool(entry.get("active", false))
         var need: PackedStringArray = []
         for tag in entry.get("requires", []):
@@ -776,6 +794,16 @@ func _inventory_content(content: VBoxContainer) -> void:
         detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         detail.custom_minimum_size.x = 520
         rows.add_child(detail)
+    rows.add_child(_text("PERKS", 9, Color("#f6d48d")))
+    var passives: Array = view.get("passives", [])
+    if passives.is_empty():
+        rows.add_child(_text("None yet. Level up or loot a perk. The sponsors are watching.", 8,
+            Color("#8ea3b3")))
+    for entry in passives:
+        var tags: Array = entry.get("tags", [])
+        _inventory_row(rows, "%s  x%d/%d   %s" % [String(entry["name"]), int(entry["count"]),
+            int(entry.get("stack_max", 1)), ("[" + ", ".join(PackedStringArray(tags)) + "]")
+            if not tags.is_empty() else ""], entry)
     content.add_child(_button("Back to pause menu", Callable(self, "_open_overview_page")))
     content.add_child(_button("Resume game  (%s)" % key_name("pause"), Callable(self, "_resume")))
     scroll.grab_focus()

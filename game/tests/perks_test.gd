@@ -926,6 +926,18 @@ func _test_layout() -> void:
     var card: Rect2 = ItemCard.card_rect(view)
     check(card.position.x < 120.0 and card.end.x < 320.0 and card.position.y >= 40.0,
         "the item card sits top-left in the room (%s)" % [card])
+    var long_text := "After 0.2s in the air your shots steer toward the nearest enemy (180 degrees per second)."
+    var lines: PackedStringArray = ItemCard.wrap_lines(long_text, ItemCard.WIDTH - 12.0,
+        ItemCard.SUMMARY_SIZE, ItemCard.SUMMARY_LINES)
+    var fits := true
+    for line in lines:
+        fits = fits and ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1,
+            ItemCard.SUMMARY_SIZE).x <= ItemCard.WIDTH - 12.0
+    check(lines.size() == ItemCard.SUMMARY_LINES and lines[lines.size() - 1].ends_with("…") and fits,
+        "a long pickup summary wraps to two lines inside the card and ends in an ellipsis: %s" % [lines])
+    check(ItemCard.wrap_lines("Every kill pays 1 extra credit.", ItemCard.WIDTH - 12.0,
+        ItemCard.SUMMARY_SIZE, ItemCard.SUMMARY_LINES) == PackedStringArray(["Every kill pays 1 extra credit."]),
+        "a short summary stays one line without an ellipsis")
     for count in range(1, 9):
         var sizes: Array = []
         for i in range(count):

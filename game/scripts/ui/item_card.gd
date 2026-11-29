@@ -13,7 +13,11 @@ const ContentDB = preload("res://scripts/content/content_db.gd")
 
 const CARD_SECONDS := 2.8
 const WIDTH := 150.0
-const HEIGHT := 32.0
+const HEIGHT := 40.0
+## Summary lines under the name (wrapped; the last one ends in an ellipsis
+## when the text is longer).
+const SUMMARY_LINES := 2
+const SUMMARY_SIZE := 7
 const MAX_QUEUE := 4
 const INSET := Vector2(4, 4)
 
@@ -88,6 +92,37 @@ static func summary(info: Dictionary) -> String:
     return String(info.get("description", ""))
 
 
+## `text` word-wrapped to `width` px at `size`, at most `max_lines` lines;
+## the last line is cut with an ellipsis when text is left over.
+static func wrap_lines(text: String, width: float, size: int, max_lines: int,
+        font: Font = null) -> PackedStringArray:
+    if font == null:
+        font = ThemeDB.fallback_font
+    var lines: PackedStringArray = []
+    var line := ""
+    var words: PackedStringArray = text.strip_edges().split(" ", false)
+    var i := 0
+    while i < words.size():
+        var trial: String = words[i] if line == "" else line + " " + words[i]
+        if line != "" and font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+            lines.append(line)
+            line = ""
+            if lines.size() >= max_lines:
+                break
+            continue
+        line = trial
+        i += 1
+    if line != "" and lines.size() < max_lines:
+        lines.append(line)
+    if i < words.size() and not lines.is_empty():
+        var last: String = lines[lines.size() - 1]
+        while last != "" and font.get_string_size(last + "…", HORIZONTAL_ALIGNMENT_LEFT, -1,
+                size).x > width:
+            last = last.substr(0, last.length() - 1)
+        lines[lines.size() - 1] = last.strip_edges() + "…"
+    return lines
+
+
 func _draw_card() -> void:
     if current.is_empty():
         return
@@ -114,6 +149,8 @@ func _draw_card() -> void:
         WIDTH - 50.0, 6, Color(color.lightened(0.3), fade))
     canvas.draw_string(font, rect.position + Vector2(7, 18), String(current.get("name", "")),
         HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 12.0, 9, Color(color, fade))
-    canvas.draw_string(font, rect.position + Vector2(7, 28), summary(current),
-        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 12.0, 7, Color(0.9, 0.92, 0.95, fade),
-        TextServer.JUSTIFICATION_NONE | TextServer.JUSTIFICATION_CONSTRAIN_ELLIPSIS)
+    var y := 27.0
+    for line in wrap_lines(summary(current), WIDTH - 12.0, SUMMARY_SIZE, SUMMARY_LINES, font):
+        canvas.draw_string(font, rect.position + Vector2(7, y), line, HORIZONTAL_ALIGNMENT_LEFT,
+            -1.0, SUMMARY_SIZE, Color(0.9, 0.92, 0.95, fade))
+        y += 8.0

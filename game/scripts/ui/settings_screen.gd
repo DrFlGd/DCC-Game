@@ -66,19 +66,27 @@ func _build_page(focus_name: String) -> void:
     grid.add_theme_constant_override("v_separation", 8)
     scroll.add_child(grid)
 
-    grid.add_child(_label("Window resolution"))
-    var resolution := OptionButton.new()
-    resolution.name = "resolution"
-    for preset in Settings.RESOLUTION_PRESETS:
-        resolution.add_item("%d × %d" % [preset.x, preset.y])
-    resolution.select(Settings.RESOLUTION_PRESETS.find(settings.resolution))
-    resolution.item_selected.connect(func(index: int):
-        change("resolution", Settings.RESOLUTION_PRESETS[index]))
-    _style_control(resolution)
-    grid.add_child(resolution)
+    # The browser build fills the page, so it has no window resolution row.
+    # `first` gets the initial focus.
+    var first: Control = null
+    if not OS.has_feature("web"):
+        grid.add_child(_label("Window resolution"))
+        var resolution := OptionButton.new()
+        resolution.name = "resolution"
+        for preset in Settings.RESOLUTION_PRESETS:
+            resolution.add_item("%d × %d" % [preset.x, preset.y])
+        resolution.select(Settings.RESOLUTION_PRESETS.find(settings.resolution))
+        resolution.item_selected.connect(func(index: int):
+            change("resolution", Settings.RESOLUTION_PRESETS[index]))
+        _style_control(resolution)
+        grid.add_child(resolution)
+        first = resolution
 
     grid.add_child(_label("Fullscreen"))
-    grid.add_child(_toggle("fullscreen"))
+    var fullscreen_toggle := _toggle("fullscreen")
+    grid.add_child(fullscreen_toggle)
+    if first == null:
+        first = fullscreen_toggle
 
     volume_label = _label("")
     grid.add_child(volume_label)
@@ -136,7 +144,7 @@ func _build_page(focus_name: String) -> void:
     if target is Control:
         (target as Control).grab_focus()
     else:
-        resolution.grab_focus()
+        first.grab_focus()
 
 
 ## Applies one change through Settings validation; emits setting_changed when

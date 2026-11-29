@@ -1,0 +1,272 @@
+name: Web preview
+
+# Builds the browser version of the game (the "Web" preset in
+# game/export_presets.cfg: single-threaded, so no SharedArrayBuffer and no
+# COOP/COEP headers) and publishes it on GitHub Pages from the gh-pages branch:
+#   push to main          -> https://<owner>.github.io/<repo>/        (site root)
+#   pull request #N       -> https://<owner>.github.io/<repo>/pr-N/   (plus one PR comment)
+#   pull request closed   -> pr-N/ is removed from gh-pages
+# Pull requests from forks are built but never deployed (their token cannot
+# write). One-time setup: Settings -> Pages -> Build and deployment ->
+# "Deploy from a branch", branch gh-pages, folder / (root).
+# Each build also boots the page in headless Chromium (tools/web_capture.js);
+# its screenshots are uploaded as the "web-shots" artifact and the result is
+# shown in the PR comment, but a failed smoke run does not block the deploy.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One run per PR (or per branch): a newer push cancels the older build, and
+# two deploys never write the same folder at once. Deploys to different
+# folders (main and several PRs) may overlap; the deploy action rebases and
+# retries its push (attempt-limit), and the cleanup job retries the same way.
+concurrency:
+  group: web-preview-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+  TEMPLATES_DIR: ~/.local/share/godot/export_templates/4.7.2.stable
+  PLAYWRIGHT_VERSION: 1.49.1
+
+jobs:
+  build:
+    name: Export web build
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      smoke: ${{ steps.smoke.outcome }}
+      commit: ${{ steps.stamp.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR head, not the merge commit, so the title screen's commit
+          # label matches the commit people see on the PR.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Install Godot 4.7.2 (GDScript) with export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          use-dotnet: false
+          include-templates: true
+
+      - name: Ensure the web export template is installed
+        run: |
+          dir="$(eval echo "$TEMPLATES_DIR")"
+          if [ ! -f "$dir/web_nothreads_release.zip" ]; then
+            echo "Web template missing from $dir; downloading the official archive."
+            mkdir -p "$dir" "$RUNNER_TEMP/tpl"
+            curl -fsSL -o "$RUNNER_TEMP/tpl/templates.tpz" \
+              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+            unzip -o -j -q "$RUNNER_TEMP/tpl/templates.tpz" \
+              "templates/web_nothreads_release.zip" "templates/version.txt" -d "$dir"
+            rm -f "$RUNNER_TEMP/tpl/templates.tpz"
+          fi
+          ls -la "$dir"
+          godot --version
+
+      - name: Stamp version.json
+        id: stamp
+        run: |
+          python3 tools/stamp_version.py
+          echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Import the project
+        # A fresh checkout has no game/.godot; import before exporting.
+        run: timeout 300 godot --headless --path game --editor --quit
+
+      - name: Export the Web preset
+        run: |
+          mkdir -p builds/web
+          godot --headless --path game --export-release "Web" ../builds/web/index.html
+          for f in index.html index.js index.wasm index.pck; do test -s "builds/web/$f"; done
+          # GitHub Pages: serve the files as they are, no Jekyll pass.
+          touch builds/web/.nojekyll
+          ls -la builds/web
+
+      - name: Install Playwright Chromium
+        id: playwright
+        continue-on-error: true
+        run: |
+          npm install --no-save --no-package-lock "playwright@${PLAYWRIGHT_VERSION}"
+          npx playwright install --with-deps chromium
+
+      - name: Boot the web build in headless Chromium
+        id: smoke
+        if: steps.playwright.outcome == 'success'
+        continue-on-error: true
+        run: node tools/web_capture.js --serve builds/web --seed 5150 --out web-shots
+
+      - name: Upload smoke screenshots
+        if: always() && hashFiles('web-shots/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-shots
+          path: web-shots/
+          retention-days: 14
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: builds/web/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    # Never from a fork: its token is read-only and its code is untrusted.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The deploy action works through a git worktree, so it needs a checkout.
+      - uses: actions/checkout@v4
+
+      - name: Download web build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: web
+
+      - name: Choose the target folder
+        id: target
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "folder=pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "folder=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to gh-pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: web
+          target-folder: ${{ steps.target.outputs.folder }}
+          # Clean replaces the target folder; the root deploy (main) keeps
+          # every pr-N/ folder.
+          clean: true
+          clean-exclude: |
+            pr-*
+          commit-message: "deploy: web build ${{ needs.build.outputs.commit }} to /${{ steps.target.outputs.folder }}"
+          attempt-limit: 5
+
+      - name: Post or update the preview comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          SMOKE: ${{ needs.build.outputs.smoke }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const marker = '<!-- dcc-web-preview -->';
+            const footer = '\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_';
+            const { owner, repo } = context.repo;
+            const number = context.payload.pull_request.number;
+            const url = `https://${owner.toLowerCase()}.github.io/${repo}/pr-${number}/`;
+            const smoke = {
+              success: 'booted in headless Chromium',
+              failure: 'the headless Chromium boot check **failed**; see the run log',
+            }[process.env.SMOKE] || 'the headless Chromium boot check did not run';
+            const body = [
+              marker,
+              '### Browser build',
+              '',
+              `**Play it:** ${url}`,
+              '',
+              `Built from \`${process.env.COMMIT}\`; ${smoke}. ` +
+                `Screenshots from that check are in the \`web-shots\` artifact of [this run](${process.env.RUN_URL}).`,
+              'GitHub Pages can take a minute or two to serve a new build; hard-refresh if you see the old one.',
+            ].join('\n') + footer;
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: number, per_page: 100 });
+            const mine = comments.find((c) => c.user && c.user.type === 'Bot' && (c.body || '').includes(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+            }
+
+  cleanup:
+    name: Remove the PR preview
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete pr-N/ from gh-pages
+        env:
+          FOLDER: pr-${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if ! git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null; then
+            echo "No gh-pages branch; nothing to remove."
+            exit 0
+          fi
+          git clone --quiet --depth 1 --branch gh-pages "$remote" site
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Another deploy may push in between: on a rejected push, start
+          # again from the newest gh-pages.
+          for attempt in 1 2 3 4 5; do
+            if [ ! -e "$FOLDER" ]; then
+              echo "$FOLDER is not on gh-pages; nothing to remove."
+              exit 0
+            fi
+            git rm -r --quiet "$FOLDER"
+            git commit --quiet -m "cleanup: remove /$FOLDER (PR closed)"
+            if git push --quiet origin gh-pages; then
+              echo "Removed /$FOLDER."
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt); retrying on the latest gh-pages."
+            sleep $((attempt * 3))
+            git fetch --quiet --depth 1 origin gh-pages
+            git reset --quiet --hard FETCH_HEAD
+          done
+          echo "::error::Could not remove /$FOLDER from gh-pages"
+          exit 1
+
+      - name: Update the preview comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- dcc-web-preview -->';
+            const footer = '\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_';
+            const { owner, repo } = context.repo;
+            const number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: number, per_page: 100 });
+            const mine = comments.find((c) => c.user && c.user.type === 'Bot' && (c.body || '').includes(marker));
+            if (!mine) return;
+            const merged = context.payload.pull_request.merged;
+            const body = [
+              marker,
+              '### Browser build',
+              '',
+              `This preview was removed when the pull request was ${merged ? 'merged' : 'closed'}.` +
+                (merged ? ` The main build is at https://${owner.toLowerCase()}.github.io/${repo}/.` : ''),
+            ].join('\n') + footer;
+            await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });

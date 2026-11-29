@@ -135,3 +135,7 @@ Avoid prematurely building an abstract "universal engine"; these are modular res
 - CI: [`.github/workflows/godot-ci.yml`](../../.github/workflows/godot-ci.yml)
 
 **Verification:** File creation and repository read-back succeeded. Godot runtime execution and graphics/input playtest were **not performed in this workspace** because Godot is not installed and the runtime could not be fetched. GitHub Actions is configured to run a headless import, smoke tests, and a brief scene launch after relevant pushes, but its execution result has not been independently confirmed. Do not mark the prototype spike as fully validated until those pass and the controls/room transitions are tested in the editor.
+
+## Update — 2026-11-29: browser build
+
+The owner approved staying on Godot and adding a browser build (gameplay rework, [plan](../plans/2026-11-29-gameplay-rework-plan.md) PR 1). [`game/export_presets.cfg`](../../game/export_presets.cfg) gains a single-threaded **Web** preset (no SharedArrayBuffer, so no COOP/COEP headers), and [`.github/workflows/web-preview.yml`](../../.github/workflows/web-preview.yml) publishes it to GitHub Pages: `main` at the site root, each pull request at `/pr-<number>/`. Desktop stays the primary target; the browser build is for playtesting and review. Browser-only differences are guarded with `OS.has_feature("web")`: no Quit button, no window-resolution setting (the canvas follows the page).

@@ -171,7 +171,15 @@ func apply_bindings() -> bool:
 
 ## Applies fullscreen / windowed resolution to `window`. Headless runs only
 ## change the size (there is no real window to centre or make fullscreen).
+## The browser build never resizes or moves the window: the canvas follows the
+## page (export preset `html/canvas_resize_policy`). Fullscreen is still
+## requested there; the browser may refuse it outside a click.
 func apply_window(window: Window) -> void:
+    if OS.has_feature("web"):
+        var wanted := Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
+        if window.mode != wanted:
+            window.mode = wanted
+        return
     var headless: bool = DisplayServer.get_name() == "headless"
     if fullscreen and not headless:
         window.mode = Window.MODE_FULLSCREEN

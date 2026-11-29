@@ -382,7 +382,7 @@ func _level_up_content(content: VBoxContainer) -> void:
         detail.mouse_filter = Control.MOUSE_FILTER_PASS
         detail.custom_minimum_size.x = 38
         grid.add_child(detail)
-        var value := _text("%d → %d (%+d)" % [previous, score, RPG.modifier(score)],
+        var value := _text("%d -> %d (%+d)" % [previous, score, RPG.modifier(score)],
             14, Color("#a9e7c5"))
         value.custom_minimum_size.x = 112
         grid.add_child(value)
@@ -535,24 +535,27 @@ func _pause_content(content: VBoxContainer) -> void:
         int(context.get("hp", 1)), int(context.get("max_hp", 1)),
         int(context.get("ac", 10))], 18, Color.WHITE))
     content.add_child(_button("View character stats", Callable(self, "_open_character_page")))
-    content.add_child(_text("DISPLAY RESOLUTION (windowed)", 14, Color("#f6d48d")))
-    var resolution_row := HBoxContainer.new()
-    resolution_row.add_theme_constant_override("separation", 10)
-    content.add_child(resolution_row)
-    var selector := OptionButton.new()
-    selector.custom_minimum_size = Vector2(225, 32)
-    for resolution in RESOLUTION_PRESETS:
-        selector.add_item("%d × %d" % [resolution.x, resolution.y])
-    selector.select(RESOLUTION_PRESETS.find(selected_resolution))
-    selector.item_selected.connect(_select_resolution)
-    resolution_row.add_child(selector)
-    var apply := _button("Apply resolution", Callable(self, "_apply_resolution"))
-    resolution_row.add_child(apply)
-    content.add_child(_text("Current: %d × %d  |  World room remains 24 × 24 tiles" % [
-        current_resolution.x, current_resolution.y
-    ], 12, Color("#9eb8c4")))
-    if not resolution_feedback.is_empty():
-        content.add_child(_text(resolution_feedback, 12, Color("#a9e7c5")))
+    # The browser build fills the page; window resolution does not apply there.
+    var resolution_row: HBoxContainer = null
+    if not OS.has_feature("web"):
+        content.add_child(_text("DISPLAY RESOLUTION (windowed)", 14, Color("#f6d48d")))
+        resolution_row = HBoxContainer.new()
+        resolution_row.add_theme_constant_override("separation", 10)
+        content.add_child(resolution_row)
+        var selector := OptionButton.new()
+        selector.custom_minimum_size = Vector2(225, 32)
+        for resolution in RESOLUTION_PRESETS:
+            selector.add_item("%d × %d" % [resolution.x, resolution.y])
+        selector.select(RESOLUTION_PRESETS.find(selected_resolution))
+        selector.item_selected.connect(_select_resolution)
+        resolution_row.add_child(selector)
+        var apply := _button("Apply resolution", Callable(self, "_apply_resolution"))
+        resolution_row.add_child(apply)
+        content.add_child(_text("Current: %d × %d  |  World room remains 24 × 24 tiles" % [
+            current_resolution.x, current_resolution.y
+        ], 12, Color("#9eb8c4")))
+        if not resolution_feedback.is_empty():
+            content.add_child(_text(resolution_feedback, 12, Color("#a9e7c5")))
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 10)
     content.add_child(row)
@@ -567,7 +570,8 @@ func _pause_content(content: VBoxContainer) -> void:
     resume.name = "resume"
     content.add_child(resume)
     link_row(row)
-    link_row(resolution_row)
+    if resolution_row != null:
+        link_row(resolution_row)
     content.add_child(_text("%s: move   %s: aim   %s: shoot   %s: melee   %s / %s: skills   %s" % [
         InputBindings.move_hint(), InputBindings.aim_hint(), key_name("fire"), key_name("melee"),
         key_name("use_skill_1"), key_name("use_skill_2"),

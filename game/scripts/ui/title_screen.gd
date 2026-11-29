@@ -1,6 +1,6 @@
 extends "res://scripts/ui/screen_base.gd"
 ## Title screen (Game state TITLE): New run (random seed), Seeded run (integer
-## seed field), Settings, Quit. Emits requests; Game acts on them. Shows the
+## seed field), Settings, Quit (not in the browser build). Emits requests; Game acts on them. Shows the
 ## deepest floor reached when 2G's profile script exposes a static
 ## `best_depth() -> int`; otherwise that line is omitted.
 
@@ -47,7 +47,9 @@ func open() -> void:
     seed_row.add_child(seed_input)
     seed_row.add_child(_button("Seeded run", func(): submit_seed(seed_input.text)))
     content.add_child(_button("Settings", func(): settings_requested.emit()))
-    content.add_child(_button("Quit", func(): quit_requested.emit()))
+    # A browser tab cannot be quit from inside; closing the tab does that.
+    if not OS.has_feature("web"):
+        content.add_child(_button("Quit", func(): quit_requested.emit()))
     feedback = _text("", 12, Color("#eccba6"), HORIZONTAL_ALIGNMENT_CENTER)
     content.add_child(feedback)
     # Wave 3C: worded for the last-used device; updates when it changes.

@@ -63,7 +63,11 @@ This runs the import step, a compile check of every script, 23 test suites and a
 
 **CI.** [`.github/workflows/godot-ci.yml`](.github/workflows/godot-ci.yml) runs the same script (with `--clean`) on pull requests and on pushes to `main` that touch `game/` or `tools/`.
 
-**Builds.** [`game/export_presets.cfg`](game/export_presets.cfg) defines **Linux x86_64**, **Windows x86_64** and an **unsigned universal macOS** zip, each with the game data packed into the binary. You need the 4.7.2 export templates installed. Then:
+**Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/DCC-Game/**, and every pull request at `https://drflgd.github.io/DCC-Game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Deploy from a branch → `gh-pages` / (root)**. Details: [Browser build](game/README.md#browser-build).
+
+**Screenshots for pull requests.** `tools/capture.sh --seed N --out DIR` saves 1× shots of the title, the first room, a fight, the pause menu and the level-up overlay (Godot under Xvfb). See [Capture screenshots](game/README.md#capture-screenshots).
+
+**Builds.** [`game/export_presets.cfg`](game/export_presets.cfg) defines **Linux x86_64**, **Windows x86_64** and an **unsigned universal macOS** zip, each with the game data packed into the binary, plus a single-threaded **Web** build. You need the 4.7.2 export templates installed. Then:
 
 ```sh
 mkdir -p builds/linux builds/windows
@@ -104,7 +108,7 @@ You can also run the export by hand with *Run workflow* to get the zips as workf
 README.md                  this file
 game/                      the Godot project (engineering reference: game/README.md)
   project.godot            settings, autoloads, Input Map, version, icon
-  export_presets.cfg       Linux / Windows / macOS export presets
+  export_presets.cfg       Linux / Windows / macOS / Web export presets
   version.json             build stamp (committed default: commit "dev")
   scenes/Main.tscn         the single scene; Game builds everything else in code
   scripts/                 game logic: core/ (autoloads, settings, input), content/, ui/
@@ -112,10 +116,12 @@ game/                      the Godot project (engineering reference: game/README
                            content/ (weapons, items, skills, effects, loot tables)
   assets/                  biomes/, characters/, enemies/, audio/, ui/ (see assets/README.md)
   tests/                   run_all.sh and the *_test.gd suites
-tools/                     asset generators, stamp_version.py, screenshot.gd
+tools/                     asset generators, stamp_version.py, capture.sh + screenshot.gd (Xvfb shots),
+                           web_capture.js (browser build in headless Chromium)
 docs/                      roadmap, design docs, decisions, plans, research, art mock-ups and screenshots
 data/canon/                schema for the research catalogue (empty apart from an example record)
-.github/workflows/         godot-ci.yml (tests), godot-export.yml (builds and releases)
+.github/workflows/         godot-ci.yml (tests), godot-export.yml (builds and releases),
+                           web-preview.yml (browser build on GitHub Pages for main and PRs)
 ```
 
 ## Design documents
@@ -133,6 +139,7 @@ data/canon/                schema for the research catalogue (empty apart from a
 | [Room, enemy and RPG prototype spec](docs/design/ROOM_ENEMY_RPG_PROTOTYPE.md) | Fixed 24×24 rooms, obstacles, enemy JSON, d20 rules |
 | [ADR-001](docs/decisions/ADR-001-engine-and-platform.md) | Engine and platform decision (Godot 4.7.2, GDScript) |
 | [Full-game plan](docs/plans/2026-10-25-full-game-plan.md) | The three waves of pull requests that built the current game, with outcomes |
+| [Gameplay rework plan](docs/plans/2026-11-29-gameplay-rework-plan.md) | The approved eight-PR rework: browser build, 640×360 playfield, combat feel, rooms, the show layer, builds, bosses, balance |
 | [Catalogue guide](docs/research/CATALOG_GUIDE.md) and [source index](docs/research/SOURCE_INDEX.md) | Rules for research notes: citations, spoilers, canon vs adapted vs original |
 
 ## Status and limitations
@@ -142,7 +149,7 @@ data/canon/                schema for the research catalogue (empty apart from a
 - **Balance is untested.** Clock budgets, enemy numbers, loot rates and skill values come from the design docs and automated checks, not from playtesting.
 - **Partial biome coverage.** Two dungeon biomes and the guild interior have art. Floors 5–6 reuse tinted crypt art, and there are no new biome hazards after floor 4.
 - **Not built yet:** the companion is a flagged prototype, and there are no classes, no meta-progression and no weapon swap.
-- **CI is paused.** GitHub Actions is billing-blocked on this repository until that is fixed. Both workflows are written and checked, and the tests and a Linux export pass locally, but neither workflow has run on GitHub yet.
+- **CI is paused.** GitHub Actions is billing-blocked on this repository until that is fixed. The workflows are written and checked, and the tests and a Linux export pass locally, but they have not run on GitHub yet. The browser previews (`web-preview.yml`) also need Actions and GitHub Pages switched on.
 - **Saved data has moved.** Settings and the profile live under Godot's `app_userdata/DCC Game/` folder. The project was renamed from "DCC Game — Technical Prototype", so data saved under the old name is not picked up.
 
 ## Rights and licensing

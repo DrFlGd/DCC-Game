@@ -828,8 +828,10 @@ func _damage_player(amount: int, context: Dictionary) -> int:
             _apply_knockback(player, context)
     if applied <= 0 or RunState.hp <= 0:
         return applied
+    # A status tick carries its own id in `status`; re-applying it would add a
+    # stack and refresh the duration on every tick, so a DoT never ended (PR 8).
     var status: String = String(context.get("status", ""))
-    if status != "":
+    if status != "" and not from_status:
         StatusSystem.apply_default("player", status, source)
     if bool(context.get("triggers", true)):
         # PR 6: thorns read the attacker and the damage kind.

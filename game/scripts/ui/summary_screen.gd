@@ -3,6 +3,9 @@ extends "res://scripts/ui/screen_base.gd"
 ## Events.run_ended. Built from the RunState.summary() snapshot only. The seed
 ## sits in a read-only field (select + copy) with a Copy button.
 
+const Collapse = preload("res://scripts/collapse_policy.gd")
+const ShowRules = preload("res://scripts/show/show_rules.gd")
+
 signal retry_requested
 signal new_run_requested
 signal title_requested
@@ -36,8 +39,13 @@ func open(run_summary: Dictionary) -> void:
         ["Depth reached", "Floor %d of %d  (%d cleared)" % [int(summary.get("depth", 1)),
             int(summary.get("target_depth", 6)), int(summary.get("floors_cleared", 0))]],
         ["Rooms explored", str(int(summary.get("rooms_entered", 0)))],
-        ["Ticks spent / granted", "%d / %d" % [int(summary.get("ticks_spent", 0)),
-            int(summary.get("ticks_granted", 0))]],
+        ["Time spent / earned", "%s / %s" % [Collapse.format(float(summary.get("time_spent", 0.0))),
+            Collapse.format(float(summary.get("time_earned", 0.0)))]],
+        ["Peak ratings", peak_line(summary.get("show", {}))],
+        ["Sponsor challenges", "%d won / %d failed  ·  %d crates" % [
+            int(summary.get("show", {}).get("challenges_won", 0)),
+            int(summary.get("show", {}).get("challenges_failed", 0)),
+            int(summary.get("show", {}).get("drops", 0))]],
         ["Kills", str(int(summary.get("kills", 0)))],
         ["Damage dealt / taken", "%d / %d" % [int(summary.get("damage_dealt", 0)),
             int(summary.get("damage_taken", 0))]],
@@ -68,6 +76,13 @@ func open(run_summary: Dictionary) -> void:
     # Wave 3C: worded for the last-used device (R / N are keyboard shortcuts).
     _add_hint(content)
     retry_button.grab_focus()
+
+
+## "LEGENDARY  ·  best combo 14" from the run's show record.
+static func peak_line(record: Dictionary) -> String:
+    var config: Dictionary = ShowRules.default_config()
+    return "%s  ·  best combo %d" % [ShowRules.tier_name(int(record.get("peak_tier", 0)), config),
+        int(record.get("best_combo", 0))]
 
 
 func _hint_text() -> String:

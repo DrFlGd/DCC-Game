@@ -538,9 +538,10 @@ func _on_change_point(ability: String, change: int) -> void:
 
 func _pause_content(content: VBoxContainer) -> void:
     content.add_child(_text("PAUSED", 17, Color("#f6d48d")))
-    content.add_child(_text("Floor %d/%d  •  Room %d  •  Collapse %d ticks" % [
+    content.add_child(_text("Floor %d/%d  •  Room %d  •  Collapse %s (paused)" % [
         int(context.get("depth", 1)), int(context.get("target_depth", 6)),
-        int(context.get("room_id", 0)), int(context.get("ticks", 0))],
+        int(context.get("room_id", 0)),
+        preload("res://scripts/collapse_policy.gd").format(float(context.get("clock", 0.0)))],
         10, Color("#d2e0e8")))
     content.add_child(_text("Level %d    XP %d    HP %d/%d    AC %d" % [
         int(context.get("level", 1)), int(context.get("xp", 0)),

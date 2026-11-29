@@ -10,6 +10,14 @@ extends CanvasLayer
 ##   Over the room: the boss bar on the north wall, the ROOM CLEAR flourish in
 ##   the upper third, the interaction prompt near the bottom, pickup tooltips
 ##   and the gamepad reticle.
+## PR 5 (the show layer): the centre column's second row is the ratings
+##   meter (tier name in its colour, bar, value, combo multiplier) and the
+##   third row the sponsor challenge with its progress (else the statuses,
+##   else the newest message). The clock widget shows the real-time collapse
+##   clock as m:ss (amber at <= amber_seconds, red and pulsing under the first
+##   low threshold) with PAUSED / SLOWED while the room's clock rate is not 1,
+##   and a "+8s" float beside it on every gain. show_banner() takes a colour
+##   and a subtitle and queues big moments so none is lost.
 ## The full loadout and stat detail live in the pause menu; the control hint
 ## lines left the HUD (controls screen and pause menu). hint_segments() stays
 ## for those screens.
@@ -30,9 +38,16 @@ const StatusSystem = preload("res://scripts/status_system.gd")
 const SkillSystem = preload("res://scripts/skill_system.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
 const Accessibility = preload("res://scripts/core/accessibility.gd")
-## Tick counter colour thresholds (COLLAPSE_SYSTEM §8).
-const TICKS_AMBER := 6
-const TICKS_RED := 3
+const Collapse = preload("res://scripts/collapse_policy.gd")
+const ShowRules = preload("res://scripts/show/show_rules.gd")
+const Challenges = preload("res://scripts/show/challenges.gd")
+const ContentDB = preload("res://scripts/content/content_db.gd")
+const SponsorDrops = preload("res://scripts/show/sponsor_drops.gd")
+## Clock colour thresholds in seconds when the rules give none (COLLAPSE_SYSTEM §8).
+const CLOCK_AMBER := 60.0
+const CLOCK_RED := 30.0
+## Seconds a "+8s" clock float rises beside the clock widget.
+const FLOAT_SECONDS := 1.2
 ## D-16 overlay layout on the 640x360 canvas (logical px).
 ## Left edge of the HP / stamina block and the left edge of the centre column.
 const LEFT_X := 4.0
@@ -71,6 +86,17 @@ var room_clear_left := 0.0
 ## PR 4: the wave banner ("WAVE 2/3", "FINAL WAVE") and its seconds left.
 var banner_text := ""
 var banner_left := 0.0
+## PR 5: the banner's colour, subtitle and length, and the banners waiting
+## behind it ([{text, color, subtitle, seconds}], at most BANNER_QUEUE).
+var banner_color := Color(1.0, 0.45, 0.45)
+var banner_subtitle := ""
+var banner_total := 1.0
+var banner_queue: Array = []
+## PR 5: clock gain floats ([{text, left, color}]).
+var clock_floats: Array = []
+## HUD clock time (seconds since _ready) for the low-clock pulse.
+var _pulse_time := 0.0
+const BANNER_QUEUE := 3
 ## Wave 3E: the Companion node while the prototype is on (set by Game), else null.
 var companion = null
 const ROOM_CLEAR_SECONDS := 1.1
@@ -88,13 +114,22 @@ func _ready() -> void:
     canvas.draw.connect(_draw_hud)
     add_child(canvas)
     Events.message.connect(_on_message)
+    Events.clock_changed.connect(_on_clock_changed)
     Events.input_device_changed.connect(func(_device): refresh())
     Events.settings_changed.connect(func(_values): refresh())
 
 
 func _process(delta: float) -> void:
+    _pulse_time += delta
     room_clear_left = maxf(0.0, room_clear_left - delta)
-    banner_left = maxf(0.0, banner_left - delta)
+    # A banner waits while ROOM CLEAR shows, then the queue plays in order.
+    if room_clear_left <= 0.0:
+        banner_left = maxf(0.0, banner_left - delta)
+        if banner_left <= 0.0 and not banner_queue.is_empty():
+            _start_banner(banner_queue.pop_front())
+    for entry in clock_floats:
+        entry["left"] = float(entry["left"]) - delta
+    clock_floats = clock_floats.filter(func(entry): return float(entry["left"]) > 0.0)
     refresh()
 
 
@@ -105,10 +140,39 @@ func show_room_clear() -> void:
 
 
 ## PR 4: a short banner over the room (WaveDirector: "WAVE 2/3", "FINAL WAVE").
-func show_banner(text: String) -> void:
-    banner_text = text
-    banner_left = BANNER_SECONDS
+## PR 5: `color` and a small `subtitle` line (ratings tiers, challenges); a
+## banner that arrives while another shows waits in a short queue.
+func show_banner(text: String, color: Color = Color(1.0, 0.45, 0.45), subtitle: String = "") -> void:
+    var entry: Dictionary = {"text": text, "color": color, "subtitle": subtitle,
+        "seconds": BANNER_SECONDS + (0.4 if subtitle != "" else 0.0)}
+    if banner_left > 0.0 or room_clear_left > 0.0:
+        banner_queue.append(entry)
+        while banner_queue.size() > BANNER_QUEUE:
+            banner_queue.pop_front()
+    else:
+        _start_banner(entry)
     refresh()
+
+
+func _start_banner(entry: Dictionary) -> void:
+    banner_text = String(entry["text"])
+    banner_color = entry["color"]
+    banner_subtitle = String(entry["subtitle"])
+    banner_total = float(entry["seconds"])
+    banner_left = banner_total
+
+
+## A "+8s" float beside the clock for every gain of a whole second or more.
+func _on_clock_changed(before: float, after: float, _reason: String) -> void:
+    var gained: float = after - before
+    if gained >= 0.5:
+        clock_floats.append({"text": "+%ds" % int(round(gained)), "left": FLOAT_SECONDS,
+            "color": Color("#8ff0a4")})
+    elif gained <= -0.5:
+        clock_floats.append({"text": "-%ds" % int(round(-gained)), "left": FLOAT_SECONDS,
+            "color": Color("#ff8a7a")})
+    while clock_floats.size() > 3:
+        clock_floats.pop_front()
 
 
 func refresh() -> void:
@@ -177,12 +241,70 @@ func _draw_status(view: Vector2) -> void:
         "" if wave == "" or not pending else wave + "  ·  ", room_status(RunState.current_room(), foes)]
     var width: float = _center_right(view) - CENTER_LEFT
     _fit_centered(title, Vector2(CENTER_LEFT, 12.0 * row), width, 10, Color("#f2da99"))
-    _fit_centered(message, Vector2(CENTER_LEFT, 12.0 * row + 11.0 * row), width, 8,
-        Color("#eccba6"))
+    _draw_ratings(Vector2(CENTER_LEFT, 14.0 * row), width)
+    # Row 3: the sponsor challenge, else the statuses, else the newest message.
+    var third := Vector2(CENTER_LEFT, 12.0 * row + 22.0 * row)
+    var active: Dictionary = RunState.show.get("challenge", {})
     var statuses: String = status_line()
-    if statuses != "":
-        _fit_centered(statuses, Vector2(CENTER_LEFT, 12.0 * row + 21.0 * row), width, 8,
-            Color("#c9e3ff"))
+    if not active.is_empty() and String(active.get("status", "")) == "active":
+        var line: String = challenge_line(active)
+        if statuses != "":
+            line += "  ·  " + statuses
+        _fit_centered(line, third, width, 8, Color("#d2b6ff"))
+    elif statuses != "":
+        _fit_centered(statuses, third, width, 8, Color("#c9e3ff"))
+    else:
+        _fit_centered(message, third, width, 8, Color("#eccba6"))
+
+
+## "SPONSOR: Kill 2 with explosions  1/2" for the HUD strip.
+static func challenge_line(active: Dictionary) -> String:
+    var progress: String = Challenges.progress_text(active)
+    return "SPONSOR: %s%s" % [String(active.get("text", "")),
+        "  " + progress if progress != "" else ""]
+
+
+## The ratings row: tier name in its colour, the 0..max bar with the tier
+## marks, the value and the combo multiplier while a combo runs.
+func _draw_ratings(origin: Vector2, width: float) -> void:
+    var show: Dictionary = RunState.show
+    if show.is_empty():
+        return
+    var config: Dictionary = ShowRules.default_config()
+    var tier: int = int(show.get("tier", 0))
+    var color: Color = ShowRules.tier_color(tier, config)
+    var rating: float = float(show.get("rating", 0.0))
+    var maximum: float = ShowRules.max_rating(config)
+    var combo: int = int(show.get("combo", 0))
+    var name: String = ShowRules.tier_name(tier, config)
+    var font: Font = ThemeDB.fallback_font
+    var name_width: float = 60.0
+    var bar_width: float = clampf(width - name_width - 76.0, 60.0, 170.0)
+    var total: float = name_width + bar_width + 76.0
+    var left: float = origin.x + floorf((width - total) * 0.5)
+    var baseline: float = origin.y + 7.0
+    var label_width: float = font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+        Accessibility.px(8)).x
+    _text(name, Vector2(left + name_width - 4.0 - label_width, baseline), 8, color)
+    var bar := Rect2(Vector2(left + name_width, origin.y), Vector2(bar_width, 6.0))
+    canvas.draw_rect(bar.grow(1.0), Color("#0b0f16"))
+    canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(rating / maximum, 0.0, 1.0),
+        bar.size.y)), color)
+    for entry in ShowRules.tiers(config):
+        var mark: float = float(entry.get("min", 0.0)) / maximum
+        if mark > 0.0:
+            canvas.draw_line(bar.position + Vector2(bar.size.x * mark, 0),
+                bar.position + Vector2(bar.size.x * mark, bar.size.y), Color(0, 0, 0, 0.55), 1.0)
+    var after: String = "%d" % int(rating)
+    if combo >= 2:
+        after += "  x%.2f  %d COMBO" % [ShowRules.multiplier(combo, config), combo]
+        # The combo text brightens as the window runs out of time.
+        var window: float = float(config.get("ratings", {}).get("combo", {}).get("window", 2.5))
+        var urgency: float = 1.0 - clampf(float(show.get("combo_left", 0.0)) / maxf(0.01, window), 0.0, 1.0)
+        _text(after, Vector2(bar.end.x + 4.0, baseline), 8,
+            Color("#ffe9a8").lerp(Color("#ff9a6b"), urgency))
+    else:
+        _text(after, Vector2(bar.end.x + 4.0, baseline), 8, Color("#a7b4c2"))
 
 
 ## The title strip's room status: "N FOES", "INCOMING" while only spawn
@@ -197,14 +319,17 @@ static func room_status(state: Dictionary, foes: int) -> String:
     return "CLEAR"
 
 
-## The crawler's statuses as one short line ("" when none).
+## The crawler's statuses as one short line ("" when none), by their
+## content names ("Rapid Fire 8.0s").
 static func status_line() -> String:
     var parts: PackedStringArray = []
     var ids: Array = RunState.statuses.keys()
     ids.sort()
     for status_id in ids:
         var instance: Dictionary = RunState.statuses[status_id]
-        var label: String = "%s %.1fs" % [String(status_id).capitalize(), float(instance["remaining"])]
+        var named: String = String(ContentDB.status(String(status_id)).get("name", ""))
+        var label: String = "%s %.1fs" % [named if named != "" else String(status_id).capitalize(),
+            float(instance["remaining"])]
         if int(instance.get("stacks", 1)) > 1:
             label += " x%d" % int(instance["stacks"])
         if status_id == "shielded":
@@ -341,19 +466,29 @@ func _draw_room_clear(view: Vector2) -> void:
 func _draw_banner(view: Vector2) -> void:
     if banner_left <= 0.0 or room_clear_left > 0.0:
         return
-    var t: float = 1.0 - banner_left / BANNER_SECONDS
+    var t: float = 1.0 - banner_left / maxf(0.01, banner_total)
     var alpha: float = clampf(minf(t * 8.0, banner_left * 4.0), 0.0, 1.0)
     var size: int = Accessibility.px(16.0 * (1.0 + 0.2 * maxf(0.0, 1.0 - t * 6.0)))
     var font: Font = ThemeDB.fallback_font
     var width: float = font.get_string_size(banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
     # Mid-room, below the announcer toasts that stack from the top strip.
     var at := Vector2(roundf((view.x - width) * 0.5), roundf(view.y * 0.5 + size * 0.35))
-    canvas.draw_rect(Rect2(Vector2(0, at.y - size - 2), Vector2(view.x, size + 8)),
+    var sub: int = Accessibility.px(8)
+    var extra: float = float(sub + 3) if banner_subtitle != "" else 0.0
+    canvas.draw_rect(Rect2(Vector2(0, at.y - size - 2), Vector2(view.x, size + 8 + extra)),
         Color(0.08, 0.01, 0.03, 0.5 * alpha))
     canvas.draw_string_outline(font, at, banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 3,
         Color(0.1, 0.0, 0.02, alpha))
     canvas.draw_string(font, at, banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size,
-        Color(1.0, 0.45, 0.45, alpha))
+        Color(banner_color, alpha))
+    if banner_subtitle != "":
+        var sub_width: float = font.get_string_size(banner_subtitle, HORIZONTAL_ALIGNMENT_LEFT,
+            -1.0, sub).x
+        var sub_at := Vector2(roundf((view.x - sub_width) * 0.5), at.y + sub + 3.0)
+        canvas.draw_string_outline(font, sub_at, banner_subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+            sub, 2, Color(0.1, 0.0, 0.02, alpha))
+        canvas.draw_string(font, sub_at, banner_subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1.0, sub,
+            Color(1.0, 0.95, 0.85, alpha))
 
 
 ## HP bar for a live boss in the current room (any enemy with "boss": true)
@@ -539,9 +674,17 @@ func _draw_tooltip() -> void:
     if hover.is_empty():
         return
     var id: String = String(hover["id"])
-    var info: Dictionary = {"name": "Sponsor Loot Box", "rarity": "epic", "kind": "crate",
-        "description": "Two rewards inside, never common. Opening it is mandatory for the ratings.",
-        "color": Inventory.RARITY_COLORS["epic"]} if id == "loot_box" else Inventory.label(id)
+    var info: Dictionary
+    if id == "loot_box":
+        info = {"name": "Sponsor Loot Box", "rarity": "epic", "kind": "crate",
+            "description": "Two rewards inside, never common. Opening it is mandatory for the ratings.",
+            "color": Inventory.RARITY_COLORS["epic"]}
+    elif id == "sponsor_crate":
+        info = {"name": "Sponsor Crate", "rarity": "sponsored", "kind": "drop",
+            "description": "Inside: %s. Walk over it." % SponsorDrops.label(hover.get("contents", {})),
+            "color": Color("#ffd86b")}
+    else:
+        info = Inventory.label(id)
     var font: Font = ThemeDB.fallback_font
     var width := 180.0
     var anchor: Vector2 = Layout.world_to_screen(Vector2(hover["pos"]), layout)
@@ -592,21 +735,33 @@ static func _clip(value: String, max_width: float, font_size: int) -> String:
 
 # --- Collapse clock widget (Wave 2E) -------------------------------------------
 
-## Colour of the tick counter: amber at <= 6, red at <= 3.
-static func ticks_color(ticks: int) -> Color:
-    if ticks <= TICKS_RED:
+## Colour of the clock: amber at <= `amber` seconds, red at <= `red`.
+static func clock_color(seconds: float, amber: float = CLOCK_AMBER, red: float = CLOCK_RED) -> Color:
+    if seconds <= red:
         return Color("#ff6b6b")
-    if ticks <= TICKS_AMBER:
+    if seconds <= amber:
         return Color("#ffc15e")
     return Color("#f2da99")
 
 
-## Tick counter left of the minimap; during grace a large red countdown and a
-## remaining-grace bar replace it.
+## The clock widget's label: PAUSED where the room stops the clock (start,
+## guild hall), SLOWED where it runs slower (shrine), else COLLAPSE.
+static func clock_label(rate: float) -> String:
+    if rate <= 0.0:
+        return "PAUSED"
+    if rate < 1.0:
+        return "SLOWED"
+    return "COLLAPSE"
+
+
+## The collapse clock (m:ss) left of the minimap; it pulses under the first
+## low threshold; during grace a large red countdown and a remaining-grace
+## bar replace it. Gains float beside it ("+8s").
 func _draw_clock(view: Vector2) -> void:
     var origin := Vector2(view.x - MAP_SIZE.x - CLOCK_WIDTH - 6.0, 2.0)
     var size := Vector2(CLOCK_WIDTH, MAP_SIZE.y)
     var grace: Dictionary = RunState.grace
+    _draw_clock_floats(origin)
     if bool(grace.get("active", false)):
         var remaining: float = float(grace.get("remaining", 0.0))
         var duration: float = maxf(0.01, float(grace.get("duration", 1.0)))
@@ -617,22 +772,43 @@ func _draw_clock(view: Vector2) -> void:
         canvas.draw_rect(Rect2(origin + Vector2(4, size.y - 5),
             Vector2((size.x - 8) * remaining / duration, 3)), Color("#ff3b3b"))
         return
-    _panel(Rect2(origin, size), Color("#222c39"))
-    _text("COLLAPSE", origin + Vector2(4, 8), 6, Color("#dce6f0"))
+    var clock_rules: Dictionary = Collapse.clock_config(RunState.config.get("collapse", {}))
+    var amber: float = float(clock_rules.get("amber_seconds", CLOCK_AMBER))
+    var lows: Array = clock_rules.get("low_seconds", [CLOCK_RED])
+    var red: float = float(lows[0]) if not lows.is_empty() else CLOCK_RED
+    var seconds: float = RunState.clock
+    var color: Color = clock_color(seconds, amber, red)
+    var fill := Color("#222c39")
+    if seconds <= red:
+        # Under the first low threshold the panel pulses red, faster near zero.
+        var speed: float = 6.0 if seconds > red * 0.34 else 11.0
+        var wave: float = Accessibility.steady(0.5 + 0.5 * sin(_pulse_time * speed), 0.5)
+        fill = Color("#222c39").lerp(Color("#6a1218"), 0.35 + 0.5 * wave)
+        color = Color("#ff6b6b").lerp(Color("#ffffff"), 0.4 * wave)
+    _panel(Rect2(origin, size), fill)
+    var rate: float = RunState.clock_rate
+    _text(clock_label(rate), origin + Vector2(4, 8), 6,
+        Color("#9fd3ff") if rate < 1.0 else Color("#dce6f0"))
+    var number: int = 18 if Accessibility.text_scale() <= 1.0 else 15
+    _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number, color, true)
+
+
+## Gain and loss floats: they rise beside the clock panel and fade.
+func _draw_clock_floats(origin: Vector2) -> void:
     var font: Font = ThemeDB.fallback_font
-    var ticks: String = str(RunState.ticks)
-    var number: int = 20 if Accessibility.text_scale() <= 1.0 else 16
-    _text(ticks, origin + Vector2(4, 31), number, ticks_color(RunState.ticks))
-    var budget: int = int(RunState.floor.get("budget", 0))
-    if budget > 0:
-        var label: String = "/%d" % budget
-        var width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-            Accessibility.px(8)).x
-        var used: float = font.get_string_size(ticks, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-            Accessibility.px(number)).x
-        # The budget only shows when it fits beside the count (large text drops it).
-        if 4.0 + used + 2.0 + width + 3.0 <= size.x:
-            _text(label, origin + Vector2(size.x - width - 3.0, 31), 8, Color("#a7b4c2"))
+    var index: int = 0
+    for entry in clock_floats:
+        var t: float = 1.0 - float(entry["left"]) / FLOAT_SECONDS
+        var alpha: float = clampf(minf(t * 8.0, float(entry["left"]) * 3.0), 0.0, 1.0)
+        var text: String = String(entry["text"])
+        var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+            Accessibility.px(10)).x
+        var at := Vector2(origin.x - width - 3.0, 32.0 - 16.0 * t - 9.0 * index)
+        canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+            Accessibility.px(10), 3, Color(0, 0, 0, 0.85 * alpha))
+        canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
+            Color(entry["color"], alpha))
+        index += 1
 
 
 ## Red dust vignette while grace runs; it thickens as time runs out.

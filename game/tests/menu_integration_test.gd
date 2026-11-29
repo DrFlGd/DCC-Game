@@ -223,9 +223,9 @@ func _run() -> void:
 
     # R restarts on the same seed via the restart_seed action.
     var seed_before: int = run_state.seed
-    run_state.ticks = 1
+    run_state.clock = 1.0
     game._unhandled_input(_key(KEY_R))
-    check(run_state.seed == seed_before and run_state.ticks == run_state.floor_budget \
+    check(run_state.seed == seed_before and run_state.clock == run_state.floor_budget \
         and run_state.floor_budget > 1,
         "R restarts the same seed with a full clock")
 

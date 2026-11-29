@@ -1,8 +1,7 @@
 extends Node2D
 ## Game: run orchestrator and state machine on the root node of Main.tscn.
 ##
-## Owns floor generation, room loading, door transitions (collapse evaluation,
-## exit gate), the multi-floor descent, restarts, the F9 debug shortcut and the
+## Owns floor generation, room loading, door transitions (exit gate), the multi-floor descent, restarts, the F9 debug shortcut and the
 ## wiring of CharacterMenu and the full-screen menus. It composes the Player,
 ## Combat, RoomRenderer, Hud, CharacterMenu, TitleScreen, IntermissionScreen,
 ## SummaryScreen and SettingsScreen children (from Main.tscn, or created here
@@ -30,6 +29,10 @@ extends Node2D
 ## updates the last-used device (InputBindings.device,
 ## Events.input_device_changed). B (ui_cancel) closes the floor map; the
 ## settings screen owns the controls screen.
+## PR 5 (the show layer) adds ShowDirector (show_director.gd: the ratings meter,
+## style events, sponsor drops and challenges). The collapse clock is real time
+## now: CollapseClock drains RunState.clock every RUNNING physics step, so every
+## modal state pauses it; doors cost nothing.
 signal state_changed(previous: int, current: int)
 
 ## RUNNING: simulation ticks. LEVEL_UP / PAUSED: CharacterMenu is modal and the
@@ -79,6 +82,7 @@ const Waves = preload("res://scripts/waves.gd")
 const PropSystem = preload("res://scripts/prop_system.gd")
 const Props = preload("res://scripts/props.gd")
 const Gauntlet = preload("res://scripts/gauntlet.gd")
+const ShowDirector = preload("res://scripts/show_director.gd")
 
 ## World room bounds (the 34x18-tile walkable interior); never changes with
 ## window size.
@@ -122,6 +126,8 @@ var _last_mouse_screen := Vector2.INF
 var waves: WaveDirector
 ## PR 4: destructible props, explosives and secret walls.
 var props: PropSystem
+## Gameplay rework PR 5: ratings, sponsor drops and challenges (show_director.gd).
+var show_director: ShowDirector
 ## Wave 3E follower prototype (companion.gd); null unless
 ## RunState.companion_enabled (prototype_rules `companion.enabled`, F8).
 var companion: Companion
@@ -176,10 +182,13 @@ func _ready() -> void:
     props = _ensure_child("PropSystem", PropSystem) as PropSystem
     props.setup(self)
     combat.props = props
+    show_director = _ensure_child("ShowDirector", ShowDirector) as ShowDirector
+    show_director.setup(self)
     skills = _ensure_child("SkillSystem", SkillSystem) as SkillSystem
     skills.setup(self)
     renderer.setup(player, combat, null, catalogue)
     renderer.door_lock = door_lock
+    renderer.show_director = show_director
     _relayout()
     character_menu.current_resolution = get_window().size
     character_menu.allocation_confirmed.connect(_confirm_stat_allocation)
@@ -270,8 +279,9 @@ func _start_floor(depth: int) -> void:
     # infeasible layouts and records route/budget/feasibility in the floor dict.
     var generated: Dictionary = Generator.generate(RunState.floor_seed(depth), room_count,
         {"depth": depth, "config": RunState.config})
-    var route: int = RunRules.mandatory_route_cost(generated, rules)
-    var budget: int = route + RunRules.slack(RunRules.visible_rooms(generated), RunState.config)
+    # PR 5: the clock is real time; its starting seconds come from the
+    # mandatory route's expected pace plus slack (CollapsePolicy.start_seconds).
+    var budget: float = rules.start_seconds(generated, depth)
     RunState.reset_for_floor(depth, budget)
     RunState.floor = generated
     clock.reset_floor()
@@ -279,9 +289,9 @@ func _start_floor(depth: int) -> void:
     combat.clear_projectiles()
     combat.clear_hazards()
     player.reset(ROOM.get_center(), float(RunState.config.get("player_speed", Player.DEFAULT_SPEED)))
-    var text := "Floor %d/%d (%s) | Seed %d | %d rooms | route %d + slack = %d ticks" % [
+    var text := "Floor %d/%d (%s) | Seed %d | %d rooms | clock %s" % [
         depth, RunRules.target_depth(RunState.config), Biomes.display_name(
-        String(generated.get("biome", ""))), RunState.seed, room_count, route, budget]
+        String(generated.get("biome", ""))), RunState.seed, room_count, Collapse.format(budget)]
     print(text)
     Events.say(text, "info")
     var start_id: int = int(generated["start_id"])
@@ -335,12 +345,10 @@ func _load_room(id: int) -> void:
             "room": int(room["secret"]["room"]), "hits": 0, "revealed": false}
 
 
-## Tries the door on side `direction` of the current room: exit gate, collapse
-## cost, ledger, room swap, then the exit / zero-clock outcome.
-## Wave 2E (D-03, D-05): a transition is never refused for lack of ticks (only
-## the sealed exit refuses). The cost clamps at 0; reaching 0 starts the grace
-## period after the room swap (CollapseClock), and entries during grace are
-## free while first-entry grants still apply.
+## Tries the door on side `direction` of the current room: exit gate, room
+## swap, then the exit outcome.
+## Gameplay rework PR 5 (D-03): doors cost no time; the real-time clock drains
+## instead (CollapseClock). Only the sealed exit refuses.
 ## Wave 2D (D-07): doors sealed by DoorLock also refuse, until the room is
 ## cleared; the grace unlock wins (DoorLock.is_locked() is false during grace).
 func _enter_neighbor(direction: String) -> void:
@@ -357,30 +365,21 @@ func _enter_neighbor(direction: String) -> void:
         Events.say("EXIT SEALED: defeat the boss before descending.", "collapse")
         return
     var first_visit: bool = not RunState.visited.has(next_id)
-    var entry: Dictionary = rules.evaluate(RunState.ticks, kind, first_visit, next_id)
-    clock.begin_transition(kind == "exit")
-    RunState.apply_tick_entry(entry)
+    var entry: Dictionary = {"room_id": next_id, "room_kind": kind, "first_visit": first_visit,
+        "source": "transition", "clock": RunState.clock}
     RunState.current_room_id = next_id
     RunState.visited[next_id] = true
     combat.clear_projectiles()
     combat.clear_hazards()
     player.enter_through(direction)
     _load_room(next_id)
-    Events.say("Room %d [%s] | %s | %d ticks left" % [
-        next_id, kind, String(entry["reason"]), RunState.ticks], "collapse")
-    print("COLLAPSE LEDGER ", entry)
+    Events.say("Room %d [%s] | %s on the clock" % [next_id, kind.replace("_", " "),
+        Collapse.format(RunState.clock)], "collapse")
     Events.room_entered.emit(next_id, kind, entry, first_visit)
-    # Wave 2A ordering fix (GAME_DESIGN §3.4): the unsealed exit resolves as a
-    # floor success BEFORE the collapse check, so paying the exit's cost with the
-    # last tick is a success, not a collapse.
+    # The unsealed exit is a floor success, during grace too (outcome "exit").
     if kind == "exit":
-        # Wave 2E: the exit also ends an active grace (outcome "exit").
         clock.resolve_exit()
-        clock.end_transition()
         _complete_floor()
-    else:
-        # Wave 2E: may start grace, or collapse at once on the floor's third zero.
-        clock.end_transition()
 
 
 ## Exit taken: floor_cleared, then victory on target_depth or the intermission.
@@ -496,6 +495,9 @@ func _physics_process(delta: float) -> void:
         items.update(step)
     if state == State.RUNNING:
         services.update(step)
+    # PR 5: the ratings meter, falling sponsor crates and the challenge timer.
+    if state == State.RUNNING:
+        show_director.update(step)
     if state == State.RUNNING:
         clock.update(step)
     if state == State.RUNNING:
@@ -642,7 +644,7 @@ func open_map() -> bool:
     if state != State.RUNNING:
         return false
     floor_map.open(FloorMap.build_model(RunState.floor, RunState.visited,
-        RunState.current_room_id, RunState.ticks, rules, RunState.room_states,
+        RunState.current_room_id, RunState.clock, rules, RunState.room_states,
         RunState.boss_defeated))
     _change_state(State.MAP)
     return true

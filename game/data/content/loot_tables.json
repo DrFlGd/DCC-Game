@@ -380,6 +380,62 @@
       "exclude": [
         "itm_tick_shard"
       ]
+    },
+    "sponsor_drop": {
+      "description": "Gameplay rework PR 5: the consumable inside a sponsor crate (ratings drops and challenge prizes). One consumable, never empty.",
+      "rolls": 1,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "common",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "common": 1.0,
+        "uncommon": 1.2,
+        "rare": 1.0,
+        "epic": 0.6,
+        "legendary": 0.3
+      },
+      "sources": [
+        {
+          "from": "items",
+          "kind": "consumable",
+          "weight": 1
+        }
+      ]
+    },
+    "ratings_bonus": {
+      "description": "Gameplay rework PR 5: the end-of-floor ratings bonus at Must-See or better. Two distinct offers, never common, waiting in the next floor's start room as a pick 1 of 2.",
+      "rolls": 2,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "uncommon",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "uncommon": 0.9,
+        "rare": 1.4,
+        "epic": 1.6,
+        "legendary": 1.4
+      },
+      "sources": [
+        {
+          "from": "weapons",
+          "weight": 3
+        },
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 4
+        },
+        {
+          "from": "items",
+          "kind": "active",
+          "weight": 2
+        }
+      ],
+      "exclude": [
+        "wpn_crowbar",
+        "wpn_nail_pistol"
+      ]
     }
   }
 }

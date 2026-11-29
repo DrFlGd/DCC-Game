@@ -9,8 +9,8 @@ extends RefCounted
 ##    duration: float, source: String, kind: String}
 ##
 ## Optional keys: `telegraph` (total telegraph seconds, for the fill ratio;
-## defaults to the first seen telegraph_remaining), `ticks` (int, collapse
-## ticks drained on activation if the crawler is inside), `hits_enemies`
+## defaults to the first seen telegraph_remaining), `seconds` (float, collapse
+## clock seconds drained on activation if the crawler is inside; PR 5), `hits_enemies`
 ## (bool, default false), `interval` (float > 0: re-activates every interval
 ## while active, i.e. a damage-over-time puddle; 0 = one activation),
 ## `label` (String drawn above the telegraph, e.g. "-1"), `color` (Color).
@@ -92,7 +92,7 @@ static func overlaps(entry: Dictionary, point: Vector2, radius: float = 0.0) -> 
 ## `player` is {pos: Vector2, radius: float, invulnerable: bool};
 ## `foes` is the current room's enemy array (dictionaries with pos, radius).
 ## Returns the hits to apply, in a stable order:
-##   {entry, target: "player" | <foe Dictionary>, damage: int, ticks: int}
+##   {entry, target: "player" | <foe Dictionary>, damage: int, seconds: float}
 ## No HP or tick changes happen here; Combat.update_hazards applies them.
 static func step(entries: Array, delta: float, player: Dictionary, foes: Array = []) -> Array[Dictionary]:
     var hits: Array[Dictionary] = []
@@ -132,10 +132,10 @@ static func _collect_hits(entry: Dictionary, player: Dictionary, foes: Array,
             and overlaps(entry, Vector2(player.get("pos", Vector2(-9999, -9999))),
                 float(player.get("radius", 0.0))):
         seen["player"] = true
-        if int(entry["damage"]) > 0 or int(entry.get("ticks", 0)) > 0 \
+        if int(entry["damage"]) > 0 or float(entry.get("seconds", 0.0)) > 0.0 \
                 or String(entry.get("status", "")) != "":
             hits.append({"entry": entry, "target": "player", "damage": int(entry["damage"]),
-                "ticks": int(entry.get("ticks", 0))})
+                "seconds": float(entry.get("seconds", 0.0))})
     if not bool(entry.get("hits_enemies", false)) or int(entry["damage"]) <= 0:
         return
     for foe in foes:
@@ -143,7 +143,7 @@ static func _collect_hits(entry: Dictionary, player: Dictionary, foes: Array,
         if seen.has(key) or not overlaps(entry, Vector2(foe["pos"]), float(foe.get("radius", 0.0))):
             continue
         seen[key] = true
-        hits.append({"entry": entry, "target": foe, "damage": int(entry["damage"]), "ticks": 0})
+        hits.append({"entry": entry, "target": foe, "damage": int(entry["damage"]), "seconds": 0.0})
 
 
 ## Draws every entry on `canvas` (a CanvasItem already transformed to world

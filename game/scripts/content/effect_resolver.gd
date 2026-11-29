@@ -55,8 +55,8 @@ static func evaluate_condition(condition, context: Dictionary,
             "slot":
                 if String(context.get("slot", "")) != String(value):
                     return false
-            "ticks_below":
-                if not context.has("ticks") or int(context["ticks"]) >= int(value):
+            "clock_below":
+                if not context.has("clock") or float(context["clock"]) >= float(value):
                     return false
             "depth_at_least":
                 if int(context.get("depth", 0)) < int(value):
@@ -137,7 +137,7 @@ static func collect_modifiers(equipped: Array[Dictionary], trigger: String,
 ## `effect` in place. add, heal, damage, cooldown_reduction and additive
 ## projectile modifiers multiply their magnitude; multiply operations scale
 ## their distance from 1 (x0.9 becomes x0.89 at 1.1); apply_status scales a
-## positive magnitude (shield pool, DoT per tick). set and grant_ticks are
+## positive magnitude (shield pool, DoT per tick). set and grant_time are
 ## never scaled. An entry's "magnitude_mult" (ContentDB.loadout) applies it in
 ## collect_modifiers().
 static func scale_magnitude(effect: Dictionary, mult: float) -> void:

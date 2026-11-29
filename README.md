@@ -15,21 +15,22 @@ It is built in **Godot 4.7.2 (GDScript)** for desktop PC. The game is playable f
 
 ## Features
 
-- **Descend six floors.** Each floor is a seeded graph of 22–44 rooms, with branches, loops and special side rooms (treasure, elite, trap, shrine, guild hall). To leave a floor you beat its boss and then take the exit. A short intermission comes between floors, and clearing floor 6 wins the run. Every outcome ends on a run summary that shows the seed.
-- **The collapse clock.** Entering a new room costs ticks, and each door shows its cost before you go through. Guild halls, shrines and elite clears give ticks back. When the clock hits zero you get a 10-second **grace period** with falling debris. Regaining ticks stabilises the floor; otherwise it collapses on you. Fights **seal the doors** until the room is cleared.
+- **Descend six floors.** Each floor is a seeded graph of 11–14 rooms on floors 1–6, with branches, loops and special side rooms (treasure, elite, challenge, trap, shrine, shop, secret, guild hall). To leave a floor you beat its boss and then take the exit. A short intermission comes between floors, and clearing floor 6 wins the run. Every outcome ends on a run summary that shows the seed.
+- **The collapse clock.** A real-time countdown in seconds, shown as m:ss. It only runs while you play: menus and dialogs freeze it, the start room and guild halls pause it, and shrines slow it. Room and wave clears, secrets, some items and good ratings buy seconds back ("+8s"). When the clock hits zero you get a 10-second **grace period** with falling debris. Gaining any time stabilises the floor; otherwise it collapses on you. Fights **seal the doors** until the room is cleared.
+- **The show.** The audience is watching. Kills, crits, multi-kills, close dodges, explosions and fast or clean clears raise a **ratings meter** through five tiers, from Dead Air to Legendary, with a combo multiplier; hiding and getting hit drain it. High ratings drop **sponsor crates** mid-fight (health, credits, a consumable or a 10-second buff), add seconds to the clock and pay a bonus at the end of the floor. About a third of combat rooms post a **sponsor challenge** ("Clear the room with melee only") with a prize crate for winning.
 - **Enemies.** There are 12: 10 normal enemies in seven roles (chaser, ranged, charger, zoner, summoner, tank, support), plus two phased bosses. Elite variants carry *bulwark* or *volatile* modifiers. Each attack has a visible wind-up **telegraph**, and the number of enemies in a room grows with depth.
 - **d20 action combat.** You aim in any direction and fight with melee (arc, thrust or spin) and ranged attacks (single, spread, burst or beam). Hits are d20 rolls against AC, using six ability scores, proficiency and damage dice. There is also a dodge roll with invulnerability frames and stamina, knockback, hit-stop, screen shake and floating damage numbers.
 - **Levels and skills.** Each level gives 2 ability points and 1 skill point. The skill tree has 8 skills with ranks and prerequisites. Up to two active skills sit in slots bound to Z / X (LT / X on a gamepad), with cooldowns. INT increases skill power.
 - **Items and loot.** There are 10 weapons, 4 active items, 10 passives, 6 consumables on a 6-slot belt and 9 status effects, all driven by an effect model defined in data. Loot comes from chests, room clears and boss loot boxes. You earn credits and spend them in the guild-hall shop, where CHA lowers prices.
 - **Biomes.** Floors 1–2 are a stone crypt, floors 3–4 a fungal cavern (poison spore clouds, slowing puddles), and guild halls have their own interior. All three use generated tile art. Floors 5–6 use tinted crypt art until their own art exists.
-- **The System.** An announcer pops up toasts and keeps a log of 200+ original lines. There are 23 achievements, a lifetime profile, and a telemetry report saved after every run.
+- **The System.** An announcer pops up toasts and keeps a log of 290+ original lines, at most two short toasts at a time. There are 32 achievements, a lifetime profile, and a telemetry report saved after every run.
 - **Generated audio.** 38 sound effects, ambient loops and music tracks are synthesised by a script and play on Music, SFX, Ambient and UI buses with their own volume sliders.
 - **Companion (prototype, off by default).** The Scrap Hound follows you, picks targets and bites, can be downed and revived, and can be told to stay. Turn it on with `companion.enabled` or **F8**.
 - **Settings, controls and accessibility.** Full keyboard + mouse or gamepad play, with aiming switched by whichever device you used last and optional gamepad aim assist. Every action can be **remapped**. There are also text scale (1.0 / 1.25 / 1.5), high contrast, reduced flash, patterned colour-blind telegraphs, volume sliders, and resolution / fullscreen options.
 
 ## How to play
 
-On each floor, find and beat the **boss** (the red room on the map), then reach the **exit** (the gold room) before the clock runs out. Explore more rooms for loot and XP, but every new room costs ticks.
+On each floor, find and beat the **boss** (the red room on the map), then reach the **exit** (the gold room) before the clock runs out. Explore more rooms for loot and XP, but the clock keeps running while you do. Fast, stylish fights earn time back.
 
 | Keyboard / mouse | Gamepad | Action |
 | --- | --- | --- |
@@ -130,7 +131,8 @@ data/canon/                schema for the research catalogue (empty apart from a
 | --- | --- |
 | [Roadmap](docs/ROADMAP.md) | Vision, decision log D-01…D-19, what exists, next milestones, risks |
 | [Game design](docs/design/GAME_DESIGN.md) | Run loop, what persists, intermission, summary, screen flow, the System, scope and IP |
-| [Collapse system](docs/design/COLLAPSE_SYSTEM.md) | Ticks, budgets by depth, room-type policies, the grace period, feasibility |
+| [Collapse system](docs/design/COLLAPSE_SYSTEM.md) | The real-time clock: drain and room rates, starting time by depth, time gains, the grace period, feasibility |
+| [Ratings and sponsors](docs/design/RATINGS_AND_SPONSORS.md) | The ratings meter, style events, combo and decay, sponsor crates and buffs, sponsor challenges, the toast feed |
 | [Combat and RPG](docs/design/COMBAT_AND_RPG.md) | Input and accessibility, dodge, melee and ranged, damage pipeline, statuses, door lock, skills, inventory, companions |
 | [Content rules](docs/design/CONTENT_RULES.md) | Weapons, items, skills, effects, statuses, loot tables as data |
 | [Procedural generation](docs/design/PROCEDURAL_GENERATION.md) | Floor graph, depth scaling, special rooms, feasibility, map, biome assignment |
@@ -146,7 +148,7 @@ data/canon/                schema for the research catalogue (empty apart from a
 
 - **Placeholder art and audio.** The biome tiles (apart from the crypt sampler), most enemy sprites, the companion, the icon and every sound are generated stand-ins. Characters have eight facing poses but no walk or attack animations.
 - **No mid-run saves.** Only settings, the profile (achievements, lifetime stats) and telemetry persist. Quitting ends the run.
-- **Balance is untested.** Clock budgets, enemy numbers, loot rates and skill values come from the design docs and automated checks, not from playtesting.
+- **Balance is untested.** Clock starting times, ratings weights, enemy numbers, loot rates and skill values come from the design docs and automated checks, not from playtesting.
 - **Partial biome coverage.** Two dungeon biomes and the guild interior have art. Floors 5–6 reuse tinted crypt art, and there are no new biome hazards after floor 4.
 - **Not built yet:** the companion is a flagged prototype, and there are no classes, no meta-progression and no weapon swap.
 - **CI is paused.** GitHub Actions is billing-blocked on this repository until that is fixed. The workflows are written and checked, and the tests and a Linux export pass locally, but they have not run on GitHub yet. The browser previews (`web-preview.yml`) also need Actions and GitHub Pages switched on.

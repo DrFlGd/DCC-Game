@@ -8,7 +8,7 @@
       "rarity": "rare",
       "min_depth": 2,
       "effects": [
-        "fx_grant_ticks_2"
+        "fx_grant_time_20"
       ],
       "cooldown": 3,
       "cooldown_unit": "rooms_cleared",
@@ -19,9 +19,9 @@
         "utility"
       ],
       "sprite": "res://assets/items/time_pouch/sprite.png",
-      "description": "A velvet pouch containing two seconds of someone else's afternoon. The System insists they will not miss it.",
+      "description": "A velvet pouch containing twenty seconds of someone else's afternoon. The System insists they will not miss it.",
       "adaptation_type": "original",
-      "synergy_notes": "Clock-runner build. Recharges on room clears, never on wall-clock time, so waiting in a room cannot farm ticks.",
+      "synergy_notes": "Clock-runner build. Recharges on room clears, never on wall-clock time, so waiting in a room cannot farm time.",
       "value": 80,
       "balance_flags": [
         "collapse_clock"
@@ -288,7 +288,7 @@
       "rarity": "rare",
       "min_depth": 3,
       "effects": [
-        "fx_room_clear_tick_chance"
+        "fx_room_clear_time_chance"
       ],
       "cooldown": 0,
       "cooldown_unit": "seconds",
@@ -419,7 +419,7 @@
       "sprite": "res://assets/items/speed_draught/sprite.png",
       "description": "Tastes like an energy drink that was left in a hot car for a decade. The side effects are mostly lateral.",
       "adaptation_type": "original",
-      "synergy_notes": "Short haste burst; useful to cross a room before the clock ticks.",
+      "synergy_notes": "Short haste burst; useful to cross a room before the clock runs down.",
       "value": 12
     },
     {
@@ -429,7 +429,7 @@
       "rarity": "uncommon",
       "min_depth": 1,
       "effects": [
-        "fx_grant_ticks_1"
+        "fx_grant_time_10"
       ],
       "cooldown": 0,
       "cooldown_unit": "seconds",

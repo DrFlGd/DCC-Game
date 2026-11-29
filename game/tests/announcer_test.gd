@@ -61,6 +61,17 @@ func _test_shipped_data() -> void:
     var settings: Dictionary = Lines.settings_with_defaults(data["settings"])
     check(float(settings["rate_limit_seconds"]) == 2.5 and int(settings["max_visible"]) == 2,
         "shipped rate limit 2.5 s, two toasts")
+    # PR 5: the show triggers and their 60+ new lines; the feed is short-lived.
+    var show_total := 0
+    for trigger in ["ratings_up", "ratings_legendary", "ratings_down", "combo_big", "multi_kill",
+            "close_dodge", "environment_kill", "chain_explosion", "speed_clear", "no_hit_room",
+            "sponsor_drop", "sponsor_crate", "challenge_posted", "challenge_won", "challenge_failed",
+            "clock_critical"]:
+        check(int(counts.get(trigger, 0)) >= 3, "show trigger %s has >= 3 lines" % trigger)
+        show_total += int(counts.get(trigger, 0))
+    check(show_total >= 60, "at least 60 show lines (has %d)" % show_total)
+    check(float(settings["toast_seconds"]) <= 2.0 and float(settings["toast_max_seconds"]) <= 4.0,
+        "short toasts (%s s, at most %s s)" % [settings["toast_seconds"], settings["toast_max_seconds"]])
 
 
 func _test_validator_rejects() -> void:
@@ -76,14 +87,14 @@ func _test_validator_rejects() -> void:
     lines["low_hp"][0]["weight"] = 0
     lines["idle"][0]["text"] = "Unbalanced {depth"
     lines["first_blood"][0]["mood"] = "smug"
-    lines.erase("ticks_low")
+    lines.erase("clock_low")
     lines["kill_streak.4"] = [_line("four", 1)]
     var problems: Array[String] = Lines.validate(broken)
     var joined: String = "\n".join(problems)
     for needle in ["unknown trigger 'not_a_trigger'", "placeholder {nowhere}", "priority must be in",
             "category must be one of", "duplicate text", "once_per_run must be", "longer than 90",
             "weight must be in", "malformed {placeholder}", "unknown key 'mood'",
-            "ticks_low needs at least 5", "unknown trigger 'kill_streak.4'"]:
+            "clock_low needs at least 5", "unknown trigger 'kill_streak.4'"]:
         check(needle in joined, "validator reports: " + needle)
     check(not Lines.validate({"schema_version": 1, "settings": {"max_visible": 9}, "lines": {}})
         .is_empty(), "validator rejects out-of-range settings")
@@ -107,12 +118,12 @@ func _sequence(seed_value: int) -> Array:
     brain.reset_run(seed_value)
     var texts: Array = []
     var now := 0.0
-    var context := {"depth": 2, "kills": 5, "ticks": 9, "seed": seed_value, "level": 3, "hp": 4,
+    var context := {"depth": 2, "kills": 5, "clock": "0:09", "seed": seed_value, "level": 3, "hp": 4,
         "max_hp": 12, "xp": 300, "room": 7, "enemy": "Rat", "damage": 5, "streak": 3,
         "achievement": "A", "quip": "Q", "idle": 30}
     for _round in range(4):
         for trigger in ["run_started", "room_entered.normal", "level_up", "low_hp", "idle",
-                "ticks_low", "boss_defeated", "chest_opened"]:
+                "clock_low", "boss_defeated", "chest_opened"]:
             now += 100.0
             texts.append(String(brain.pick(trigger, context, now).get("text", "")))
     return texts
@@ -237,6 +248,18 @@ func _test_live() -> void:
     var reloaded: Dictionary = Profile.load_profile()
     check(reloaded["achievements"].has("first_blood"), "unlock persisted to disk")
 
+    # PR 5: show events reach the announcer.
+    events.challenge_posted.emit(3, {"id": "no_damage", "text": "Clear the room without taking damage"})
+    check(_triggers(brain).has("challenge_posted"), "challenge_posted -> a sponsor line")
+    events.challenge_resolved.emit(3, {"id": "no_damage", "text": "Clear the room"}, false)
+    check(_triggers(brain).has("challenge_failed"), "a failed challenge is a toast")
+    events.ratings_tier_changed.emit(4, 3)
+    check(_triggers(brain).has("ratings_legendary"), "LEGENDARY gets its own line")
+    events.clock_low.emit(10.0)
+    check(_triggers(brain).has("clock_critical"), "clock_low(10) -> clock_critical")
+    check(announcer.TOAST_MAX_WIDTH <= 200.0 and announcer.TOAST_FONT < 9,
+        "compact feed: narrow and a smaller font")
+
     # Custom announcements from other systems; the HUD line is left alone.
     events.announcement_requested.emit("trap_room_custom", {"text": "Custom words.", "priority": 4})
     check(_texts(brain).has("Custom words."), "custom text announcement")
@@ -289,7 +312,7 @@ func _test_live() -> void:
     var report = JSON.parse_string(FileAccess.get_file_as_string(path)) if not path.is_empty() else null
     check(report is Dictionary, "telemetry report is JSON")
     if report is Dictionary:
-        for key in ["summary", "tick_ledger", "room_seconds", "event_counts", "achievements",
+        for key in ["summary", "clock_ledger", "room_seconds", "event_counts", "achievements",
                 "announcer_lines", "seed", "outcome"]:
             check(report.has(key), "telemetry has " + key)
         check(int(report["event_counts"].get("enemy_killed", 0)) == 2, "event counts by signal")

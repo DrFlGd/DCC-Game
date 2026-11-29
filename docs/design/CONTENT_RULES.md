@@ -26,7 +26,7 @@ All content is plain JSON under [`game/data/content/`](../../game/data/content/)
 | [`inventory.gd`](../../game/scripts/inventory.gd) | `RunState.inventory`: weapon/active slots, passives, the 6-slot belt, credits, swap rules, active recharge |
 | [`loadout.gd`](../../game/scripts/loadout.gd) | `Loadout.current()`: the single place effects are gathered (inventory + `RunState.skills`); passive stats and attack profiles |
 | [`status_system.gd`](../../game/scripts/status_system.gd) | Status maps on the crawler (`RunState.statuses`) and enemies (`enemy["statuses"]`), ticking, flags, shields |
-| [`effect_runner.gd`](../../game/scripts/effect_runner.gd) | Fires a trigger and executes the operations (heal, damage, statuses, ticks, cooldown reduction) |
+| [`effect_runner.gd`](../../game/scripts/effect_runner.gd) | Fires a trigger and executes the operations (heal, damage, statuses, clock time, cooldown reduction) |
 | [`pickups.gd`](../../game/scripts/pickups.gd) | Floor loot persisted in `room_states[id].pickups` |
 | [`item_system.gd`](../../game/scripts/item_system.gd) | The Game child that runs all of the above each frame: loot sources, loot box, active item, consumables, shop |
 | [`inventory_test.gd`](../../game/tests/inventory_test.gd), [`items_combat_test.gd`](../../game/tests/items_combat_test.gd) | Inventory, loot, shop, attack patterns, statuses and triggers in the live game |
@@ -120,7 +120,7 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `heal` | `magnitude`, optional `die` | Restores HP |
 | `damage` | `magnitude`, optional `die` | Deals damage directly. **It auto-hits: no d20 roll and no AC** |
 | `apply_status` | `status`, `duration`, `magnitude` | Applies a status; see section 4 |
-| `grant_ticks` | `magnitude` (1..5, whole) | Adds ticks back to the collapse clock. Must target `self` |
+| `grant_time` | `magnitude` (1..60, whole seconds) | Adds seconds back to the collapse clock (PR 5; was `grant_ticks`, 1..5 ticks). Must target `self` |
 | `spawn_projectile_modifier` | `stat` from `projectile_stats`, `apply`, `magnitude` | Changes projectiles you fire (pierce, count, speed, spread, range, knockback, damage) |
 | `cooldown_reduction` | `stat` from `cooldown_keys`, `magnitude` (seconds) | Instantly takes seconds off running cooldowns: `melee`, `ranged`, `items`, `skills`, `dodge`, `all` |
 
@@ -139,7 +139,7 @@ All keys are optional and are combined with AND. An unknown key fails validation
 | `slot` | `melee` / `ranged` | The triggering attack used that slot |
 | `status_present` / `status_absent` | status id | The target has, or lacks, that status |
 | `target_tag` / `weapon_tag` | string | The target or your weapon has that tag |
-| `ticks_below` | 1..99 | The collapse clock has fewer ticks left than the value |
+| `clock_below` | 1..600 | The collapse clock has fewer seconds left than the value (PR 5; was `ticks_below`) |
 | `depth_at_least` | 1..99 | You are at least this deep |
 | `room_kind` | string | You are in this room kind (`normal`, `boss`, `guild_hall`, ...) |
 | `nearby_enemies_at_least` | 1..99 | At least this many enemies are close by (integration defines "close") |
@@ -314,7 +314,7 @@ Each build is viable without any one specific item. Starter weapons, Sidestep an
 | **Arsonist** (DEX ranged) | Confetti Scattergun, Staple Rifle or Laser Pointer, Lighter-Fluid Bandolier, Steady Aim → Arson Enthusiast | Many projectiles mean many ignite rolls; kills spread fire | Scattergun pellets × ignite chance |
 | **Clock-runner** (utility) | Borrowed Time Pouch, Sponsor's Stopwatch, Panic Mode, Speed Draught | Plays on the edge of the collapse clock | **Flagged** `collapse_clock`: see open questions |
 
-Effects that touch the collapse clock (`grant_ticks`) are deliberately small (1–2 ticks), recharge on rooms rather than seconds, and are excluded from normal-room drops.
+Effects that touch the collapse clock (`grant_time`) are deliberately small (10–20 s, about one room's clear bonus; they were 1–2 ticks before PR 5), recharge on rooms rather than seconds, and are excluded from normal-room drops.
 
 ## 10. Not implemented yet
 

@@ -4,7 +4,7 @@ extends SceneTree
 ## caps, active recharge in seconds / rooms_cleared / floors, pickups from
 ## scripted events and a real chest, the boss loot box, credits, the guild
 ## shop (purchase, refusal, sold out), passive stat modifiers on and off,
-## grant_ticks ending a grace, and loot determinism for a seed.
+## grant_time ending a grace, and loot determinism for a seed.
 ## Run: godot --headless --path game --script res://tests/inventory_test.gd
 ## The modules preloaded below never name an autoload (they look RunState and
 ## Events up at runtime), so they are safe here; Game is load()ed.
@@ -66,7 +66,7 @@ func _run() -> void:
     _test_boss_loot_box()
     _test_credits()
     _test_shop()
-    _test_grant_ticks_grace()
+    _test_grant_time_grace()
     _test_loot_determinism()
     _test_input_map()
     game.queue_free()
@@ -174,9 +174,9 @@ func _test_active_swap_and_recharge() -> void:
     # rooms_cleared: Borrowed Time Pouch (3 rooms).
     rs.inventory["active"] = ""
     Inventory.acquire("itm_time_pouch")
-    var before: int = rs.ticks
-    check(game.items.use_active() and rs.ticks == before + 2, "time pouch grants 2 ticks")
-    check(rs.tick_ledger.back()["source"] == "item:itm_time_pouch", "ledger source item:<id>")
+    var before: float = rs.clock
+    check(game.items.use_active() and rs.clock == before + 20.0, "time pouch grants 20 s")
+    check(rs.clock_ledger.back()["source"] == "item:itm_time_pouch", "ledger source item:<id>")
     var room_id: int = rs.current_room_id
     for i in range(2):
         events.room_cleared.emit(room_id)
@@ -453,15 +453,15 @@ func _test_shop() -> void:
         "CHA +3 takes 30 % off")
 
 
-func _test_grant_ticks_grace() -> void:
+func _test_grant_time_grace() -> void:
     _fresh()
-    rs.add_ticks(-rs.ticks, "test drain")
+    rs.add_time(-rs.clock, "test drain")
     check(rs.grace_active(), "draining to 0 starts grace")
     Inventory.acquire("itm_tick_shard")
-    check(game.items.use_consumable(), "tick shard used")
-    check(not rs.grace_active() and rs.ticks == 1 and rs.grace["outcome"] == "stabilised",
-        "grant_ticks stabilises the floor and ends the grace")
-    check(rs.tick_ledger.back()["source"] == "item:itm_tick_shard", "ledger source item:itm_tick_shard")
+    check(game.items.use_consumable(), "time shard used")
+    check(not rs.grace_active() and rs.clock == 10.0 and rs.grace["outcome"] == "stabilised",
+        "grant_time stabilises the floor and ends the grace (clock %s)" % rs.clock)
+    check(rs.clock_ledger.back()["source"] == "item:itm_tick_shard", "ledger source item:itm_tick_shard")
 
 
 func _test_loot_determinism() -> void:

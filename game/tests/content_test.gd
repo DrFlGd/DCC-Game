@@ -343,7 +343,7 @@ func test_status_ticks(db: Dictionary) -> void:
 
 func test_conditions() -> void:
     var context := {"hp": 3, "max_hp": 12, "slot": "melee", "target_tags": ["beast"],
-        "target_statuses": {"bleeding": {}}, "ticks": 4, "depth": 2, "room_kind": "boss",
+        "target_statuses": {"bleeding": {}}, "clock": 40.0, "depth": 2, "room_kind": "boss",
         "nearby_enemies": 3}
     check(Resolver.evaluate_condition({}, context), "empty condition passes")
     check(Resolver.evaluate_condition(null, context), "null condition passes")
@@ -354,9 +354,10 @@ func test_conditions() -> void:
     check(not Resolver.evaluate_condition({"target_tag": "beast", "slot": "ranged"}, context), "any failure fails")
     check(Resolver.evaluate_condition({"status_present": "bleeding"}, context), "status present")
     check(Resolver.evaluate_condition({"status_absent": "burning"}, context), "status absent")
-    check(Resolver.evaluate_condition({"ticks_below": 6, "depth_at_least": 2, "room_kind": "boss",
+    check(Resolver.evaluate_condition({"clock_below": 45, "depth_at_least": 2, "room_kind": "boss",
         "nearby_enemies_at_least": 3}, context), "clock/depth/room/crowd conditions")
-    check(not Resolver.evaluate_condition({"ticks_below": 6}, {}), "ticks_below needs a clock")
+    check(not Resolver.evaluate_condition({"clock_below": 45}, {}), "clock_below needs a clock")
+    check(not Resolver.evaluate_condition({"clock_below": 30}, context), "40 s is not below 30 s")
     check(not Resolver.evaluate_condition({"mystery": 1}, context), "unknown keys fail closed")
     check(Resolver.evaluate_condition({"chance": 1.0}, context), "chance 1 always passes")
     check(not Resolver.evaluate_condition({"chance": 0.5}, context), "chance without RNG fails")

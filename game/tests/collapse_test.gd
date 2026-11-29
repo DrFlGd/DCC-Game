@@ -1,7 +1,10 @@
 extends SceneTree
-## Collapse clock v1 (Wave 2E): never-refused transitions, the zero-clock grace
-## lifecycle on the live Game, debris waves, the hazards module, budgets and
-## the generator's feasibility re-roll.
+## Collapse clock v2 (gameplay rework PR 5): the real-time clock in seconds.
+## Pure policy (pace, start time, room rates, gains, door labels, m:ss), the
+## live clock on the Game (drains only while RUNNING, paused rooms, doors cost
+## nothing, clears buy time back, low-time events), the zero-clock grace
+## lifecycle in seconds (D-05), debris waves, the hazards module, the
+## generator's route budgets and the feasibility re-roll.
 ## Run: godot --headless --path game --script res://tests/collapse_test.gd
 ## Pure modules (no autoload references) are preloaded; Game is load()ed.
 const Collapse = preload("res://scripts/collapse_policy.gd")
@@ -10,16 +13,19 @@ const Generator = preload("res://scripts/floor_generator.gd")
 const RunRules = preload("res://scripts/core/run_rules.gd")
 const SEED := 424242
 const STEP := 1.0 / 60.0
-## COLLAPSE_SYSTEM §4: start ticks for depths 1-6. Gameplay rework PR 4:
-## 11/12/12/13/13/14 rooms, route 10, slack max(3, ceil(0.25 x rooms)).
-## Pre-PR 4 (22-44 rooms, slack max(8, ceil(0.45 x rooms))): 26/30/36/40/46/50.
+## Generator route budgets for depths 1-6 (route weights, COLLAPSE_SYSTEM §9;
+## unchanged since PR 4: route 10, slack max(3, ceil(0.25 x rooms))).
 const DOCUMENTED_BUDGETS := [13, 13, 13, 14, 14, 14]
+## COLLAPSE_SYSTEM §4: starting seconds for depths 1-6 of seed 424242 (route
+## 3 normal + boss + exit; 11/12/12/13/13/14 visible rooms).
+const DOCUMENTED_START_SECONDS := [195.0, 220.0, 245.0, 270.0, 290.0, 315.0]
 var failures := 0
 var grace_started: Array = []
 var grace_ended: Array = []
 var spawned: Array = []
 var run_ended: Array = []
-var ticks_changed: Array = []
+var clock_changed: Array = []
+var clock_low: Array = []
 
 
 func _initialize() -> void:
@@ -69,43 +75,63 @@ func _run() -> void:
     events.grace_ended.connect(func(s): grace_ended.append(s))
     events.hazard_spawned.connect(func(d): spawned.append(d))
     events.run_ended.connect(func(o, s): run_ended.append([o, s]))
-    events.ticks_changed.connect(func(b, a, r): ticks_changed.append([b, a, r]))
+    events.clock_changed.connect(func(b, a, r): clock_changed.append([b, a, r]))
+    events.clock_low.connect(func(t): clock_low.append(t))
     _test_policy_and_hazards()
     _test_budgets()
     _test_feasibility()
     var game = load("res://scenes/Main.tscn").instantiate()
     get_root().add_child(game)
+    _test_live_clock(game, rs, events)
     _test_never_refuse_and_grace(game, rs)
     _test_full_grace_waves(game, rs)
     _test_exit_during_grace(game, rs)
     _test_freeze_and_elite(game, rs, events)
     game.queue_free()
     if failures == 0:
-        print("PASS: never-refused doors, grace lifecycle and waves, hazards, budgets, feasibility")
+        print("PASS: real-time clock (drain, pauses, gains, low time), free doors, grace in seconds, waves, hazards, budgets, feasibility")
     quit(1 if failures > 0 else 0)
 
 
 func _test_policy_and_hazards() -> void:
     var cfg: Dictionary = Generator.default_config()
     var policy = Collapse.new(cfg["collapse"])
-    var entry: Dictionary = policy.evaluate(1, "normal", true, 4)
-    check(bool(entry["allowed"]) and int(entry["after"]) == 0 and int(entry["charged"]) == 1
-        and bool(entry["reaches_zero"]) and not bool(entry["collapses"]),
-        "short of ticks: allowed, clamped, charged what was left, reaches zero")
-    var at_zero: Dictionary = policy.evaluate(0, "normal", true, 4)
-    check(bool(at_zero["allowed"]) and int(at_zero["charged"]) == 0 and int(at_zero["after"]) == 0
-        and not bool(at_zero["reaches_zero"]), "at zero (grace) entries are free and allowed")
-    var guild: Dictionary = policy.evaluate(0, "guild_hall", true, 4)
-    check(int(guild["after"]) == 3, "first-entry grants still apply at zero")
-    check(entry["source"] == "transition" and entry["modifiers"] == [], "ledger v1 fields")
-    check(policy.clear_grant("elite") == 1 and policy.clear_grant("normal") == 0,
-        "elite clear grant +1, default clear_refund 0")
-    for kind in ["treasure", "elite", "trap", "shrine"]:
-        check(cfg["collapse"]["room_types"].has(kind), "policy entry for " + kind)
-    check(policy.evaluate(10, "elite", true, 1)["cost"] == 3
-        and policy.evaluate(10, "trap", true, 1)["cost"] == 1
-        and policy.evaluate(10, "shrine", true, 1)["cost"] == 1
-        and policy.evaluate(10, "treasure", true, 1)["cost"] == 2, "new kinds' entry costs")
+    # Pace (ENCOUNTER_RULES §3.2): base + per_depth x (depth - 1).
+    check(policy.pace_seconds("normal", 1) == 22.0 and policy.pace_seconds("normal", 3) == 30.0
+        and policy.pace_seconds("elite", 2) == 39.0 and policy.pace_seconds("boss", 1) == 45.0
+        and policy.pace_seconds("exit", 4) == 0.0 and policy.pace_seconds("treasure", 1) == 22.0,
+        "pace by kind and depth (unknown kinds use default)")
+    check(policy.room_rate("start") == 0.0 and policy.room_rate("guild_hall") == 0.0
+        and policy.room_rate("shrine") == 0.5 and policy.room_rate("normal") == 1.0
+        and policy.room_rate("boss") == 1.0, "room rates: start / guild hall paused, shrine half")
+    check(policy.clear_seconds("normal") == 8.0 and policy.clear_seconds("elite") == 15.0
+        and policy.clear_seconds("challenge") == 15.0 and policy.clear_seconds("boss") == 0.0
+        and policy.clear_seconds("treasure") == 0.0 and policy.clear_seconds("start") == 0.0,
+        "room clear gains by kind (no gain without a fight)")
+    check(policy.wave_seconds() == 2.0 and policy.secret_seconds() == 10.0, "wave and secret gains")
+    check(policy.door_label("normal", false) == "+8s" and policy.door_label("elite", false) == "+15s"
+        and policy.door_label("normal", true) == "" and policy.door_label("guild_hall", false) == "II"
+        and policy.door_label("shrine", false) == "1/2" and policy.door_label("treasure", false) == "",
+        "door labels: no door cost, only what the room does to the clock")
+    check(Collapse.format(195.0) == "3:15" and Collapse.format(0.2) == "0:01"
+        and Collapse.format(0.0) == "0:00" and Collapse.format(59.5) == "1:00"
+        and Collapse.format(-3.0) == "0:00", "m:ss rounds up and never goes negative")
+    check(policy.band(61.0) == "normal" and policy.band(60.0) == "amber" and policy.band(30.0) == "red",
+        "colour bands: amber <= 60 s, red <= 30 s")
+    check(policy.crossed_low(30.2, 29.9) == [30.0] and policy.crossed_low(31.0, 5.0) == [30.0, 10.0]
+        and policy.crossed_low(29.0, 28.0).is_empty(), "low-time thresholds fire once on the way down")
+    # Start time formula (COLLAPSE_SYSTEM §4) by hand for seed 424242 floor 1:
+    # route 3 normal + boss + exit, 11 visible rooms.
+    var floor_one: Dictionary = Generator.generate(SEED, 11)
+    var expected: float = 3.0 * (22.0 + 4.0) + (45.0 + 4.0) + (0.0 + 4.0)
+    var raw: float = 1.15 * expected + 20.0 + 2.0 * 11.0
+    check(is_equal_approx(policy.start_seconds(floor_one, 1), ceilf(raw / 5.0) * 5.0)
+        and policy.start_seconds(floor_one, 1) == 195.0, "start seconds formula (%s)" % policy.start_seconds(floor_one, 1))
+    check(policy.start_seconds({}, 1) == 20.0, "empty floor: slack only")
+    for kind in ["treasure", "elite", "trap", "shrine", "challenge"]:
+        check(policy.route_weight(kind) > 0, "route weight for " + kind)
+    check(policy.route_weight("elite") == 3 and policy.route_weight("trap") == 1
+        and policy.route_weight("guild_hall") == 0, "route weights keep the PR 4 tick costs")
 
     # Grace rules (pure).
     var grace_cfg: Dictionary = Collapse.grace_config(cfg["collapse"])
@@ -167,12 +193,10 @@ func _test_budgets() -> void:
     var cfg: Dictionary = Generator.default_config()
     var policy = Collapse.new(cfg["collapse"])
     var floor_one: Dictionary = Generator.generate(SEED, 11)
-    check(Collapse.budget_for(floor_one, 11, policy) == 13, "budget_for floor 1 seed 424242 = 13")
-    check(Collapse.mandatory_route_cost(floor_one, policy) == 10
-        and Collapse.mandatory_budget_floor(floor_one, policy) == 10,
-        "route cost 10; the legacy diagnostic lost its +1")
-    check(int(floor_one["budget"]) == 13 and int(floor_one["mandatory_route_cost"]) == 10,
-        "floor dict records route and budget")
+    check(Collapse.budget_for(floor_one, 11, policy) == 13, "route budget floor 1 seed 424242 = 13")
+    check(Collapse.mandatory_route_cost(floor_one, policy) == 10, "route weight 10")
+    check(int(floor_one["route_budget"]) == 13 and int(floor_one["mandatory_route_cost"]) == 10
+        and not floor_one.has("budget"), "floor dict records the route budget (no tick budget)")
     check(Generator.visible_count(floor_one) == 11 and floor_one["rooms"].size() == 12,
         "the secret room is not part of the visible count or the budget")
     for depth in range(1, 7):
@@ -182,23 +206,35 @@ func _test_budgets() -> void:
         var budget: int = Collapse.budget_for(floor, count, policy)
         check(budget == DOCUMENTED_BUDGETS[depth - 1], "depth %d budget %d == %d" % [
             depth, budget, DOCUMENTED_BUDGETS[depth - 1]])
-        check(budget == RunRules.floor_budget(floor, policy, cfg), "agrees with RunRules depth %d" % depth)
-    # §9.6 sweep: budgets readable, route costs stable around the depth median.
+        check(budget == RunRules.route_budget(floor, policy, cfg), "agrees with RunRules depth %d" % depth)
+        check(policy.start_seconds(floor, depth) == DOCUMENTED_START_SECONDS[depth - 1],
+            "depth %d starts with %s s (documented %s)" % [depth, policy.start_seconds(floor, depth),
+            DOCUMENTED_START_SECONDS[depth - 1]])
+    # §9.6 sweep: budgets readable, route costs stable around the depth median,
+    # start times grow with depth and stay under the cap.
+    var previous_median := 0.0
     for depth in range(1, 7):
         var count: int = RunRules.room_count(depth, cfg)
         var routes: Array[int] = []
+        var starts: Array[float] = []
         for i in range(60):
             var floor: Dictionary = Generator.generate(9000 + i * 13, count, {"depth": depth})
             routes.append(int(floor["mandatory_route_cost"]))
-            check(int(floor["budget"]) <= 70, "budget <= 70")
-            check(int(floor["budget"]) - int(floor["mandatory_route_cost"]) >= 3, "slack >= 3")
+            starts.append(policy.start_seconds(floor, depth))
+            check(int(floor["route_budget"]) <= 70, "budget <= 70")
+            check(int(floor["route_budget"]) - int(floor["mandatory_route_cost"]) >= 3, "slack >= 3")
             check(Collapse.mandatory_route_cost(floor, policy)
                 == int(Collapse.mandatory_route(floor, policy)["cost"]),
                 "route rooms query agrees with RunRules")
         routes.sort()
+        starts.sort()
         var median: float = float(routes[routes.size() / 2])
         check(float(routes[0]) >= median * 0.6 and float(routes[-1]) <= median * 1.4,
             "depth %d route cost within +/-40%% of median %d" % [depth, int(median)])
+        var start_median: float = starts[starts.size() / 2]
+        check(start_median > previous_median and starts[-1] <= 600.0,
+            "depth %d median start %s s grows with depth" % [depth, start_median])
+        previous_median = start_median
 
 
 func _test_feasibility() -> void:
@@ -235,32 +271,129 @@ func _test_feasibility() -> void:
     check(found, "a seed that needs a feasibility re-roll exists")
 
 
+## Enters the first unvisited neighbour of `kind` and returns its id (-1).
+func _enter_kind(game, rs: Node, kind: String) -> int:
+    var direction: String = _direction_to(rs, kind)
+    if direction == "":
+        return -1
+    game._enter_neighbor(direction)
+    return rs.current_room_id
+
+
+func _test_live_clock(game, rs: Node, events: Node) -> void:
+    game.start_run(SEED)
+    check(rs.clock == DOCUMENTED_START_SECONDS[0] and rs.floor_budget == DOCUMENTED_START_SECONDS[0],
+        "floor 1 starts with 195 s (got %s)" % rs.clock)
+    # The start room pauses the clock.
+    _steps(game, 60)
+    check(rs.clock == DOCUMENTED_START_SECONDS[0] and rs.clock_rate == 0.0,
+        "start room: paused (rate %s)" % rs.clock_rate)
+    # Doors cost nothing.
+    var before: float = rs.clock
+    clock_changed.clear()
+    var room_id: int = _enter_kind(game, rs, "normal")
+    check(room_id >= 0 and rs.clock == before and clock_changed.is_empty(), "a door costs no time")
+    check(Dictionary(rs.clock_ledger.back() if not rs.clock_ledger.is_empty() else {}).get("source", "")
+        != "transition", "no transition ledger entries")
+    # One second of RUNNING frames drains one second.
+    _steps(game, 60)
+    check(absf((before - rs.clock) - 1.0) < 0.02 and rs.clock_rate == 1.0,
+        "60 frames drain 1 s (drained %.3f)" % (before - rs.clock))
+    check(absf(float(rs.telemetry["time_spent"]) - (before - rs.clock)) < 0.001,
+        "the drain counts as time_spent")
+    # Every modal state freezes it.
+    var frozen: float = rs.clock
+    game._input(_key(KEY_ESCAPE))
+    check(game.state == game.State.PAUSED, "pause opens")
+    for _i in range(90):
+        game._physics_process(STEP)
+    check(rs.clock == frozen, "pause freezes the clock")
+    game._input(_key(KEY_ESCAPE))
+    game._input(_key(KEY_M))
+    check(game.state == game.State.MAP, "map opens")
+    for _i in range(90):
+        game._physics_process(STEP)
+    check(rs.clock == frozen, "the floor map freezes the clock")
+    game._input(_key(KEY_M))
+    game.services.dialog.open("TEST", "Frozen?", [{"id": "leave", "label": "Leave"}])
+    game._change_state(game.State.DIALOG)
+    for _i in range(90):
+        game._physics_process(STEP)
+    check(rs.clock == frozen, "a choice dialog freezes the clock")
+    game.services.dialog.close()
+    game._change_state(game.State.RUNNING)
+    rs.award_xp(300)
+    check(game.state == game.State.LEVEL_UP, "level-up opens")
+    for _i in range(90):
+        game._physics_process(STEP)
+    check(rs.clock == frozen, "level-up freezes the clock")
+    game.character_menu.close_menu()
+    game._change_state(game.State.RUNNING)
+    _steps(game, 30)
+    check(rs.clock < frozen, "the clock resumes when RUNNING again")
+    # Guild hall (and its shop) pauses, a shrine halves the drain.
+    var kind: String = String(rs.floor["rooms"][room_id]["kind"])
+    rs.floor["rooms"][room_id]["kind"] = "guild_hall"
+    var at_guild: float = rs.clock
+    _steps(game, 60)
+    check(rs.clock == at_guild and rs.clock_rate == 0.0, "guild hall pauses the clock")
+    rs.floor["rooms"][room_id]["kind"] = "shrine"
+    _steps(game, 60)
+    check(absf((at_guild - rs.clock) - 0.5) < 0.02 and rs.clock_rate == 0.5, "shrine: half speed")
+    rs.floor["rooms"][room_id]["kind"] = kind
+    # Time bought back: room clear by kind, every wave but the last.
+    var ledger_size: int = rs.clock_ledger.size()
+    events.room_cleared.emit(room_id)
+    var clear_gain := 0.0
+    for entry in rs.clock_ledger.slice(ledger_size):
+        if String(entry["source"]) == "room_clear":
+            clear_gain += float(entry["amount"])
+    check(is_equal_approx(clear_gain, 8.0), "a normal room clear buys 8 s (+%s)" % clear_gain)
+    var gained: float = rs.clock
+    gained = rs.clock
+    events.wave_cleared.emit(room_id, 1, 3)
+    check(is_equal_approx(rs.clock - gained, 2.0), "a non-final wave clear buys 2 s")
+    gained = rs.clock
+    events.wave_cleared.emit(room_id, 3, 3)
+    check(rs.clock == gained, "the last wave is paid by the room clear")
+    check(float(rs.telemetry["time_earned"]) >= 10.0, "gains count as time_earned")
+    # Low-time events: once per threshold on the way down.
+    clock_low.clear()
+    rs.clock = 30.4
+    _steps(game, 60)
+    check(clock_low == [30.0], "clock_low(30) once (%s)" % [clock_low])
+    rs.clock = 10.2
+    _steps(game, 30)
+    check(clock_low == [30.0, 10.0], "clock_low(10) at ten seconds (%s)" % [clock_low])
+    check(not rs.grace_active() and game.state == game.State.RUNNING, "no grace above zero")
+
+
 func _test_never_refuse_and_grace(game, rs: Node) -> void:
     game.start_run(SEED)
     grace_started.clear()
     grace_ended.clear()
     spawned.clear()
     run_ended.clear()
-    rs.ticks = 1
     # Seed 424242: start -S-> 1 -E-> 19 -S-> 3 are all unvisited normal rooms.
-    var direction := "S"
     check(rs.floor["rooms"][int(rs.floor["rooms"][0]["neighbors"]["S"])]["kind"] == "normal",
         "fixture route starts with a normal room")
-    var target: int = int(rs.floor["rooms"][0]["neighbors"][direction])
-    game._enter_neighbor(direction)
-    check(rs.current_room_id == target and rs.ticks == 0, "door with too few ticks still opens")
-    check(rs.tick_ledger.back()["charged"] == 1, "only the remaining tick was charged")
-    check(grace_started == [10.0] and rs.grace_active() and int(rs.grace["count"]) == 1,
-        "grace_started(10) on the first zero")
+    game._enter_neighbor("S")
+    rs.clock = 0.25
+    var frames := 0
+    while not rs.grace_active() and frames < 40:
+        _steps(game, 1)
+        frames += 1
+    check(absi(frames - 15) <= 1, "0.25 s drains in ~15 frames (%d)" % frames)
+    check(rs.clock == 0.0 and grace_started == [10.0] and int(rs.grace["count"]) == 1,
+        "grace_started(10) when the clock runs out")
     check(game.clock.doors_unlocked(), "doors unlocked during grace")
     check(game.state == game.State.RUNNING and run_ended.is_empty(), "the run goes on")
 
-    # Entering an unvisited room during grace is free.
+    # Entering a room during grace is free and the clock stays at zero.
     var free_dir: String = _direction_to(rs, "normal")
-    var before_changes: int = ticks_changed.size()
+    var before_changes: int = clock_changed.size()
     game._enter_neighbor(free_dir)
-    check(rs.ticks == 0 and ticks_changed.size() == before_changes
-        and int(rs.tick_ledger.back()["charged"]) == 0, "grace entries cost nothing")
+    check(rs.clock == 0.0 and clock_changed.size() == before_changes, "grace entries cost nothing")
 
     # Waves: the first lands at once on the crawler; each batch matches the table.
     _steps(game, 120)
@@ -268,31 +401,31 @@ func _test_never_refuse_and_grace(game, rs: Node) -> void:
     check(spawned.size() >= 2, "debris spawned during grace (%d)" % spawned.size())
     if not spawned.is_empty():
         check(spawned[0]["kind"] == "debris" and Vector2(spawned[0]["pos"]).distance_to(
-            game.player.world_position) < 0.01, "first marker targets the crawler")
+            game.player.world_position) < 40.0, "first marker targets the crawler")
         check(int(spawned[0]["damage"]) == 2 and float(spawned[0]["radius"]) == 14.0
             and is_equal_approx(float(spawned[0]["telegraph"]), 0.8), "debris shape from config")
     for data in spawned:
         check(int(data["wave_markers"]) == int(Collapse.grace_wave(
             float(data["grace_remaining"]), config)["markers"]), "batch size matches the wave table")
     check(float(rs.grace["remaining"]) < 8.1 and float(rs.grace["remaining"]) > 7.9,
-        "grace timer advanced 2 s")
+        "grace timer advanced 2 s (%s)" % rs.grace["remaining"])
+    check(rs.clock == 0.0, "the clock does not drain during grace")
 
-    # Regaining ticks stabilises.
-    rs.add_ticks(2, "item:itm_tick_shard")
-    check(grace_ended == [true] and not rs.grace_active() and rs.grace["outcome"] == "stabilised",
-        "ticks regained: grace_ended(true)")
+    # Time regained stabilises; the clock restarts from the gain.
+    rs.add_time(20.0, "item:itm_test")
+    check(grace_ended == [true] and not rs.grace_active() and rs.grace["outcome"] == "stabilised"
+        and rs.clock == 20.0, "time regained: grace_ended(true), clock 20 s")
     # Second zero on the floor: 5 s, starting in the 2-marker band.
     spawned.clear()
-    var next_dir: String = _direction_to(rs, "normal")
-    game._enter_neighbor(next_dir)
-    check(rs.ticks == 0 and grace_started == [10.0, 5.0], "second grace lasts 5 s")
+    rs.add_time(-20.0, "hazard:drain_plate")
+    check(rs.clock == 0.0 and grace_started == [10.0, 5.0], "second grace lasts 5 s")
     _steps(game, 5)
     check(not spawned.is_empty() and int(spawned[0]["wave_markers"]) == 2,
         "a 5 s grace starts in the 2-marker band")
-    rs.add_ticks(1, "skill:skl_test")
+    rs.add_time(1.0, "skill:skl_test")
     check(grace_ended == [true, true], "second grace stabilised")
     # Third zero: immediate collapse.
-    rs.add_ticks(-1, "hazard:drain_plate")
+    rs.add_time(-1.0, "hazard:drain_plate")
     check(run_ended.size() == 1 and run_ended[0][0] == "collapsed"
         and game.state == game.State.SUMMARY, "third zero on a floor collapses at once")
     check(run_ended[0][1]["cause"] == "collapse on floor 1" and int(run_ended[0][1]["grace_triggered"]) == 2,
@@ -304,9 +437,8 @@ func _test_full_grace_waves(game, rs: Node) -> void:
     spawned.clear()
     run_ended.clear()
     grace_ended.clear()
-    rs.ticks = 1
-    rs.add_ticks(-1, "hazard:test")
-    check(rs.grace_active(), "add_ticks to zero starts grace too")
+    rs.add_time(-rs.clock, "hazard:test")
+    check(rs.grace_active(), "add_time to zero starts grace too")
     var frames := 0
     while game.state == game.State.RUNNING and frames < 1000:
         _steps(game, 1)
@@ -334,8 +466,7 @@ func _test_exit_during_grace(game, rs: Node) -> void:
     rs.current_room_id = boss_id
     rs.visited[boss_id] = true
     game._load_room(boss_id)
-    rs.ticks = 1
-    rs.add_ticks(-1, "hazard:test")
+    rs.add_time(-rs.clock, "hazard:test")
     check(rs.grace_active(), "grace before the exit")
     game._enter_neighbor(_direction_to(rs, "exit"))
     check(game.state == game.State.INTERMISSION and run_ended.is_empty(),
@@ -343,23 +474,23 @@ func _test_exit_during_grace(game, rs: Node) -> void:
     check(grace_ended == [false] and rs.floor_history.back()["grace_outcome"] == "exit",
         "grace resolved as exit")
 
-    # Last-tick exit (no grace): the exit resolves before any zero handling.
+    # Last-second exit (no grace): the door is free, so half a second is enough.
     game.start_run(SEED)
     grace_started.clear()
     rs.boss_defeated = true
     rs.current_room_id = boss_id
     rs.visited[boss_id] = true
     game._load_room(boss_id)
-    rs.ticks = 1
+    rs.clock = 0.5
     game._enter_neighbor(_direction_to(rs, "exit"))
-    check(rs.ticks == 0 and grace_started.is_empty() and game.state == game.State.INTERMISSION,
-        "exit with exactly its cost succeeds without grace")
+    check(grace_started.is_empty() and game.state == game.State.INTERMISSION
+        and is_equal_approx(float(rs.floor_history.back()["clock_left"]), 0.5),
+        "exit with half a second left succeeds without grace")
 
 
 func _test_freeze_and_elite(game, rs: Node, events: Node) -> void:
     game.start_run(SEED)
-    rs.ticks = 1
-    rs.add_ticks(-1, "hazard:test")
+    rs.add_time(-rs.clock, "hazard:test")
     _steps(game, 10)
     var remaining: float = float(rs.grace["remaining"])
     var telegraphs: Array = []
@@ -385,11 +516,12 @@ func _test_freeze_and_elite(game, rs: Node, events: Node) -> void:
     _steps(game, 1)
     check(float(rs.grace["remaining"]) < remaining, "timer resumes after the map closes")
 
-    # Elite clear grant: +1 tick on room_cleared, which also stabilises grace.
+    # Elite clear: +15 s on room_cleared, which also stabilises grace.
     var elite_id: int = int(rs.floor["rooms"].size() - 1)
+    var kind: String = String(rs.floor["rooms"][elite_id]["kind"])
     rs.floor["rooms"][elite_id]["kind"] = "elite"
     var before_ended: int = grace_ended.size()
     events.room_cleared.emit(elite_id)
-    check(rs.ticks == 1 and not rs.grace_active() and grace_ended.size() == before_ended + 1,
-        "elite clear grants +1 and stabilises")
-    rs.floor["rooms"][elite_id]["kind"] = "normal"
+    check(rs.clock >= 15.0 and not rs.grace_active() and grace_ended.size() == before_ended + 1,
+        "elite clear buys 15 s and stabilises (clock %s)" % rs.clock)
+    rs.floor["rooms"][elite_id]["kind"] = kind

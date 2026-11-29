@@ -1,7 +1,7 @@
 # Game Design — the run loop contract
 
 - **Status:** Proposed (design baseline for the Wave 2 vertical slice). Sections marked *Current prototype* or **Implemented (2A)** describe code in `game/scripts/`. Wave 2A implemented the run loop: §3.1 run start/victory, §3.2 floor steps 1–2, the §3.4 exit rule, the §5 intermission (recap, heal, Descend), the §6 summary header and core blocks, and the §7 `TITLE`, `INTERMISSION` and `SUMMARY` states. Deviations are noted in each section.
-- **Last updated:** 2026-10-25
+- **Last updated:** 2026-10-25; clock wording updated for gameplay rework PR 5 (2026-11-29). **PR 5 note:** the collapse clock is now real time in seconds ([COLLAPSE_SYSTEM.md](COLLAPSE_SYSTEM.md)) and the show layer adds a ratings meter, sponsor crates and challenges ([RATINGS_AND_SPONSORS.md](RATINGS_AND_SPONSORS.md)). Historical sections that mention ticks describe clock v1.
 - **Roadmap:** Phase 1A, backlog task 1 ("write the game loop contract")
 - **Decisions covered:** D-08 (persistence), D-12 (distribution scope); points to D-03/D-04/D-05 in [COLLAPSE_SYSTEM.md](COLLAPSE_SYSTEM.md)
 - **Related:** [Collapse system](COLLAPSE_SYSTEM.md) · [Combat and RPG](COMBAT_AND_RPG.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Enemy tiers](ENEMY_TIERS.md) · [Encounter rules](ENCOUNTER_RULES.md) · [Biomes](BIOMES_AND_TILESETS.md) · [Roadmap](../ROADMAP.md) · [Build-out plan](../plans/2026-10-25-full-game-plan.md)
@@ -13,8 +13,8 @@ This page is the contract the run-loop, UI and announcer work (Wave 2A, 2G) buil
 | Piece | Role |
 | --- | --- |
 | `game.gd` | The orchestrator: owns the state machine (§7), generates floors and handles room transitions |
-| `RunState` autoload (`core/run_state.gd`) | All run data: seed, depth, floor, ticks and the tick ledger, XP, level, ability scores, HP, inventory, skills, visited rooms, room states, telemetry, `summary()` |
-| `Events` autoload (`core/events.gd`) | The signal bus that UI, audio, announcer, items and skills listen to: `run_started`, `floor_started`, `room_entered`, `room_cleared`, `ticks_changed`, `boss_defeated`, `floor_cleared`, `run_ended`, combat signals and `message` |
+| `RunState` autoload (`core/run_state.gd`) | All run data: seed, depth, floor, the clock (seconds) and the clock ledger, the show state (ratings, combo, challenge), XP, level, ability scores, HP, inventory, skills, visited rooms, room states, telemetry, `summary()` |
+| `Events` autoload (`core/events.gd`) | The signal bus that UI, audio, announcer, items and skills listen to: `run_started`, `floor_started`, `room_entered`, `room_cleared`, `clock_changed`, `clock_low`, `ratings_tier_changed`, `style_scored`, `boss_defeated`, `floor_cleared`, `run_ended`, combat signals and `message` |
 | `player.gd`, `combat.gd`, `room_renderer.gd`, `ui/hud.gd` | Movement and input; damage; drawing; HUD |
 
 New loop features add states to `game.gd`, data to `RunState`, and signals to `Events`. Presentation layers only subscribe.
@@ -29,7 +29,8 @@ New loop features add states to `game.gd`, data to `RunState`, and signals to `E
 | **Encounter** | The hostile population of a room, generated once per room from the encounter tables and threat budget ([ENCOUNTER_RULES.md](ENCOUNTER_RULES.md)). Persists for the life of the floor. |
 | **Boss** | The single enemy flagged `rank: "boss"` in the boss room. Killing it unseals the exit. |
 | **Exit** | The stairs room. Entering it after the boss is dead ends the floor successfully. |
-| **Collapse** | The floor's countdown, measured in **ticks** and spent on room transitions. At zero the floor enters a grace period and then collapses ([COLLAPSE_SYSTEM.md](COLLAPSE_SYSTEM.md)). |
+| **Ratings** | The audience meter (0–100, DEAD AIR to LEGENDARY) fed by style events; it pays clock seconds, sponsor crates and an end-of-floor bonus ([RATINGS_AND_SPONSORS.md](RATINGS_AND_SPONSORS.md)). |
+| **Collapse** | The floor's countdown, in **real-time seconds** since PR 5 (it was ticks spent on room transitions before). Clears and ratings buy time back. At zero the floor enters a grace period and then collapses ([COLLAPSE_SYSTEM.md](COLLAPSE_SYSTEM.md)). |
 | **Crawler** | The player character. Use this word in UI text; never a character name from the books. |
 
 ## 2. Current prototype behaviour
@@ -39,7 +40,7 @@ This is the behaviour at main @ 9bb993d, which the Wave 1A refactor preserved. *
 - One floor per run. The HUD always shows `FLOOR 1`. `room_count` 22, `start_ticks` 26 and the seed 424242 come from [`prototype_rules.json`](../../game/data/prototype_rules.json).
 - Outcomes (`RunState.outcome`) are `running`, `collapsed`, `escaped` and `defeated`. When the run ends, a banner shows rooms entered, level and XP; `RunState.end_run()` emits `Events.run_ended(outcome, summary)`. **R** repeats the seed and **N** rolls a new one. There is no title screen and no summary screen; `game.gd` has the states `RUNNING`, `LEVEL_UP`, `PAUSED` and `ENDED`.
 - The exit is sealed until the enemy with id `armored_brute` dies. The check is hard-coded to that id (`game.gd` `BOSS_DEFINITION`); it is not a data flag.
-- Entering a room spends ticks according to the room-kind policy. If the clock reaches 0 on a transition, the run ends at once with `collapsed`, and this check happens *before* the exit check (see the edge case in [COLLAPSE_SYSTEM.md §2](COLLAPSE_SYSTEM.md#2-current-prototype-behaviour)).
+- Entering a room spends ticks according to the room-kind policy. If the clock reaches 0 on a transition, the run ends at once with `collapsed`, and this check happens *before* the exit check (see the edge case in [COLLAPSE_SYSTEM.md §2](COLLAPSE_SYSTEM.md#12-history-tick-clock-v0-and-v1)).
 - Room states (obstacles, surviving enemies) persist across revisits in `RunState.room_states`. Projectiles are cleared on every transition.
 - Level-up and Esc pause are modal overlays that freeze simulation. The collapse clock never changes while they are open.
 - Death resets everything. Nothing is saved.
@@ -86,7 +87,7 @@ flowchart TD
 ### 3.2 Floor
 
 1. `RunState.reset_for_floor(depth)` clears the per-floor state, then `game.gd` generates the graph for `(RunState.floor_seed(), room_count(depth))` ([PROCEDURAL_GENERATION.md](PROCEDURAL_GENERATION.md)) and emits `Events.floor_started(depth, floor)`.
-2. Compute the collapse budget from the mandatory route plus depth slack ([COLLAPSE_SYSTEM.md §4](COLLAPSE_SYSTEM.md#4-starting-budget-and-depth-scaling)), and set `RunState.ticks` to it. Today `reset_for_floor` keeps the old ticks, so 2A must set the new budget here.
+2. Compute the collapse budget from the mandatory route plus depth slack ([COLLAPSE_SYSTEM.md §4](COLLAPSE_SYSTEM.md#4-starting-time--d-04)), and set `RunState.ticks` to it. Today `reset_for_floor` keeps the old ticks, so 2A must set the new budget here.
 3. Assign the biome for the depth. Place the crawler at the centre of the start room. Reveal the start, boss and exit positions on the minimap.
 4. Roll the `floor_start` loot table (1B: one cheap consumable care package, [CONTENT_RULES.md §7](CONTENT_RULES.md#7-loot-tables-loot_tablesjson)).
 5. The announcer plays its floor-intro line, and play begins.
@@ -97,7 +98,7 @@ The floor ends with **exit** (success), **death** or **collapse**.
 
 ### 3.3 Room
 
-- **Before entry:** each door shows the net tick change for the room behind it, plus a kind colour for scouted rooms. This is implemented as a label like `E-2` and tinted doors.
+- **Before entry:** each door shows the net tick change for the room behind it, plus a kind colour for scouted rooms. This was implemented as a label like `E-2` and tinted doors. *PR 5:* doors are free; the label shows a fight's clear bonus (`+8s`), `II` for paused rooms or `1/2` for a shrine.
 - **On entry:** pay the cost. If the room has living hostiles and its kind locks (D-07, [COMBAT_AND_RPG.md §9](COMBAT_AND_RPG.md#9-d-07--door-lock-and-room-persistence)), the doors close 0.5 s after the crawler is 24 px inside the room. Enemies are dormant for 0.6 s after entry.
 - **Clear:** when the last non-trap hostile dies, the doors unlock and a short "room clear" sting plays (**implemented in 2D**: hit-stop, a "ROOM CLEAR" banner, doors fading open and an announcer line; the door lock itself is [COMBAT_AND_RPG.md §9](COMBAT_AND_RPG.md#9-d-07--door-lock-and-room-persistence)). Room rewards drop at this point (see [ENCOUNTER_RULES.md §7](ENCOUNTER_RULES.md#7-rewards)).
 - **Revisit:** free under the default policy, with no respawns. Pickups that were left behind remain on the floor.
@@ -118,7 +119,7 @@ The floor ends with **exit** (success), **death** or **collapse**.
 | XP, level, ability scores, skills | persist | persist | reset |
 | Inventory (weapons, active, passives, consumables) | persists | persists | reset |
 | Stamina, cooldowns, statuses | persist (statuses keep ticking) | stamina refilled, cooldowns reset, statuses cleared | reset |
-| Collapse ticks | persist | new floor budget; leftover ticks **do not** carry over (converted, see §5) | reset |
+| Collapse clock (seconds since PR 5) | persist | new floor starting time; leftover time **does not** carry over | reset |
 | Room states, map discovery | persist | discarded | — |
 | Achievements, lifetime stats | — | — | **persist** in `user://profile.json` (presentation only) |
 | Unlocks | — | — | **reserved**: `RunState.meta.unlocks: Array[String]`, always empty in the slice |
@@ -135,8 +136,8 @@ Implementation note for 2A: `RunState.start_run(seed)` (implemented) already res
 
 The intermission is a non-combat modal screen that is shown after the exit and before the next floor is generated. Gameplay time is frozen during it.
 
-1. **Floor recap:** rooms explored / total, ticks spent / granted / left, kills, damage taken, and loot picked up.
-2. **Leftover ticks:** each leftover tick converts to **+10 XP × depth**, capped at +100 XP × depth. This is presented as an "efficiency bonus". It deliberately stays small, so that exploring is still worth more than hoarding (see [COLLAPSE_SYSTEM.md §10](COLLAPSE_SYSTEM.md#10-anti-patterns-and-safeguards)).
+1. **Floor recap:** rooms explored / total, clock time spent / earned / left (seconds since PR 5), the peak ratings tier, best combo and ratings bonus, kills, damage taken, and loot picked up.
+2. **Leftover ticks (proposed, not implemented; superseded by the PR 5 ratings bonus):** each leftover tick would convert to **+10 XP × depth**, capped at +100 XP × depth. This is presented as an "efficiency bonus". It deliberately stays small, so that exploring is still worth more than hoarding (see [COLLAPSE_SYSTEM.md §10](COLLAPSE_SYSTEM.md#10-anti-patterns-and-safeguards)).
 3. **Heal:** restore 50 % of missing HP, rounded up.
 4. **Announcer:** one sardonic line keyed to how the floor went (fast, slow, near-death, near-collapse).
 5. **Descend** button. The next floor generates and the intermission fades out on the new start room.
@@ -152,7 +153,7 @@ The summary is shown for every outcome. Its data is `RunState.summary()`, the sn
 | Block | Contents |
 | --- | --- |
 | Header | Outcome (Victory / Died / Collapsed / Abandoned), cause (killer enemy id, or "collapse on floor N", or "abandoned"), depth reached, run time, seed |
-| Per floor | Rooms explored / total, mandatory route cost, start budget, ticks spent / granted / left, grace triggered (y/n) |
+| Per floor | Rooms explored / total, mandatory route cost, start budget, clock spent / earned / left (seconds), grace triggered (y/n), peak tier and best combo (PR 5) |
 | Combat | Kills by archetype, elites and bosses killed, damage dealt / taken, dodges, accuracy (hits / attacks) |
 | Build | Level, six ability scores, skills taken, equipped weapons and active item, passives, consumables used |
 | Loot | Items collected (by rarity), loot boxes opened |
@@ -170,7 +171,7 @@ These are the states of the `game.gd` state machine. `RUNNING`, `LEVEL_UP`, `PAU
 | --- | --- | --- | --- | --- |
 | `TITLE` | boot, summary | `RUNNING` (`RunState.start_run`, `Events.run_started`) | none | **implemented** (2A) |
 | `RUNNING` | title, overlays, intermission | `PAUSED`, `LEVEL_UP`, `REWARD_PICK`, `INTERMISSION`, `SUMMARY` | live | exists |
-| grace (a flag on `RUNNING`, `RunState.grace_left > 0`) | ticks reach 0 | normal running (ticks regained), `INTERMISSION` (exit), `SUMMARY` (collapse or death) | live, grace timer counting | 2E |
+| grace (a flag on `RUNNING`, `RunState.grace_left > 0`) | the clock reaches 0 | normal running (time gained), `INTERMISSION` (exit), `SUMMARY` (collapse or death) | live, grace timer counting | 2E |
 | `PAUSED` | `pause` | `RUNNING`, `SUMMARY` (abandon, after confirmation) | frozen | exists; Settings page and Abandon added (2A) |
 | `LEVEL_UP` | `Events.level_up` | `RUNNING` (cannot be skipped, as today) | frozen | exists |
 | `REWARD_PICK` | boss kill, loot box, chest | `RUNNING` | frozen | proposed (2B) |
@@ -205,7 +206,7 @@ The fiction is that the dungeon is run by an indifferent, game-show-like **syste
   | --- | --- |
   | `run_started`, `floor_started`, `boss_killed`, `level_up` | the existing `run_started`, `floor_started`, `boss_defeated` and `level_up` |
   | `first_kill` | the first `enemy_killed` |
-  | `ticks_low` (≤ 4) | `ticks_changed` |
+  | `clock_low` / `clock_critical` (30 s / 10 s, PR 5) | `clock_low` |
   | `room_cleared_flawless` | `room_cleared` with no `player_damaged` since `room_entered` |
   | `death` | `player_died` |
   | `collapse`, `victory` | `run_ended` |

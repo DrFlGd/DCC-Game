@@ -1,19 +1,21 @@
 extends RefCounted
 ## Pure, data-driven rules for the multi-floor run loop (Wave 2A).
 ##
-## Room count by depth (PROCEDURAL_GENERATION.md §3), the per-floor collapse
-## budget (COLLAPSE_SYSTEM.md §4) and the victory depth. Static functions only;
-## no nodes and no autoloads, so tests may preload this file.
+## Room count by depth (PROCEDURAL_GENERATION.md §3), the generator's route
+## weights and route budget (COLLAPSE_SYSTEM.md §9) and the victory depth.
+## Static functions only; no nodes and no autoloads, so tests may preload this
+## file. The real-time clock's starting seconds are CollapsePolicy.start_seconds
+## (gameplay rework PR 5).
 ##
 ## Config keys (game/data/prototype_rules.json):
 ##   run.target_depth            floor whose exit wins the run (default 6)
 ##   run.rooms_by_depth          room counts for depths 1..N (default 11..14, PR 4)
 ##   run.rooms_per_extra_depth   rooms added per depth past the table (default 2)
 ##   run.max_rooms               room-count cap (default 24)
-##   collapse.budget.min_slack   minimum slack ticks (default 3)
-##   collapse.budget.slack_ratio slack per room (default 0.25)
-## Gameplay rework PR 4 shrank floors from 22-44 to 11-14 rooms and re-derived
-## the slack so the transition clock keeps its tension (COLLAPSE_SYSTEM §4).
+##   collapse.budget.min_slack   minimum route slack (default 3)
+##   collapse.budget.slack_ratio route slack per room (default 0.25)
+## Gameplay rework PR 4 shrank floors from 22-44 to 11-14 rooms; PR 5 moved the
+## clock to seconds and kept these weights for the generator's checks only.
 
 const DEFAULT_TARGET_DEPTH := 6
 const DEFAULT_ROOMS_BY_DEPTH := [11, 12, 12, 13, 13, 14]
@@ -52,13 +54,11 @@ static func slack(rooms: int, config: Dictionary) -> int:
     return maxi(minimum, int(ceil(snappedf(ratio * float(rooms), 0.0001))))
 
 
-## Cheapest mandatory route start -> boss -> exit, paying first-entry costs.
-## Dijkstra over room entries; each room's net cost (cost - grant) is clamped
-## to >= 0 so grants never make the estimate optimistic. The start room is free,
-## the exit is never used as a waypoint to the boss (it is sealed), rooms
-## already paid for on the first leg are free on the second, and the exit's own
-## cost is included. No "+1": the exit resolves before collapse.
-## `policy` is a CollapsePolicy (anything with evaluate()).
+## Cheapest mandatory route start -> boss -> exit by route weight. Dijkstra
+## over room entries (weights are >= 0). The start room is free, the exit is
+## never used as a waypoint to the boss (it is sealed), rooms already walked on
+## the first leg are free on the second, and the exit's own weight is included.
+## `policy` is a CollapsePolicy (anything with route_weight()).
 static func mandatory_route_cost(floor_data: Dictionary, policy) -> int:
     var rooms: Array = floor_data["rooms"]
     var start_id: int = int(floor_data["start_id"])
@@ -66,8 +66,7 @@ static func mandatory_route_cost(floor_data: Dictionary, policy) -> int:
     var exit_id: int = int(floor_data["exit_id"])
     var entry_cost: Array[int] = []
     for room in rooms:
-        var entry: Dictionary = policy.evaluate(100000, String(room["kind"]), true, int(room["id"]))
-        entry_cost.append(maxi(0, int(entry["cost"]) - int(entry["grant"])))
+        entry_cost.append(policy.route_weight(String(room["kind"])))
     entry_cost[start_id] = 0
     var first: Dictionary = _cheapest_path(rooms, entry_cost, start_id, boss_id, {exit_id: true})
     if first.is_empty():
@@ -79,10 +78,9 @@ static func mandatory_route_cost(floor_data: Dictionary, policy) -> int:
     return int(first["cost"]) + (int(second["cost"]) if not second.is_empty() else 0)
 
 
-## Starting ticks for a generated floor:
-## mandatory_route_cost + slack(visible room count of that floor; PR 4 secret
-## rooms are not counted).
-static func floor_budget(floor_data: Dictionary, policy, config: Dictionary) -> int:
+## The generator's route budget for a floor: mandatory_route_cost +
+## slack(visible room count; secret rooms are not counted).
+static func route_budget(floor_data: Dictionary, policy, config: Dictionary) -> int:
     return mandatory_route_cost(floor_data, policy) + slack(visible_rooms(floor_data), config)
 
 

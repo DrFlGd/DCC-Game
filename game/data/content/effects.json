@@ -223,6 +223,99 @@
         "stealth"
       ],
       "description": "Enemies lose track of you and attack your decoy position instead."
+    },
+    {
+      "id": "sponsor_rapid_fire",
+      "name": "Rapid Fire",
+      "kind": "buff",
+      "periodic": "none",
+      "tick_interval": 0,
+      "default_magnitude": 0,
+      "default_duration": 10,
+      "default_stacking": "refresh",
+      "stat_modifiers": [
+        {
+          "stat": "ranged_cooldown",
+          "operation": "multiply",
+          "magnitude": 0.5
+        },
+        {
+          "stat": "melee_cooldown",
+          "operation": "multiply",
+          "magnitude": 0.7
+        }
+      ],
+      "flags": [],
+      "tags": [
+        "sponsor"
+      ],
+      "description": "Sponsor buff: ranged attacks twice as fast, melee 30% faster."
+    },
+    {
+      "id": "sponsor_overdrive",
+      "name": "Overdrive",
+      "kind": "buff",
+      "periodic": "none",
+      "tick_interval": 0,
+      "default_magnitude": 0,
+      "default_duration": 10,
+      "default_stacking": "refresh",
+      "stat_modifiers": [
+        {
+          "stat": "damage_bonus",
+          "operation": "add",
+          "magnitude": 3
+        }
+      ],
+      "flags": [],
+      "tags": [
+        "sponsor"
+      ],
+      "description": "Sponsor buff: +3 damage on every hit."
+    },
+    {
+      "id": "sponsor_sprint",
+      "name": "Sprint Deal",
+      "kind": "buff",
+      "periodic": "none",
+      "tick_interval": 0,
+      "default_magnitude": 0,
+      "default_duration": 10,
+      "default_stacking": "refresh",
+      "stat_modifiers": [
+        {
+          "stat": "move_speed",
+          "operation": "multiply",
+          "magnitude": 1.35
+        }
+      ],
+      "flags": [],
+      "tags": [
+        "sponsor"
+      ],
+      "description": "Sponsor buff: 35% faster movement."
+    },
+    {
+      "id": "sponsor_lucky",
+      "name": "Lucky Break",
+      "kind": "buff",
+      "periodic": "none",
+      "tick_interval": 0,
+      "default_magnitude": 0,
+      "default_duration": 10,
+      "default_stacking": "refresh",
+      "stat_modifiers": [
+        {
+          "stat": "crit_range",
+          "operation": "add",
+          "magnitude": 4
+        }
+      ],
+      "flags": [],
+      "tags": [
+        "sponsor"
+      ],
+      "description": "Sponsor buff: four more d20 faces crit."
     }
   ],
   "effects": [
@@ -308,14 +401,14 @@
       "description": "15% chance per hit to set the target burning (2 damage per stack per second)."
     },
     {
-      "id": "fx_grant_ticks_2",
+      "id": "fx_grant_time_20",
       "trigger": "on_use",
       "target": "self",
-      "operation": "grant_ticks",
-      "magnitude": 2,
+      "operation": "grant_time",
+      "magnitude": 20,
       "duration": 0,
       "stacking": "ignore",
-      "description": "Adds 2 ticks back to the floor's collapse clock."
+      "description": "Adds 20 seconds back to the floor's collapse clock."
     },
     {
       "id": "fx_shockwave_damage",
@@ -531,17 +624,17 @@
       "description": "While below 35% HP, ranged cooldown x0.8."
     },
     {
-      "id": "fx_room_clear_tick_chance",
+      "id": "fx_room_clear_time_chance",
       "trigger": "on_room_clear",
       "condition": {
         "chance": 0.2
       },
       "target": "self",
-      "operation": "grant_ticks",
-      "magnitude": 1,
+      "operation": "grant_time",
+      "magnitude": 10,
       "duration": 0,
       "stacking": "ignore",
-      "description": "20% chance to add 1 tick to the collapse clock when a room is cleared."
+      "description": "20% chance to add 10 seconds to the collapse clock when a room is cleared."
     },
     {
       "id": "fx_damage_bonus_plus_1",
@@ -642,14 +735,14 @@
       "description": "Become hasted for 8s."
     },
     {
-      "id": "fx_grant_ticks_1",
+      "id": "fx_grant_time_10",
       "trigger": "on_use",
       "target": "self",
-      "operation": "grant_ticks",
-      "magnitude": 1,
+      "operation": "grant_time",
+      "magnitude": 10,
       "duration": 0,
       "stacking": "ignore",
-      "description": "Adds 1 tick back to the floor's collapse clock."
+      "description": "Adds 10 seconds back to the floor's collapse clock."
     },
     {
       "id": "fx_popper_stun",
@@ -874,7 +967,7 @@
       "id": "fx_panic_mode_haste",
       "trigger": "on_room_enter",
       "condition": {
-        "ticks_below": 6
+        "clock_below": 45
       },
       "target": "self",
       "operation": "apply_status",
@@ -882,7 +975,7 @@
       "magnitude": 0,
       "duration": 4,
       "stacking": "refresh",
-      "description": "Entering a room with fewer than 6 collapse ticks left makes you hasted for 4s."
+      "description": "Entering a room with less than 45 seconds on the collapse clock makes you hasted for 4s."
     },
     {
       "id": "fx_skill_cooldown_refund",

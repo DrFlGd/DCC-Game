@@ -195,9 +195,16 @@ func _collect_contact_pickups() -> void:
         take_pickup(entry)
 
 
-## PR 4: credits and health orbs, taken on contact.
+## PR 4: credits and health orbs, taken on contact. PR 5: sponsor crates
+## open through the ShowDirector.
 func take_special(entry: Dictionary) -> void:
     var id: String = String(entry["id"])
+    if id == Pickups.SPONSOR_CRATE:
+        if game != null and game.show_director != null:
+            game.show_director.open_crate(entry)
+        else:
+            Pickups.remove(entry)
+        return
     if id == Pickups.CREDITS:
         var amount: int = maxi(1, int(entry.get("count", 1)))
         Inventory.add_credits(amount)

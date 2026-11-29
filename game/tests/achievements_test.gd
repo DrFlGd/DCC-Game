@@ -23,6 +23,7 @@ func _initialize() -> void:
     _test_floor_rules()
     _test_run_end_rules()
     _test_misc_rules()
+    _test_show_rules()
     _test_profile()
     _test_telemetry()
     if failures == 0:
@@ -40,7 +41,7 @@ func _new_run(lifetime_stats: Dictionary = {}) -> void:
     tracker = Achievements.new_tracker()
     unlocked = {}
     lifetime = lifetime_stats
-    live = {"hp": 12, "max_hp": 12, "ticks": 20, "depth": 1, "level": 1, "outcome": "running",
+    live = {"hp": 12, "max_hp": 12, "clock": 120.0, "depth": 1, "level": 1, "outcome": "running",
         "seed": 1, "run_time": 0.0}
     feed("run_started")
     feed("floor_started", {"depth": 1})
@@ -115,21 +116,21 @@ func _test_first_kill_and_rooms() -> void:
 
 func _test_floor_rules() -> void:
     _new_run()
-    live["ticks"] = 3
+    live["clock"] = 14.0
     live["run_time"] = 200.0
     var ids: Array[String] = feed("floor_cleared", {"depth": 1})
-    check(ids.has("exit_interview") and not ids.has("photo_finish"), "3 ticks is no photo finish")
+    check(ids.has("exit_interview") and not ids.has("photo_finish"), "14 s left is no photo finish")
     check(ids.has("untouchable") and ids.has("no_takebacks"), "flawless, no-revisit floor")
     check(not ids.has("express_elevator"), "200 s floor is not an express")
 
     _new_run()
-    live["ticks"] = 2
+    live["clock"] = 8.0
     feed("room_entered", {"room_id": 2, "kind": "normal", "first_visit": true, "door": true})
     feed("room_entered", {"room_id": 0, "kind": "start", "first_visit": false, "door": true})
     feed("player_damaged", {"amount": 1, "source": "spitting_rat"})
     live["run_time"] = 45.0
     ids = feed("floor_cleared", {"depth": 1})
-    check(ids.has("photo_finish") and ids.has("express_elevator"), "2 ticks, 45 s floor")
+    check(ids.has("photo_finish") and ids.has("express_elevator"), "8 s left, 45 s floor")
     check(not ids.has("untouchable") and not ids.has("no_takebacks"),
         "damage and a revisit block those floor achievements")
     check(feed("floor_started", {"depth": 3}).has("basement_tenant"), "reach floor 3")
@@ -190,6 +191,42 @@ func _test_misc_rules() -> void:
     check(Achievements.compare("rat_scavenger", "contains", "rat"), "contains comparator")
     check(Achievements.compare("victory", "in", ["victory", "escaped"]), "in comparator")
     check(not Achievements.compare(null, ">=", 1), "missing values never pass")
+
+
+## PR 5: the ratings and sponsor challenge achievements.
+func _test_show_rules() -> void:
+    _new_run()
+    check(feed("ratings_tier_changed", {"tier": 2, "previous": 1}).is_empty(), "TRENDING is not prime time")
+    check(feed("ratings_tier_changed", {"tier": 3, "previous": 2}) == ["prime_time"], "MUST-SEE: prime time")
+    check(feed("ratings_tier_changed", {"tier": 4, "previous": 3}) == ["appointment_viewing"],
+        "LEGENDARY: appointment viewing")
+    check(int(tracker["run.peak_tier"]) == 4, "tracker keeps the peak tier")
+    check(feed("combo_changed", {"combo": 9, "multiplier": 2.2}).is_empty()
+        and feed("combo_changed", {"combo": 10, "multiplier": 2.35}) == ["ten_out_of_ten"],
+        "a 10x combo unlocks ten_out_of_ten")
+    check(feed("style_scored", {"kind": "multi_kill", "count": 3}).is_empty()
+        and feed("style_scored", {"kind": "multi_kill", "count": 4}) == ["group_booking"],
+        "a 4-kill multi-kill")
+    check(feed("sponsor_crate_opened", {"kind": "health"}) == ["care_package"], "first sponsor crate")
+    check(feed("challenge_resolved", {"id": "no_damage", "success": false}).is_empty(),
+        "a failed challenge unlocks nothing")
+    check(feed("challenge_resolved", {"id": "combo", "success": true}) == ["sponsored_content"],
+        "a won challenge")
+    var ids: Array[String] = feed("challenge_resolved", {"id": "speed_clear", "success": true})
+    check(ids == ["against_the_clock"], "a won speed clear challenge (%s)" % [ids])
+    for _i in range(2):
+        feed("challenge_resolved", {"id": "melee_only", "success": true})
+    check(int(tracker["run.challenges_won"]) == 4 and not unlocked.has("brand_ambassador"),
+        "4 wins is not yet an ambassador")
+    check(feed("challenge_resolved", {"id": "no_dodge", "success": true}) == ["brand_ambassador"],
+        "5 challenge wins in a run")
+    for _i in range(9):
+        feed("style_scored", {"kind": "close_dodge", "points": 5.0})
+    check(not unlocked.has("matador"), "9 close dodges")
+    check(feed("style_scored", {"kind": "close_dodge", "points": 5.0}) == ["matador"], "10 close dodges")
+    _new_run()
+    check(int(tracker["run.challenges_won"]) == 0 and int(tracker["run.close_dodges"]) == 0,
+        "run counters reset")
 
 
 func _test_profile() -> void:
@@ -259,7 +296,7 @@ func _test_telemetry() -> void:
     check(parsed is Dictionary, "telemetry file is JSON")
     if parsed is Dictionary:
         for key in ["schema_version", "written_at_unix", "seed", "outcome", "summary",
-                "tick_ledger", "room_seconds", "event_counts", "achievements", "announcer_lines"]:
+                "clock_ledger", "room_seconds", "event_counts", "achievements", "announcer_lines"]:
             check(parsed.has(key), "telemetry key " + key)
     check(Telemetry.write_report(report, TELEMETRY_DIR).get_file() == "run-1700000000-5-2.json",
         "same-second reports do not clobber")

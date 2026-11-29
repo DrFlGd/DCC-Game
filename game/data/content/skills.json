@@ -264,7 +264,7 @@
       ],
       "description": "When the floor starts falling apart, so do your inhibitions. You move faster. You think less.",
       "adaptation_type": "original",
-      "synergy_notes": "Clock-runner reward for playing on the edge. Does not grant ticks, only speed."
+      "synergy_notes": "Clock-runner reward for playing on the edge. Does not grant time, only speed."
     }
   ]
 }

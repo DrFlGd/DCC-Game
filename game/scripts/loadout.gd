@@ -61,12 +61,12 @@ static func current(slot: String = "", weapon_id: String = "") -> Array[Dictiona
     return ContentDB.loadout(owned(slot, weapon_id))
 
 
-## Condition inputs for passives (hp, max_hp, ticks, depth, room_kind). No RNG:
+## Condition inputs for passives (hp, max_hp, clock, depth, room_kind). No RNG:
 ## passive effects with a `chance` never switch on, and passives consume no rolls.
 static func passive_context() -> Dictionary:
     var rs: Node = Inventory.run_state()
     return {"db": ContentDB.default_db(), "hp": rs.hp, "max_hp": rs.max_hp,
-        "ticks": rs.ticks, "depth": rs.depth, "room_kind": rs.current_room_kind()}
+        "clock": rs.clock, "depth": rs.depth, "room_kind": rs.current_room_kind()}
 
 
 ## Passive stat and projectile modifiers from every owned record.

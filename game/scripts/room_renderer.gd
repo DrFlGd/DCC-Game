@@ -118,6 +118,8 @@ var rules
 var catalogue: Dictionary = {}
 ## DoorLock node (Wave 2D); null draws every door open.
 var door_lock
+## PR 5: the ShowDirector (falling sponsor crates); null in bare tests.
+var show_director = null
 ## sprite id -> {texture: Texture2D, render: Vector2}, loaded on first use.
 var _sheets: Dictionary = {}
 ## Biome atlas path -> Texture2D, loaded on first use (Wave 3B).
@@ -134,10 +136,17 @@ func setup(player_node, combat_node, collapse_rules, enemy_catalogue: Dictionary
     catalogue = enemy_catalogue
 
 
-## Net tick change (grant - cost) for walking into neighbour `next_id` now.
-static func door_net_ticks(policy, ticks: int, kind: String, first_visit: bool, next_id: int) -> int:
-    var preview: Dictionary = policy.evaluate(ticks, kind, first_visit, next_id)
-    return int(preview["grant"]) - int(preview["cost"])
+## Gameplay rework PR 5: the door preview for neighbour `next_id` of `kind`
+## (CollapsePolicy.door_label: "+8s" for a fight still ahead, "II" paused,
+## "1/2" slowed, "" none). A room counts as cleared once visited with no
+## hostiles left.
+static func door_preview(policy, kind: String, next_id: int) -> String:
+    if policy == null:
+        return ""
+    var state: Dictionary = RunState.room_states.get(next_id, {})
+    var cleared: bool = not state.is_empty() and not Waves.hostiles_remaining(state) \
+        and Waves.pending(state) == 0
+    return policy.door_label(kind, cleared)
 
 
 func _draw() -> void:
@@ -194,6 +203,7 @@ func _draw_room() -> void:
     _draw_destructibles(state.get("destructibles", []))
     _draw_room_features()
     _draw_pickups()
+    _draw_drop_shadows()
 
     var links: Dictionary = room["neighbors"]
     _draw_walls(links)
@@ -485,19 +495,10 @@ func _draw_door(direction: String, next_id: int) -> void:
     _piece(leaf, door_center - door_offset, Vector2(TILE, TILE), rotation, color)
     _piece(leaf, door_center + door_offset, Vector2(TILE, TILE), rotation, color)
     _draw_door_lock(door_center, rotation)
-    var net_ticks: int = door_net_ticks(rules, RunState.ticks, kind,
-        not RunState.visited.has(next_id), next_id)
-    # Wave 2E: red "!" when the door would leave the clock at 0; during grace
-    # entries are free, so the label shows the true change (grants only).
-    var label_color := Color.WHITE
-    var suffix := ""
-    if RunState.ticks <= 0:
-        net_ticks = maxi(0, net_ticks)
-        label_color = Color("#ffb3b3")
-    elif RunState.ticks + net_ticks <= 0:
-        label_color = Color("#ff5a5a")
-        suffix = "!"
-    _text("%s%+d%s" % [direction, net_ticks, suffix], label_pos, 13, label_color)
+    # PR 5: doors cost no time; the label says what the room gives back.
+    var label: String = door_preview(rules, kind, next_id)
+    if label != "":
+        _text(label, label_pos, 11, Color("#9be7a1") if label.begins_with("+") else Color("#9fd3ff"))
 
 
 ## Obstacles block movement and shots, so each sits on a dark footprint of its
@@ -536,6 +537,7 @@ func _draw_actors() -> void:
     _draw_item_overlay()
     if player.invulnerability > 0.0:
         draw_arc(at, 12.0, 0.0, TAU, 24, Color(1, 1, 1, 0.42), 1.0)
+    _draw_falling_crates()
     _draw_fx()
 
 
@@ -789,6 +791,9 @@ func _draw_pickups() -> void:
                 draw_circle(coin, 2.5, Color("#ffd84a"))
                 draw_line(coin + Vector2(0, -1.5), coin + Vector2(0, 1.5), Color("#a5770f"), 1.0)
             continue
+        if id == Pickups.SPONSOR_CRATE:
+            _draw_sponsor_crate(center, 1.0, pulse)
+            continue
         if id == Pickups.HEALTH_ORB:
             draw_circle(center, 5.0 + pulse, Color("#3fd46b", 0.35))
             draw_circle(center, 4.0, Color("#7dff9a"))
@@ -810,6 +815,50 @@ func _draw_pickups() -> void:
         draw_arc(center, 8.0 + pulse * 1.5, 0.0, TAU, 20, Color(color, 0.45), 1.0)
         if int(entry.get("count", 1)) > 1:
             _text(str(int(entry["count"])), center + Vector2(4, -4), 8, Color.WHITE)
+
+
+## PR 5: a sponsor crate (violet box, gold straps and a star) at `center`,
+## scaled by `size`; `pulse` rings it once it has landed.
+func _draw_sponsor_crate(center: Vector2, size: float, pulse: float) -> void:
+    var half := Vector2(7, 6) * size
+    var box := Rect2(center - half, half * 2.0)
+    draw_rect(box, Color("#5b3a9e"))
+    draw_rect(Rect2(box.position, Vector2(box.size.x, 2.0 * size)), Color("#9c7ee8"))
+    draw_rect(box, Color("#ffd86b"), false, 1.0)
+    draw_line(Vector2(center.x, box.position.y), Vector2(center.x, box.end.y), Color("#ffd86b"), 1.5)
+    draw_line(Vector2(box.position.x, center.y), Vector2(box.end.x, center.y), Color("#ffd86b"), 1.0)
+    draw_circle(center, 2.0 * size, Color("#fff4c2"))
+    if pulse >= 0.0:
+        draw_arc(center, 11.0 + pulse * 2.5, 0.0, TAU, 24, Color("#d2b6ff", 0.7), 1.0)
+
+
+## PR 5: the shadow telegraph of each falling sponsor crate: a dark disc that
+## grows and darkens, a gold target ring closing in and a countdown arc.
+func _draw_drop_shadows() -> void:
+    if show_director == null:
+        return
+    for entry in show_director.drops:
+        if int(entry["room_id"]) != RunState.current_room_id:
+            continue
+        var t: float = 1.0 - clampf(float(entry["left"]) / maxf(0.01, float(entry["total"])), 0.0, 1.0)
+        var center: Vector2 = entry["pos"]
+        draw_circle(center, 4.0 + 6.0 * t, Color(0.0, 0.0, 0.0, 0.25 + 0.35 * t))
+        draw_arc(center, 18.0 - 7.0 * t, 0.0, TAU, 28, Color("#ffd86b", 0.5 + 0.5 * t), 1.5)
+        draw_arc(center, 13.0, -PI * 0.5, -PI * 0.5 + TAU * t, 28, Color("#d2b6ff"), 2.0)
+
+
+## PR 5: the crate itself, falling from the ceiling onto its shadow.
+func _draw_falling_crates() -> void:
+    if show_director == null:
+        return
+    for entry in show_director.drops:
+        if int(entry["room_id"]) != RunState.current_room_id:
+            continue
+        var left: float = clampf(float(entry["left"]) / maxf(0.01, float(entry["total"])), 0.0, 1.0)
+        var drop: float = 70.0 * left * left
+        var center: Vector2 = Vector2(entry["pos"]) - Vector2(0, drop)
+        draw_line(center + Vector2(0, -8), center + Vector2(0, -8 - 14.0 * left), Color("#d2b6ff", 0.6), 1.0)
+        _draw_sponsor_crate(center, 1.0, -1.0)
 
 
 ## PR 4: crates (planked boxes), wooden barrels (hooped) and explosive

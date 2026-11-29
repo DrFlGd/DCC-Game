@@ -8,54 +8,65 @@
     "intermission_heal_ratio": 0.5,
     "starting_loadout": ["wpn_crowbar", "wpn_nail_pistol"]
   },
-  "start_ticks": 26,
   "player_speed": 160,
   "collapse": {
-    "default": {
-      "first_entry_cost": 2,
-      "revisit_cost": 0,
-      "first_entry_grant": 0,
-      "clear_refund": 0
-    },
-    "room_types": {
-      "start": {
-        "first_entry_cost": 0
-      },
-      "boss": {
-        "first_entry_cost": 3
-      },
-      "guild_hall": {
-        "first_entry_cost": 0,
-        "first_entry_grant": 3
-      },
-      "exit": {
-        "first_entry_cost": 1
-      },
-      "treasure": {
-        "first_entry_cost": 2
-      },
-      "elite": {
-        "first_entry_cost": 3,
-        "clear_grant": 1
-      },
-      "trap": {
-        "first_entry_cost": 1
-      },
-      "shrine": {
-        "first_entry_cost": 1
-      },
-      "challenge": {
-        "first_entry_cost": 2
-      },
-      "secret": {
-        "first_entry_cost": 0
+    "_doc": "Gameplay rework PR 5 (COLLAPSE_SYSTEM.md): the collapse clock is real time in seconds. `clock` sets the floor's starting time (from the mandatory route and the room pace), the room rates (paused or slowed), the time bought back by clears and the low-time thresholds. `route` and `budget` are the generator's route weights and feasibility checks only (special rooms off the main route, the guild hall reachable); they never touch the clock.",
+    "route": {
+      "_doc": "Generator-only route weights (the PR 4 tick costs, renamed): the cheapest start -> boss -> exit route by these weights is the floor's mandatory route.",
+      "weights": {
+        "default": 2,
+        "start": 0,
+        "boss": 3,
+        "guild_hall": 0,
+        "exit": 1,
+        "treasure": 2,
+        "elite": 3,
+        "trap": 1,
+        "shrine": 1,
+        "challenge": 2,
+        "secret": 0
       }
     },
     "budget": {
       "min_slack": 3,
       "slack_ratio": 0.25,
-      "max_start_ticks": 70,
+      "max_route_budget": 70,
       "guild_max_ratio": 0.5
+    },
+    "clock": {
+      "_doc": "start = round_up(route_factor x sum over the route (pace(kind, depth) + transit_seconds) + slack_seconds + slack_per_room x visible rooms, round_to). pace(kind, depth) = base + per_depth x (depth - 1) from ENCOUNTER_RULES 3.2. Room rates multiply the drain (0 = paused). Gains are seconds bought back.",
+      "pace": {
+        "default": [22, 4],
+        "normal": [22, 4],
+        "elite": [33, 6],
+        "challenge": [33, 6],
+        "boss": [45, 8],
+        "exit": [0, 0]
+      },
+      "transit_seconds": 4,
+      "route_factor": 1.15,
+      "slack_seconds": 20,
+      "slack_per_room": 2,
+      "round_to": 5,
+      "max_start_seconds": 600,
+      "room_rates": {
+        "default": 1.0,
+        "start": 0.0,
+        "guild_hall": 0.0,
+        "shrine": 0.5
+      },
+      "gains": {
+        "room_clear": {
+          "default": 8,
+          "elite": 15,
+          "challenge": 15,
+          "boss": 0
+        },
+        "wave_clear": 2,
+        "secret_found": 10
+      },
+      "amber_seconds": 60,
+      "low_seconds": [30, 10]
     },
     "grace": {
       "seconds": 10,
@@ -141,7 +152,7 @@
     "drain_plate": {
       "radius": 9,
       "telegraph": 0.6,
-      "ticks": 1,
+      "seconds": 8,
       "duration": 0.2
     },
     "trap_plates": {
@@ -164,15 +175,14 @@
   },
   "interaction": {
     "radius": 26,
-    "shrine_ticks": 2,
     "shrine_heal_ratio": 0.5
   },
   "shrine": {
     "_doc": "Gameplay rework PR 4: a shrine offers `offers` of these trade-offs (seeded per shrine; tithe only with at least tithe.min_credits credits) plus walking away. Pacts are hidden passive items tagged no_loot (items.json).",
     "offers": 2,
     "blood_pact": {"item": "itm_pact_blood"},
-    "borrowed_time": {"ticks": 3, "hp_cost_ratio": 0.3},
-    "tithe": {"credit_ratio": 0.5, "min_credits": 8, "ticks": 1},
+    "borrowed_time": {"seconds": 30, "hp_cost_ratio": 0.3},
+    "tithe": {"credit_ratio": 0.5, "min_credits": 8, "seconds": 10},
     "cursed_gift": {"table": "treasure_room", "item": "itm_pact_curse"}
   },
   "challenge": {

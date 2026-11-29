@@ -37,7 +37,7 @@ func _run() -> void:
     events.player_damaged.connect(func(a, s): _record("player_damaged", [a, s]))
     events.player_healed.connect(func(a): _record("player_healed", [a]))
     events.player_died.connect(func(c): _record("player_died", [c]))
-    events.ticks_changed.connect(func(b, a, r): _record("ticks_changed", [b, a, r]))
+    events.clock_changed.connect(func(b, a, r): _record("clock_changed", [b, a, r]))
     events.stats_changed.connect(func(s): _record("stats_changed", [s]))
     events.run_ended.connect(func(o, s): _record("run_ended", [o, s]))
 
@@ -49,7 +49,8 @@ func _run() -> void:
     check(seen["run_started"] == [[777]], "run_started emitted with seed")
     check(rs.seed == 777 and rs.rng.seed == 777, "seed and combat RNG set")
     check(rs.depth == 1 and rs.outcome == "running" and not rs.boss_defeated, "fresh run flags")
-    check(rs.ticks == int(rs.config["start_ticks"]), "ticks from config")
+    check(rs.clock == float(rs.config["collapse"]["clock"]["slack_seconds"]) and rs.show.is_empty(),
+        "clock from config until the first floor sets it; show state reset")
     check(rs.xp == 0 and rs.level == 1 and rs.pending_stat_points == 0, "fresh progression")
     check(rs.ability_scores == rs.config["player_ability_scores"], "scores from config")
     check(rs.hp == rs.max_hp and rs.max_hp == 12 and rs.ac == 12 and rs.proficiency == 2,
@@ -107,18 +108,24 @@ func _run() -> void:
     check(seen["player_damaged"] == [[5, "rat"], [999, "boss"]], "player_damaged payloads")
     check(int(rs.telemetry["damage_taken"]) == 1004, "damage_taken telemetry")
 
-    # Ticks: ledger entries and free-form changes.
+    # Clock (PR 5, seconds): one-step changes and the real-time drain.
     rs.start_run(5)
+    rs.reset_for_floor(1, 100.0)
     seen.clear()
-    rs.apply_tick_entry({"after": 24, "cost": 2, "grant": 0, "reason": "normal first entry"})
-    rs.apply_tick_entry({"after": 24, "cost": 0, "grant": 0, "reason": "normal revisit"})
-    check(rs.ticks == 24 and rs.tick_ledger.size() == 2, "ledger applied")
-    check(seen["ticks_changed"] == [[26, 24, "normal first entry"]],
-        "ticks_changed only when the value changes")
-    rs.add_ticks(3, "shrine")
-    rs.add_ticks(-100, "curse")
-    check(rs.ticks == 0, "add_ticks clamps at zero")
-    check(int(rs.telemetry["ticks_spent"]) == 2 + 27, "ticks_spent counts costs and actual drains")
+    check(rs.clock == 100.0 and rs.floor_budget == 100.0 and rs.clock_ledger.is_empty(),
+        "reset_for_floor sets the floor's clock")
+    check(is_equal_approx(rs.add_time(8.0, "room_clear"), 8.0) and rs.clock == 108.0, "add_time gains")
+    check(rs.add_time(0.0, "nothing") == 0.0 and rs.clock_ledger.size() == 1, "no-op adds nothing")
+    check(seen["clock_changed"] == [[100.0, 108.0, "room_clear"]], "clock_changed(before, after, reason)")
+    check(is_equal_approx(rs.drain_clock(0.5), 107.5) and _count("clock_changed") == 1,
+        "drain_clock is silent")
+    rs.add_time(-500.0, "curse")
+    check(rs.clock == 0.0 and rs.drain_clock(1.0) == 0.0, "the clock clamps at zero")
+    check(is_equal_approx(float(rs.telemetry["time_spent"]), 0.5 + 107.5)
+        and is_equal_approx(float(rs.telemetry["time_earned"]), 8.0),
+        "time_spent counts drains and losses, time_earned gains")
+    check(rs.clock_ledger.size() == 2 and String(rs.clock_ledger[1]["source"]) == "curse"
+        and is_equal_approx(float(rs.clock_ledger[1]["amount"]), -107.5), "ledger records actual changes")
 
     # Telemetry listens to the bus.
     events.enemy_killed.emit("rat_scavenger", 25, Vector2.ZERO)
@@ -144,7 +151,7 @@ func _run() -> void:
     check(rs.floor_seed(1) == 5 and rs.floor_seed(2) != 5, "depth 1 keeps run seed")
     var summary: Dictionary = rs.end_run("victory")
     check(rs.outcome == "victory" and summary["outcome"] == "victory", "end_run sets outcome")
-    for key in ["seed", "depth", "outcome", "level", "xp", "hp", "max_hp", "ticks",
+    for key in ["seed", "depth", "outcome", "level", "xp", "hp", "max_hp", "clock", "show",
             "rooms_visited", "boss_defeated", "inventory", "skills", "cause", "floors",
             "target_depth", "floor_budget"] + rs.TELEMETRY_KEYS:
         check(summary.has(key), "summary has " + key)
@@ -154,5 +161,5 @@ func _run() -> void:
     check(_count("run_ended") == 1 and seen["run_ended"][0][0] == "victory", "run_ended emitted")
 
     if failures == 0:
-        print("PASS: RunState start_run, XP/level-up, allocation, damage/heal clamps, ticks, telemetry, summary")
+        print("PASS: RunState start_run, XP/level-up, allocation, damage/heal clamps, clock, telemetry, summary")
     quit(1 if failures > 0 else 0)

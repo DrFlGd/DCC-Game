@@ -35,6 +35,7 @@ const EffectRunner = preload("res://scripts/effect_runner.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Waves = preload("res://scripts/waves.gd")
+const ShowRules = preload("res://scripts/show/show_rules.gd")
 
 ## The starting nail pistol's numbers (weapons.json is the source of truth;
 ## gameplay rework PR 3: 380 px/s over 600 px, every shot that touches lands).
@@ -93,6 +94,10 @@ var props = null
 var last_player_target := ""
 ## Hit feedback state (fx.gd); RoomRenderer draws it, Game honours its hit-stop.
 var fx = Fx.new()
+## PR 5: dodge rolls started this run and the roll that last scored a close
+## dodge (one per roll).
+var _dodge_serial := 0
+var _close_dodge_serial := -1
 ## Seconds of hit-stop left (the simulation freezes while > 0). Alias of fx.hitstop.
 var hitstop: float:
     get:
@@ -167,8 +172,8 @@ func clear_hazards() -> void:
 
 
 ## Steps every hazard and applies its hits: flat damage through apply_damage()
-## (i-frames skip the crawler inside hazards.gd) and tick drains through
-## RunState.add_ticks(-n, source).
+## (i-frames skip the crawler inside hazards.gd) and clock drains (PR 5:
+## seconds) through RunState.add_time(-seconds, source).
 func update_hazards(delta: float) -> void:
     if hazards.is_empty():
         return
@@ -185,8 +190,8 @@ func update_hazards(delta: float) -> void:
                     "damage_type": String(hit["entry"].get("damage_type", "physical"))})
             elif status != "" and RunState.hp > 0:
                 StatusSystem.apply_default("player", status, source)
-            if int(hit["ticks"]) > 0:
-                RunState.add_ticks(-int(hit["ticks"]), source)
+            if float(hit["seconds"]) > 0.0:
+                RunState.add_time(-float(hit["seconds"]), source)
         elif int(hit["target"]["hp"]) > 0:
             apply_damage(hit["target"], int(hit["damage"]), {"source": source,
                 "damage_type": String(hit["entry"].get("damage_type", "physical"))})
@@ -461,6 +466,9 @@ func hit_enemy(index: int, to_hit: int, die: int, damage_bonus: int,
 func hit_player(to_hit: int, die: int, damage_bonus: int, source: String = "enemy",
         damage_mult: float = 1.0, extra: Dictionary = {}) -> bool:
     if player.is_invulnerable():
+        # PR 5: an attack eaten by dodge i-frames is a close dodge (ratings).
+        if player.dodge_iframes > 0.0:
+            _close_dodge(source)
         return false
     var roll: Dictionary = resolve_hit(RunState.rng, to_hit, RunState.ac, die, damage_bonus,
         int(feel.get("hit", {}).get("enemy_crit_range", 1)))
@@ -599,7 +607,8 @@ static func kill_flavour(foe: Dictionary, context: Dictionary) -> Dictionary:
         "room_id": int(RunState.current_room_id),
         "wave": int(foe.get("wave", 0)), "slot": String(context.get("slot", "")),
         "weapon_id": String(context.get("weapon_id", "")), "elite": String(foe.get("elite", "")) != "",
-        "boss": bool(foe.get("boss", false))}
+        "boss": bool(foe.get("boss", false)), "critical": bool(context.get("critical", false)),
+        "overkill": maxi(0, -int(foe.get("hp", 0))), "max_hp": int(foe.get("max_hp", 1))}
 
 
 ## True for damage from the room itself: explosive props ("env:"), trap
@@ -743,6 +752,13 @@ func update_projectiles(delta: float) -> void:
                             "effects": bullet.get("effects", [])})
                     collided = struck.size() > int(bullet.get("pierce", 0))
                     break
+        elif player.dodge_iframes > 0.0 and not bool(bullet.get("grazed", false)) \
+                and position.distance_to(player.world_position) < Player.RADIUS + HIT_SLOP \
+                + float(ShowRules.default_config().get("style", {}).get("close_dodge_radius", 14.0)) \
+                and position.distance_to(player.world_position) >= Player.RADIUS + HIT_SLOP:
+            # PR 5: a shot that whistles past a rolling crawler is a close dodge.
+            bullet["grazed"] = true
+            _close_dodge(String(bullet.get("source", "enemy")))
         elif position.distance_to(player.world_position) < Player.RADIUS + HIT_SLOP:
             hit_player(int(bullet["attack_bonus"]), int(bullet["die"]), int(bullet["bonus"]),
                 String(bullet.get("source", "enemy")), float(bullet.get("mult", 1.0)),
@@ -1060,11 +1076,20 @@ func _apply_knockback(target, context: Dictionary, definition: Dictionary = {}) 
 ## length as dodge i-frames, so content conditions and the HUD can see it),
 ## then loadout `on_dodge` effects fire.
 func on_player_dodged(direction: Vector2) -> void:
+    _dodge_serial += 1
     Events.dodged.emit(direction)
     var window: float = float(player.dodge_settings.get("iframes", 0.0)) if player != null else 0.0
     if window > 0.0:
         StatusSystem.apply("player", {"status": "evasive", "duration": window}, "dodge")
     EffectRunner.fire(self, "on_dodge", {"direction": direction})
+
+
+## PR 5: at most one close dodge per roll (Events.close_dodge feeds the ratings).
+func _close_dodge(source: String) -> void:
+    if _close_dodge_serial == _dodge_serial:
+        return
+    _close_dodge_serial = _dodge_serial
+    Events.close_dodge.emit(source)
 
 
 ## Movement speed multiplier for the attack in progress (COMBAT_AND_RPG §3):

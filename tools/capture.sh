@@ -4,7 +4,7 @@
 # game under Xvfb with Godot's OpenGL renderer (llvmpipe is enough; no GPU).
 #
 # Usage (from anywhere):
-#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens|rooms] [--room KIND]
+#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens|rooms|show] [--room KIND]
 #                    [--clip-frames N] [--web]
 #
 #   --seed N         run seed (default 5150)
@@ -13,7 +13,8 @@
 #   --set NAME       moments (default): 01-title, 02-first-room, 03-combat,
 #                    04-pause, 05-level-up; readme: the four README shots;
 #                    screens: every menu and overlay, plus 150 % text;
-#                    rooms: one shot per PR 4 room kind and feature
+#                    rooms: one shot per PR 4 room kind and feature;
+#                    show: the PR 5 show layer (ratings, drops, challenge, clock)
 #   --room KIND      with --set rooms: only challenge, shrine, trap, elite,
 #                    secret, explosive, reward or waves
 #   --clip-frames N  also save N frames of the fight (every second frame) to

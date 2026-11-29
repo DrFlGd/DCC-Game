@@ -65,6 +65,17 @@ var max_hp := 12
 var ac := 12
 var proficiency := 2
 var pending_stat_points := 0
+## Gameplay rework PR 6: level-up perk picks still to make (one per level
+## gained; Game opens the 1-of-3 card screen while > 0) and the rerolls used
+## on the current pick.
+var pending_perk_picks := 0
+var perk_rerolls_used := 0
+## PR 6 build trackers (BuildSystem keeps them): kill_streak (kills less than
+## perks.kill_streak_window s apart; taking damage ends it), streak_timer,
+## calm (seconds without dealing or taking damage), shots (single shots
+## fired, for Closing Argument), dash_serial and synergies (active ids).
+## Reset per run.
+var build: Dictionary = {}
 var boss_defeated := false
 ## "running", "victory", "collapsed", "defeated" or "abandoned".
 ## ("escaped" was the single-floor prototype's success outcome; no longer used.)
@@ -178,6 +189,9 @@ func start_run(new_seed: int) -> void:
     show = {}
     xp = 0
     pending_stat_points = 0
+    pending_perk_picks = 0
+    perk_rerolls_used = 0
+    build = {}
     ability_scores = config.get("player_ability_scores", RPG.player_base_scores()).duplicate(true)
     sync_progression()
     hp = max_hp
@@ -350,8 +364,11 @@ func count(key: String, amount: int = 1) -> void:
 
 
 ## Adds XP; emits `xp_gained`, then `level_up` once per award that crosses one or
-## more thresholds (stat points and skill points for every level gained are
-## banked; `skills.points_per_level` skill points per level, default 1).
+## more thresholds. Gameplay rework PR 6: each level gained raises two
+## abilities by 1 at once (auto_stat_growth) and banks one perk pick
+## (pending_perk_picks; level_up's second argument). Stat points
+## (`stat_points_per_level`) and skill points (`skills.points_per_level`) are
+## 0 by default now and stay only as tunables.
 func award_xp(amount: int) -> void:
     var gained: int = maxi(0, amount)
     var prior_level: int = level
@@ -362,12 +379,64 @@ func award_xp(amount: int) -> void:
     if level > prior_level:
         hp = mini(max_hp, hp + (max_hp - old_max))
         var earned_levels: int = level - prior_level
-        pending_stat_points += earned_levels * maxi(0, int(config.get("stat_points_per_level", 2)))
+        pending_stat_points += earned_levels * maxi(0, int(config.get("stat_points_per_level", 0)))
         var skill_gain: int = earned_levels * maxi(0, int(config.get("skills", {}).get(
-            "points_per_level", 1)))
+            "points_per_level", 0)))
         skill_points += skill_gain
         skill_points_earned += skill_gain
-        Events.level_up.emit(level, pending_stat_points)
+        for gained_level in range(prior_level + 1, level + 1):
+            auto_stat_growth(gained_level)
+        pending_perk_picks += earned_levels
+        Events.level_up.emit(level, pending_perk_picks)
+
+
+## PR 6: the abilities that rise by 1 when the crawler reaches `for_level`
+## (`perks.auto_stats`, cycled from level 2), capped at stat_score_cap.
+func auto_stat_names(for_level: int) -> Array:
+    var cycle: Array = config.get("perks", {}).get("auto_stats", [])
+    if cycle.is_empty() or for_level < 2:
+        return []
+    return Array(cycle[(for_level - 2) % cycle.size()])
+
+
+## PR 6: applies auto_stat_names(for_level): +1 each (cap stat_score_cap);
+## a CON rise heals by the max-HP gain. Emits stats_changed when a score moved.
+func auto_stat_growth(for_level: int) -> Dictionary:
+    var cap: int = int(config.get("stat_score_cap", 20))
+    var raised: Dictionary = {}
+    for ability in auto_stat_names(for_level):
+        var name: String = String(ability)
+        if int(ability_scores.get(name, 10)) < cap:
+            ability_scores[name] = int(ability_scores.get(name, 10)) + 1
+            raised[name] = 1
+    if not raised.is_empty():
+        var old_max: int = max_hp
+        sync_progression()
+        hp = mini(max_hp, hp + maxi(0, max_hp - old_max))
+        Events.stats_changed.emit(ability_scores.duplicate(true))
+    return raised
+
+
+## PR 6: adds a level-up stat package ({"STR": 2, "CON": 1}), capped at
+## stat_score_cap. Returns the points actually added per ability.
+func apply_stat_package(package: Dictionary) -> Dictionary:
+    var cap: int = int(config.get("stat_score_cap", 20))
+    var added: Dictionary = {}
+    for key in package.keys():
+        var name: String = String(key)
+        if not RPG.ABILITIES.has(name):
+            continue
+        var before: int = int(ability_scores.get(name, 10))
+        var after: int = mini(cap, before + maxi(0, int(package[key])))
+        if after > before:
+            ability_scores[name] = after
+            added[name] = after - before
+    if not added.is_empty():
+        var old_max: int = max_hp
+        sync_progression()
+        hp = mini(max_hp, hp + maxi(0, max_hp - old_max))
+        Events.stats_changed.emit(ability_scores.duplicate(true))
+    return added
 
 
 ## Applies a staged level-up allocation. Returns false (and changes nothing) if
@@ -510,7 +579,7 @@ func progression_context() -> Dictionary:
         "hp": hp, "max_hp": max_hp, "ac": ac, "proficiency": proficiency,
         "melee_bonus": RPG.attack_bonus(ability_scores, "STR", level),
         "ranged_bonus": RPG.attack_bonus(ability_scores, "DEX", level),
-        "skill_points": skill_points
+        "skill_points": skill_points, "perk_picks": pending_perk_picks
     }
 
 

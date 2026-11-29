@@ -21,8 +21,8 @@ extends Node2D
 ## roll (try_dodge), stamina regen, attack movement penalties and hit-stop
 ## (Combat.advance_feedback freezes the simulation).
 ## Wave 2F adds SkillSystem (skill_system.gd: skill points, learning, the two
-## active-skill slots and cooldowns); Game routes `use_skill_1/2`, the frame
-## step and CharacterMenu's skill requests to it.
+## active-skill slots and cooldowns); Game routes `ability_1/2` (PR 6: skills
+## or the active item), the frame step and CharacterMenu's skill requests to it.
 ## Wave 3C (input and accessibility): saved control overrides are applied at
 ## boot before the title screen; every frame the aim source is resolved
 ## (right stick, mouse or movement; Player.update_aim) and every input event
@@ -70,6 +70,9 @@ const RoomServices = preload("res://scripts/room_services.gd")
 const FloorMap = preload("res://scripts/ui/floor_map.gd")
 const Announcer = preload("res://scripts/ui/announcer.gd")
 const ItemSystem = preload("res://scripts/item_system.gd")
+const BuildSystem = preload("res://scripts/build_system.gd")
+const PerkOffers = preload("res://scripts/content/perk_offers.gd")
+const Synergies = preload("res://scripts/content/synergies.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const ContentDB = preload("res://scripts/content/content_db.gd")
 const DoorLock = preload("res://scripts/door_lock.gd")
@@ -116,7 +119,9 @@ var announcer: Announcer
 var door_lock: DoorLock
 ## Skills and active abilities (Wave 2F).
 var skills: SkillSystem
-## use_skill_N held last frame (press-edge latch for the slot actions).
+## PR 6: per-frame perk mechanics (orbitals, streaks, magnet, synergies).
+var builds: BuildSystem
+## ability_N held last frame (press-edge latch for the slot actions).
 var _skill_held: Array = [false, false]
 ## Sound effects, ambience and music on the Events bus (Wave 3A, audio.gd).
 var audio: Audio
@@ -186,12 +191,15 @@ func _ready() -> void:
     show_director.setup(self)
     skills = _ensure_child("SkillSystem", SkillSystem) as SkillSystem
     skills.setup(self)
+    builds = _ensure_child("BuildSystem", BuildSystem) as BuildSystem
+    builds.setup(self)
     renderer.setup(player, combat, null, catalogue)
     renderer.door_lock = door_lock
     renderer.show_director = show_director
     _relayout()
     character_menu.current_resolution = get_window().size
-    character_menu.allocation_confirmed.connect(_confirm_stat_allocation)
+    character_menu.perk_picked.connect(_on_perk_picked)
+    character_menu.perk_reroll_requested.connect(_on_perk_reroll)
     character_menu.resume_requested.connect(_on_resume_game)
     character_menu.resolution_requested.connect(_apply_resolution)
     character_menu.settings_requested.connect(open_settings)
@@ -493,6 +501,9 @@ func _physics_process(delta: float) -> void:
         props.update(step)
     if state == State.RUNNING:
         items.update(step)
+    # PR 6: kill streak, calm, orbitals, dash hits and the magnet.
+    if state == State.RUNNING:
+        builds.update(step)
     if state == State.RUNNING:
         services.update(step)
     # PR 5: the ratings meter, falling sponsor crates and the challenge timer.
@@ -608,17 +619,11 @@ func _unhandled_input(event: InputEvent) -> void:
         if state == State.RUNNING and not items.try_interact():
             services.try_interact()
         return
-    # Wave 2B: active item, selected consumable, belt cycling.
-    if state == State.RUNNING:
-        if event.is_action_pressed("use_item"):
-            items.use_active()
-            return
-        if event.is_action_pressed("use_consumable"):
-            items.use_consumable()
-            return
-        if event.is_action_pressed("next_consumable"):
-            items.next_consumable()
-            return
+    # Wave 2B / PR 6: the one consumable button (the active item lives in an
+    # ability slot, polled with the skills in _physics_process).
+    if state == State.RUNNING and event.is_action_pressed("use_consumable"):
+        items.use_consumable()
+        return
     # R / N restart mid-run and on the summary (muscle memory), not on the
     # title or intermission screens.
     if state != State.RUNNING and state != State.SUMMARY:
@@ -666,6 +671,7 @@ func _character_context() -> Dictionary:
     context["window_size"] = get_window().size
     context["inventory"] = Inventory.describe()
     context["skills"] = SkillSystem.describe()
+    context["synergies"] = Synergies.describe(RunState.inventory.get("passives", []))
     return context
 
 
@@ -693,13 +699,111 @@ func _on_enemy_killed(definition_id: String, xp: int, _position: Vector2) -> voi
         Events.say("Boss defeated! +%d XP | Exit unlocked." % xp, "progression")
 
 
-func _on_level_up(level: int, pending_points: int) -> void:
-    Events.say("LEVEL UP! Level %d — %d ability points available." % [level, pending_points],
-        "progression")
-    if pending_points > 0 or RunState.skill_points > 0:
-        character_menu.show_level_up(RunState.ability_scores, _character_context(),
-            pending_points, int(RunState.config.get("stat_score_cap", 20)))
+## PR 6: a level-up raises two abilities by itself (RunState) and queues a
+## pick 1 of 3; the overlay opens at once and freezes the run.
+func _on_level_up(level: int, pending_picks: int) -> void:
+    var grown: PackedStringArray = []
+    for ability in RunState.auto_stat_names(level):
+        grown.append("+1 %s" % String(ability))
+    Events.say("LEVEL UP! Level %d (%s). Pick a card." % [level, " ".join(grown)], "progression")
+    if pending_picks > 0 and character_menu.mode != "level_up":
+        show_perk_offer()
+
+
+## The level a waiting pick belongs to (the oldest pending level first).
+func perk_offer_level() -> int:
+    return RunState.level - maxi(1, RunState.pending_perk_picks) + 1
+
+
+## PerkOffers state for the current pick (also used by tools/room_pace.gd).
+func perk_offer_state() -> Dictionary:
+    var learnable: Array = []
+    for entry in SkillSystem.describe()["skills"]:
+        var check: Dictionary = SkillSystem.can_learn(String(entry["id"]))
+        if bool(check["ok"]) or String(check["reason"]) == "points":
+            learnable.append(entry)
+    return {"run_seed": RunState.seed, "level": perk_offer_level(), "depth": RunState.depth,
+        "reroll": RunState.perk_rerolls_used, "passives": RunState.inventory.get("passives", []),
+        "skills": learnable, "scores": RunState.ability_scores,
+        "score_cap": int(RunState.config.get("stat_score_cap", 20))}
+
+
+## The cards of the current pick.
+func current_perk_offer() -> Array:
+    return PerkOffers.offer(ContentDB.default_db(), PerkOffers.rules_of(RunState.config),
+        perk_offer_state())
+
+
+## Opens (or refreshes) the level-up pick for the oldest waiting level.
+func show_perk_offer() -> void:
+    if RunState.pending_perk_picks <= 0:
+        return
+    var rules: Dictionary = PerkOffers.rules_of(RunState.config)
+    var cost: int = PerkOffers.reroll_cost(rules, RunState.depth)
+    var left: int = maxi(0, int(rules.get("rerolls_per_level", 1)) - RunState.perk_rerolls_used)
+    var grown: PackedStringArray = []
+    for ability in RunState.auto_stat_names(perk_offer_level()):
+        grown.append("+1 %s" % String(ability))
+    var info := {"level": perk_offer_level(), "growth": " ".join(grown) + (" (automatic)"
+        if not grown.is_empty() else ""), "picks_left": RunState.pending_perk_picks,
+        "reroll_cost": cost, "rerolls_left": left, "credits": Inventory.credits(),
+        "can_reroll": left > 0 and Inventory.credits() >= cost}
+    character_menu.show_perk_pick(current_perk_offer(), info, _character_context())
+    if state != State.LEVEL_UP:
         _change_state(State.LEVEL_UP)
+
+
+## Applies a level-up card: a perk joins the passives, a stat package raises
+## the scores, a skill card learns one free rank. Returns false when the card
+## could not be applied (the pick stays open).
+func apply_perk_card(card: Dictionary) -> bool:
+    var id: String = String(card.get("id", ""))
+    match String(card.get("kind", "")):
+        "perk":
+            if not bool(Inventory.acquire(id)["ok"]):
+                return false
+        "stats":
+            RunState.apply_stat_package(card.get("package", {}))
+        "skill":
+            if not bool(SkillSystem.learn_free(id)["ok"]):
+                return false
+        _:
+            return false
+    Events.perk_chosen.emit(String(card["kind"]), id)
+    return true
+
+
+func _on_perk_picked(index: int) -> void:
+    if character_menu.mode != "level_up" or RunState.pending_perk_picks <= 0:
+        return
+    var offer: Array = current_perk_offer()
+    if index < 0 or index >= offer.size() or not apply_perk_card(offer[index]):
+        return
+    var card: Dictionary = offer[index]
+    RunState.pending_perk_picks -= 1
+    RunState.perk_rerolls_used = 0
+    RunState.count("perks_picked")
+    Events.say("Picked %s." % String(card.get("name", "")), "progression")
+    if RunState.pending_perk_picks > 0:
+        show_perk_offer()
+        return
+    character_menu.close_menu()
+    _change_state(State.RUNNING)
+
+
+## One reroll per level-up, paid in credits (PerkOffers.reroll_cost).
+func _on_perk_reroll() -> bool:
+    if character_menu.mode != "level_up":
+        return false
+    var rules: Dictionary = PerkOffers.rules_of(RunState.config)
+    if RunState.perk_rerolls_used >= int(rules.get("rerolls_per_level", 1)):
+        return false
+    if not Inventory.spend_credits(PerkOffers.reroll_cost(rules, RunState.depth)):
+        return false
+    RunState.perk_rerolls_used += 1
+    Events.say("Rerolled the level-up cards.", "progression")
+    show_perk_offer()
+    return true
 
 
 func _on_player_died(cause: String) -> void:
@@ -709,21 +813,6 @@ func _on_player_died(cause: String) -> void:
 func _on_abandon() -> void:
     if state == State.PAUSED:
         _end_run("abandoned", "RUN ABANDONED. R = retry, N = new seed.", "abandoned")
-
-
-func _confirm_stat_allocation(changes: Dictionary) -> void:
-    if character_menu.mode != "level_up":
-        return
-    if not RunState.apply_stat_allocation(changes):
-        push_warning("Invalid level-up stat point allocation")
-        return
-    character_menu.close_menu()
-    _change_state(State.RUNNING)
-    var banked: String = "" if RunState.skill_points <= 0 else \
-        "  |  %d skill point%s banked (%s > Skills)" % [RunState.skill_points,
-            "" if RunState.skill_points == 1 else "s", InputBindings.hint("pause")]
-    Events.say("Level %d stats confirmed. HP %d/%d  AC %d%s" % [
-        RunState.level, RunState.hp, RunState.max_hp, RunState.ac, banked], "progression")
 
 
 ## CharacterMenu skill pick (level-up overlay or pause Skills page): learns

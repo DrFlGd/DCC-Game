@@ -1,14 +1,17 @@
 extends CanvasLayer
 ## Modal UI; gameplay is frozen by Game (LEVEL_UP / PAUSED states) while this
 ## overlay is visible. Scores and context come from RunState via game.gd.
-## Esc toggles pause; level-up must be allocated before combat resumes.
-## Wave 2F: the level-up overlay also lists every skill (context["skills"],
-## SkillSystem.describe(), passed in by Game so this script stays
-## autoload-free). A pick emits skill_learn_requested and Game answers with
-## update_context(). Confirm needs every ability point staged and every skill
-## point spent, unless nothing is learnable; "Save for later" banks skill
-## points. The pause menu's Skills page lists learned skills, slot bindings
-## and banked points, and spends them the same way.
+## Esc toggles pause; a level-up card must be picked before combat resumes.
+## Gameplay rework PR 6: the level-up overlay (mode "level_up") is a pick 1 of
+## 3 (show_perk_pick: cards from PerkOffers via Game). Each card shows its
+## kind and rarity colour, name, build tags, effect lines, the stack it
+## brings and a synergy hint ("COMPLETES: Powder Keg" / "TOWARD: ..."). A
+## pick emits perk_picked(index); the reroll button emits
+## perk_reroll_requested (Game spends the credits and re-offers). The stat
+## allocation screen is gone: stats rise by themselves (RunState
+## auto_stat_growth). The pause menu's Skills page lists learned skills and
+## binds actives to the two ability slots (the active item lives there too);
+## banked skill points (none by default any more) are spent there.
 ## Wave 3C: fully gamepad / keyboard operable. Every page focuses a control
 ## when it opens; B (ui_cancel that is not `pause`) goes back to the overview
 ## or resumes from it; a focused list (achievements, inventory) scrolls with
@@ -16,7 +19,10 @@ extends CanvasLayer
 ## black and white in high contrast, and key names come from the live bindings
 ## for the last-used device (InputBindings).
 signal resume_requested
-signal allocation_confirmed(changes: Dictionary)
+## PR 6 level-up: card `index` of the current offer was picked.
+signal perk_picked(index: int)
+## PR 6 level-up: the reroll button (Game checks the cost and the limit).
+signal perk_reroll_requested
 signal resolution_requested(size: Vector2i)
 ## Pause -> Settings: Game opens the shared settings screen above this menu.
 signal settings_requested
@@ -34,14 +40,22 @@ const Profile = preload("res://scripts/core/profile.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Accessibility = preload("res://scripts/core/accessibility.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
-## Skill slot actions (SkillSystem.SLOT_ACTIONS), for live key names.
-const SLOT_ACTIONS := ["use_skill_1", "use_skill_2"]
+## Ability slot actions (SkillSystem.SLOT_ACTIONS), for live key names.
+const SLOT_ACTIONS := ["ability_1", "ability_2"]
 ## Pixels one up / down press scrolls a focused list.
 const SCROLL_STEP := 48
 ## Kept as an alias so callers and tests can keep using CharacterMenu's name;
 ## the list itself lives in settings.gd.
 const RESOLUTION_PRESETS = Settings.RESOLUTION_PRESETS
-const SLOT_KEYS := ["Z", "X"]
+const SLOT_KEYS := ["Q", "F"]
+## PR 6 card colours by rarity (Inventory.RARITY_COLORS) and by card kind.
+const RARITY_COLORS := {"common": Color("#d4d4d4"), "uncommon": Color("#6fd36f"),
+    "rare": Color("#5aa8ff"), "epic": Color("#c77dff"), "legendary": Color("#ffb347"),
+    "sponsored": Color("#ff7ad9")}
+const KIND_LABELS := {"perk": "PERK", "stats": "STAT PACKAGE", "skill": "SKILL RANK"}
+const SYNERGY_HINT := Color("#7dffd4")
+const CARD_WIDTH := 172.0
+const CARD_HEIGHT := 206.0
 const ABILITY_NAMES := {
     "STR": "Strength", "DEX": "Dexterity", "CON": "Constitution",
     "INT": "Intelligence", "WIS": "Wisdom", "CHA": "Charisma"
@@ -51,9 +65,10 @@ var mode := "closed"
 var page := "overview"
 var scores: Dictionary = {}
 var context: Dictionary = {}
-var staged: Dictionary = {}
-var point_pool := 0
-var score_cap := 20
+## PR 6 level-up offer: the cards and {level, growth, picks_left,
+## reroll_cost, can_reroll, rerolls_left, credits}.
+var cards: Array = []
+var offer_info: Dictionary = {}
 var selected_resolution := Settings.DEFAULT_RESOLUTION
 var current_resolution := Settings.DEFAULT_RESOLUTION
 var resolution_feedback := ""
@@ -156,19 +171,35 @@ func show_pause(new_scores: Dictionary, new_context: Dictionary) -> void:
     _refresh()
 
 
-func show_level_up(new_scores: Dictionary, new_context: Dictionary,
-        available_points: int, maximum_score: int = 20) -> void:
-    scores = new_scores.duplicate(true)
-    context = new_context.duplicate(true)
-    staged.clear()
-    point_pool = maxi(0, available_points)
-    score_cap = maximum_score
+## PR 6: opens (or refreshes) the level-up pick with `new_cards` (see the
+## class comment) and `info`.
+func show_perk_pick(new_cards: Array, info: Dictionary, new_context: Dictionary = {}) -> void:
+    cards = new_cards.duplicate(true)
+    offer_info = info.duplicate(true)
+    if not new_context.is_empty():
+        context = new_context.duplicate(true)
     mode = "level_up"
     _refresh()
 
 
+## Picks card `index` of the open offer. Returns false when there is none.
+func pick_card(index: int) -> bool:
+    if mode != "level_up" or index < 0 or index >= cards.size():
+        return false
+    perk_picked.emit(index)
+    return true
+
+
+## Asks Game for a reroll. Returns false when the offer cannot reroll.
+func request_reroll() -> bool:
+    if mode != "level_up" or not bool(offer_info.get("can_reroll", false)):
+        return false
+    perk_reroll_requested.emit()
+    return true
+
+
 ## Replaces the context (Game calls it after a skill pick or slot change)
-## without touching staged ability points. The page is rebuilt next frame,
+## (the level-up cards stay). The page is rebuilt next frame,
 ## because the request usually comes from one of its own buttons.
 func update_context(new_context: Dictionary) -> void:
     context = new_context.duplicate(true)
@@ -208,50 +239,6 @@ func pick_skill(skill_id: String) -> bool:
 func assign_skill_slot(skill_id: String, slot: int) -> void:
     if mode == "pause":
         skill_slot_requested.emit(skill_id, slot)
-
-
-## Confirm is allowed once every ability point is staged and every skill
-## point is spent (or nothing is learnable, so nobody gets stuck).
-func can_confirm() -> bool:
-    return remaining_points() == 0 and (skill_points() == 0 or learnable_skills().is_empty())
-
-
-func remaining_points() -> int:
-    var used := 0
-    for ability in RPG.ABILITIES:
-        used += int(staged.get(ability, 0))
-    return maxi(0, point_pool - used)
-
-
-func stage_point(ability: String, change: int) -> bool:
-    if mode != "level_up" or not RPG.ABILITIES.has(ability):
-        return false
-    var old: int = int(staged.get(ability, 0))
-    var next: int = old + change
-    if next < 0 or int(scores.get(ability, 10)) + next > score_cap:
-        return false
-    if change > 0 and remaining_points() < change:
-        return false
-    staged[ability] = next
-    if is_inside_tree():
-        call_deferred("_refresh")
-    return true
-
-
-func confirm_allocation() -> void:
-    if mode != "level_up" or not can_confirm():
-        return
-    if RPG.validate_allocation(scores, staged, point_pool, score_cap):
-        allocation_confirmed.emit(staged.duplicate(true))
-
-
-## "Save for later": confirms the ability points and keeps the skill points
-## banked (spend them on the pause menu's Skills page).
-func bank_and_confirm() -> void:
-    if mode != "level_up" or remaining_points() != 0:
-        return
-    if RPG.validate_allocation(scores, staged, point_pool, score_cap):
-        allocation_confirmed.emit(staged.duplicate(true))
 
 
 func _resume() -> void:
@@ -372,82 +359,131 @@ func _refresh() -> void:
 
 
 func _level_up_content(content: VBoxContainer) -> void:
-    content.add_child(_text("LEVEL UP!   Level %d" % int(context.get("level", 1)),
+    var head := HBoxContainer.new()
+    head.add_theme_constant_override("separation", 10)
+    content.add_child(head)
+    head.add_child(_text("LEVEL UP!  Level %d" % int(offer_info.get("level", context.get("level", 1))),
         16, Color("#f6d48d")))
-    var points: int = skill_points()
-    content.add_child(_text("Ability points %d/%d left  •  Skill points %d  •  max score %d" % [
-        remaining_points(), point_pool, points, score_cap], 9, Color("#c5dee4")))
-    content.add_child(_text("STR melee • DEX ranged, AC • CON HP • INT skill power • WIS stamina • CHA prices",
-        8, Color("#9cbac6")))
-
-    # Two abilities per row so the skill list fits the 360 px canvas.
-    var grid := GridContainer.new()
-    grid.columns = 8
-    grid.add_theme_constant_override("h_separation", 4)
-    grid.add_theme_constant_override("v_separation", 1)
-    content.add_child(grid)
-    for ability in RPG.ABILITIES:
-        var score: int = int(scores.get(ability, 10)) + int(staged.get(ability, 0))
-        var previous: int = int(scores.get(ability, 10))
-        var detail := _text(ability, 9, Color.WHITE)
-        detail.tooltip_text = ABILITY_NAMES[ability]
-        detail.mouse_filter = Control.MOUSE_FILTER_PASS
-        detail.custom_minimum_size.x = 26
-        grid.add_child(detail)
-        var value := _text("%d -> %d (%+d)" % [previous, score, RPG.modifier(score)],
-            9, Color("#a9e7c5"))
-        value.custom_minimum_size.x = 80
-        grid.add_child(value)
-        var minus := _button("−", Callable(self, "_on_change_point").bind(ability, -1))
-        minus.name = "minus_" + ability
-        minus.custom_minimum_size.x = 22
-        minus.disabled = int(staged.get(ability, 0)) <= 0
-        grid.add_child(minus)
-        var plus := _button("+", Callable(self, "_on_change_point").bind(ability, 1))
-        plus.name = "plus_" + ability
-        plus.custom_minimum_size.x = 22
-        plus.disabled = remaining_points() == 0 or score >= score_cap
-        grid.add_child(plus)
-
-    var learnable: Array = learnable_skills()
-    content.add_child(_text("SKILLS   %s" % ("pick a rank-up, or save the point for later" if points > 0
-        else "no skill points left"), 9, Color("#f6d48d")))
-    var first_skill: Button = _skill_list(content, 112.0, false)
+    var growth: String = String(offer_info.get("growth", ""))
+    if growth != "":
+        var grew := _text(growth, 9, Color("#a9e7c5"))
+        grew.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        head.add_child(grew)
+    var picks: int = int(offer_info.get("picks_left", 1))
+    content.add_child(_text("Pick one%s. Combat and the collapse clock are frozen." % (
+        "  (%d picks waiting)" % picks if picks > 1 else ""), 8, Color("#c5dee4")))
     var row := HBoxContainer.new()
+    row.name = "cards"
     row.add_theme_constant_override("separation", 6)
     content.add_child(row)
-    var confirm := _button("Confirm • Return to dungeon", Callable(self, "confirm_allocation"))
-    confirm.name = "confirm"
-    confirm.disabled = not can_confirm()
-    confirm.custom_minimum_size.y = roundf(20.0 * Accessibility.text_scale())
-    row.add_child(confirm)
-    var bank: Button = null
-    if points > 0 and not learnable.is_empty():
-        bank = _button("Save %d skill point%s for later" % [points, "" if points == 1 else "s"],
-            Callable(self, "bank_and_confirm"))
-        bank.name = "bank"
-        bank.disabled = remaining_points() != 0
-        bank.custom_minimum_size.y = roundf(20.0 * Accessibility.text_scale())
-        row.add_child(bank)
-    var footer := "Combat and collapse are frozen."
-    if remaining_points() > 0:
-        footer += " Allocate every ability point to continue."
-    elif points > 0 and not learnable.is_empty():
-        footer += " Pick a skill or save the point."
-    content.add_child(_text(footer, 8, Color("#e2c78e")))
-    if remaining_points() == 0:
-        if can_confirm():
-            confirm.grab_focus()
-        elif first_skill != null:
-            first_skill.grab_focus()
-        elif bank != null:
-            bank.grab_focus()
-    else:
-        for ability in RPG.ABILITIES:
-            var plus: Node = grid.find_child("plus_" + ability, false, false)
-            if plus is Button and not (plus as Button).disabled:
-                (plus as Button).grab_focus()
-                break
+    var first: Button = null
+    for i in range(cards.size()):
+        var button: Button = _card_button(cards[i], i)
+        row.add_child(button)
+        if first == null:
+            first = button
+    link_row(row)
+    var footer := HBoxContainer.new()
+    footer.add_theme_constant_override("separation", 8)
+    content.add_child(footer)
+    var cost: int = int(offer_info.get("reroll_cost", 0))
+    var reroll := _button("Reroll  (%d cr, %d left)" % [cost, int(offer_info.get("rerolls_left", 0))],
+        Callable(self, "request_reroll"))
+    reroll.name = "reroll"
+    reroll.disabled = not bool(offer_info.get("can_reroll", false))
+    footer.add_child(reroll)
+    var hint: String = "%d credits" % int(offer_info.get("credits", 0))
+    if int(offer_info.get("rerolls_left", 0)) <= 0:
+        hint += "  •  reroll used"
+    elif int(offer_info.get("credits", 0)) < cost:
+        hint += "  •  not enough credits to reroll"
+    var label := _text(hint, 8, Color("#9eb8c4"))
+    label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    footer.add_child(label)
+    for i in range(cards.size()):
+        var card: Node = row.get_child(i)
+        if card is Control:
+            (card as Control).focus_neighbor_bottom = (card as Control).get_path_to(reroll)
+    reroll.focus_neighbor_top = reroll.get_path_to(first) if first != null else NodePath("")
+    if first != null:
+        first.grab_focus()
+
+
+## One level-up card: a focusable button framed in the rarity colour.
+func _card_button(card: Dictionary, index: int) -> Button:
+    var rarity: String = String(card.get("rarity", "common"))
+    var tint: Color = RARITY_COLORS.get(rarity, Color.WHITE)
+    var button := Button.new()
+    button.name = "card_%d" % index
+    button.custom_minimum_size = Vector2(CARD_WIDTH, CARD_HEIGHT * Accessibility.text_scale())
+    button.pressed.connect(Callable(self, "pick_card").bind(index))
+    for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+        var box := StyleBoxFlat.new()
+        box.bg_color = Color("#000000") if Accessibility.high_contrast() else Color("#0f1a27")
+        if state == "hover" or state == "focus":
+            box.bg_color = Color("#1c2b3e") if not Accessibility.high_contrast() else Color("#202020")
+        box.border_color = tint if state != "focus" else Color.WHITE
+        box.set_border_width_all(1 if state == "normal" or state == "disabled" else 2)
+        box.set_corner_radius_all(3)
+        if state == "focus":
+            box.draw_center = false
+        button.add_theme_stylebox_override(state, box)
+    var margin := MarginContainer.new()
+    margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    for side in ["left", "right", "top", "bottom"]:
+        margin.add_theme_constant_override("margin_" + side, 6)
+    button.add_child(margin)
+    var body := VBoxContainer.new()
+    body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    body.add_theme_constant_override("separation", 2)
+    margin.add_child(body)
+    var kind: String = String(card.get("kind", "perk"))
+    var banner := "%s %s" % [rarity.to_upper(), KIND_LABELS.get(kind, kind.to_upper())]
+    if kind != "perk":
+        banner = String(KIND_LABELS.get(kind, kind.to_upper()))
+    body.add_child(_card_text(banner, 7, tint))
+    var title := _card_text(String(card.get("name", "")), 11, Color.WHITE)
+    body.add_child(title)
+    var tags: Array = card.get("tags", [])
+    if not tags.is_empty():
+        body.add_child(_card_text(" • ".join(PackedStringArray(tags)).to_upper(), 7, Color("#b9c8d6")))
+    var detail: PackedStringArray = []
+    match kind:
+        "stats":
+            detail.append(String(card.get("description", "")))
+            for line in card.get("lines", []):
+                detail.append(String(line))
+        "skill":
+            detail.append("Rank %d. %s" % [int(card.get("rank", 1)), String(card.get("description", ""))])
+            for line in card.get("lines", []):
+                detail.append(String(line))
+        _:
+            for line in card.get("lines", []):
+                detail.append(String(line))
+    var text := _card_text("\n".join(detail), 8, Color("#dfe8ef"))
+    text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    body.add_child(text)
+    var completes: Array = card.get("completes", [])
+    var advances: Array = card.get("advances", [])
+    if not completes.is_empty():
+        body.add_child(_card_text("COMPLETES: " + ", ".join(PackedStringArray(completes)), 8,
+            SYNERGY_HINT))
+    elif not advances.is_empty():
+        body.add_child(_card_text("TOWARD: " + ", ".join(PackedStringArray(advances)), 7,
+            Color(SYNERGY_HINT, 0.7)))
+    if kind == "perk" and int(card.get("stack_max", 1)) > 1:
+        body.add_child(_card_text("stack %d/%d" % [int(card.get("stack", 1)), int(card.get("stack_max", 1))],
+            7, Color("#8ea3b3")))
+    return button
+
+
+func _card_text(value: String, font_size: int, color: Color) -> Label:
+    var label := _text(value, font_size, color)
+    label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    label.custom_minimum_size.x = CARD_WIDTH - 12.0
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return label
 
 
 ## One row per skill (name, rank X/Y, kind, cost, description, next rank or
@@ -523,17 +559,13 @@ func _skill_list(content: VBoxContainer, height: float, with_slots: bool) -> But
             slot_row.add_theme_constant_override("separation", 4)
             info.add_child(slot_row)
             for slot in range(skill_view().get("slots", []).size()):
-                var bind := _button("Slot %d [%s]" % [slot + 1, key_name(SLOT_ACTIONS[slot]) if slot < SLOT_ACTIONS.size()
+                var bind := _button("Ability %d [%s]" % [slot + 1, key_name(SLOT_ACTIONS[slot]) if slot < SLOT_ACTIONS.size()
                     else str(slot + 1)], Callable(self, "assign_skill_slot").bind(id, slot))
                 bind.name = "slot_%d_%s" % [slot, id]
                 bind.custom_minimum_size.y = roundf(17.0 * Accessibility.text_scale())
                 bind.disabled = int(entry.get("slot", -1)) == slot
                 slot_row.add_child(bind)
     return first
-
-
-func _on_change_point(ability: String, change: int) -> void:
-    stage_point(ability, change)
 
 
 func _pause_content(content: VBoxContainer) -> void:
@@ -586,9 +618,9 @@ func _pause_content(content: VBoxContainer) -> void:
     link_row(row)
     if resolution_row != null:
         link_row(resolution_row)
-    content.add_child(_text("%s: move   %s: aim   %s: shoot   %s: melee   %s / %s: skills   %s" % [
+    content.add_child(_text("%s: move   %s: aim   %s: shoot   %s: melee   %s: dodge   %s / %s: abilities   %s: consumable   %s" % [
         InputBindings.move_hint(), InputBindings.aim_hint(), key_name("fire"), key_name("melee"),
-        key_name("use_skill_1"), key_name("use_skill_2"),
+        key_name("dodge"), key_name("ability_1"), key_name("ability_2"), key_name("use_consumable"),
         "B: back" if InputBindings.is_gamepad() else "Esc: back"], 8, Color("#9eb8c4")))
     resume.grab_focus()
 
@@ -683,42 +715,67 @@ func _open_inventory_page() -> void:
 
 func _inventory_content(content: VBoxContainer) -> void:
     var view: Dictionary = context.get("inventory", {})
-    content.add_child(_text("INVENTORY   %d credits" % int(view.get("credits", 0)), 16,
+    var synergies: Array = context.get("synergies", [])
+    var live := 0
+    for entry in synergies:
+        if bool(entry.get("active", false)):
+            live += 1
+    content.add_child(_text("INVENTORY   %d credits   •   %d perks   •   %d/%d synergies" % [
+        int(view.get("credits", 0)), view.get("passives", []).size(), live, synergies.size()], 14,
         Color("#f6d48d")))
     var scroll := ScrollContainer.new()
     _focus_scroll(scroll)
-    scroll.custom_minimum_size = Vector2(536, 214)
+    scroll.custom_minimum_size = Vector2(536, 226)
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     content.add_child(scroll)
     var rows := VBoxContainer.new()
     rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     rows.add_theme_constant_override("separation", 1)
     scroll.add_child(rows)
-    for slot in [["melee", "Melee"], ["ranged", "Ranged"], ["active", "Active [%s]" % key_name("use_item")]]:
+    for slot in [["melee", "Melee [%s]" % key_name("melee")], ["ranged", "Ranged [%s]" % key_name("fire")]]:
         var entry: Dictionary = view.get(slot[0], {})
+        _inventory_row(rows, "%s: %s" % [slot[1], String(entry.get("name", "(empty)"))], entry)
+    # PR 6: the two ability slots (skills or the active item) and one consumable.
+    var slots: Array = skill_view().get("slots", [])
+    for i in range(slots.size()):
+        var entry: Dictionary = slots[i]
+        var name: String = String(entry.get("name", "")) if String(entry.get("id", "")) != "" else "(empty)"
         var suffix := ""
-        if slot[0] == "active" and not entry.is_empty():
-            suffix = "   %d/%d charges" % [int(entry.get("charges", 0)), int(entry.get("max_charges", 1))]
-        _inventory_row(rows, "%s: %s%s" % [slot[1], String(entry.get("name", "(empty)")), suffix],
-            entry)
-    rows.add_child(_text("PASSIVES", 9, Color("#f6d48d")))
-    var passives: Array = view.get("passives", [])
-    if passives.is_empty():
-        rows.add_child(_text("None yet. The sponsors are watching your spending habits.", 8,
-            Color("#8ea3b3")))
-    for entry in passives:
-        _inventory_row(rows, "%s  x%d/%d" % [String(entry["name"]), int(entry["count"]),
-            int(entry.get("stack_max", 1))], entry)
-    rows.add_child(_text("BELT  (%d slots, %s uses the selected one, %s cycles)" % [int(
-        view.get("belt_size", 6)), key_name("use_consumable"), key_name("next_consumable")], 9,
-        Color("#f6d48d")))
+        if String(entry.get("kind", "")) == "item":
+            suffix = "   item, %d/%d charges" % [int(entry.get("charges", 0)), int(entry.get("max_charges", 1))]
+        elif String(entry.get("kind", "")) == "skill":
+            suffix = "   skill, %d stamina" % int(entry.get("stamina_cost", 0))
+        rows.add_child(_text("Ability %d [%s]: %s%s" % [i + 1, key_name(SLOT_ACTIONS[i])
+            if i < SLOT_ACTIONS.size() else str(i + 1), name, suffix], 10, Color.WHITE))
     var belt: Array = view.get("consumables", [])
     if belt.is_empty():
-        rows.add_child(_text("Empty.", 8, Color("#8ea3b3")))
-    for i in range(belt.size()):
-        var entry: Dictionary = belt[i]
-        _inventory_row(rows, "%s%d. %s  x%d/%d" % ["> " if i == int(view.get("selected", 0)) else "  ",
-            i + 1, String(entry["name"]), int(entry["count"]), int(entry.get("stack_max", 1))], entry)
+        rows.add_child(_text("Consumable [%s]: (empty)" % key_name("use_consumable"), 10, Color.WHITE))
+    for entry in belt:
+        _inventory_row(rows, "Consumable [%s]: %s  x%d/%d" % [key_name("use_consumable"),
+            String(entry["name"]), int(entry["count"]), int(entry.get("stack_max", 1))], entry)
+    rows.add_child(_text("PERKS", 9, Color("#f6d48d")))
+    var passives: Array = view.get("passives", [])
+    if passives.is_empty():
+        rows.add_child(_text("None yet. Level up or loot a perk. The sponsors are watching.", 8,
+            Color("#8ea3b3")))
+    for entry in passives:
+        var tags: Array = entry.get("tags", [])
+        _inventory_row(rows, "%s  x%d/%d   %s" % [String(entry["name"]), int(entry["count"]),
+            int(entry.get("stack_max", 1)), ("[" + ", ".join(PackedStringArray(tags)) + "]")
+            if not tags.is_empty() else ""], entry)
+    rows.add_child(_text("SYNERGIES  (each tag from a different perk)", 9, Color("#f6d48d")))
+    for entry in synergies:
+        var on: bool = bool(entry.get("active", false))
+        var need: PackedStringArray = []
+        for tag in entry.get("requires", []):
+            need.append(("+" if Array(entry.get("have", [])).has(tag) else "-") + String(tag))
+        rows.add_child(_text("%s %s   %s" % ["[ON]" if on else "[  ]", String(entry.get("name", "")),
+            "  ".join(need)], 9, SYNERGY_HINT if on else Color("#b4c4d2")))
+        var detail := _text(String(entry.get("description", "")), 8,
+            Color("#a9d8c8") if on else Color("#7d8b99"))
+        detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        detail.custom_minimum_size.x = 520
+        rows.add_child(detail)
     content.add_child(_button("Back to pause menu", Callable(self, "_open_overview_page")))
     content.add_child(_button("Resume game  (%s)" % key_name("pause"), Callable(self, "_resume")))
     scroll.grab_focus()
@@ -741,8 +798,10 @@ func _skills_content(content: VBoxContainer) -> void:
     for entry in view.get("slots", []):
         parts.append("[%s] %s" % [String(entry.get("key", "?")),
             String(entry["name"]) if String(entry.get("id", "")) != "" else "empty"])
-    content.add_child(_text("Active slots:  " + "    ".join(parts) if not parts.is_empty()
-        else "Active slots: none", 9, Color("#c5dee4")))
+    content.add_child(_text("Ability slots:  " + "    ".join(parts) if not parts.is_empty()
+        else "Ability slots: none", 9, Color("#c5dee4")))
+    content.add_child(_text("Skill ranks come from level-up cards. An active item always keeps one slot.",
+        8, Color("#8ea3b3")))
     var first: Button = _skill_list(content, 196.0, true)
     var back := _button("Back to pause menu", Callable(self, "_open_overview_page"))
     content.add_child(back)

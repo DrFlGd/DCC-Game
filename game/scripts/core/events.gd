@@ -72,8 +72,24 @@ signal hazard_spawned(data: Dictionary)
 ## A treasure chest in `room_id` was opened and rolled `loot_ids` (content
 ## ids from the treasure_room loot table). Inventory is the items team's job.
 signal chest_opened(room_id: int, loot_ids: Array)
-## A shrine was used; `choice` is "stabilise" (+ticks) or "mend" (heal).
+## A shrine was used; `choice` is the trade-off taken (PR 4: "blood_pact",
+## "borrowed_time", "tithe" or "cursed_gift"; see RoomServices.SHRINE_OFFERS).
 signal shrine_used(choice: String)
+## Gameplay rework PR 4: a challenge altar in `room_id` was used; its waves
+## start and the doors seal.
+signal challenge_started(room_id: int)
+## Gameplay rework PR 4: the cracked wall of `room_id` gave way and links to
+## the secret room `secret_id` (floor room ids).
+signal secret_revealed(room_id: int, secret_id: int)
+## Gameplay rework PR 4: a destructible prop ("crate", "barrel" or
+## "explosive") broke at world `position`; `source` is what broke it.
+signal prop_broken(kind: String, position: Vector2, source: String)
+## Gameplay rework PR 4: an explosive barrel blew up at `position`;
+## `chained` is true when another blast lit it.
+signal prop_exploded(position: Vector2, chained: bool)
+## Gameplay rework PR 4: the room-clear reward of `room_id` was placed:
+## `reward` is "nothing", "credits", "health", "consumable" or "choice".
+signal room_reward(room_id: int, reward: String)
 ## The crawler rested at a guild hall (full heal, once per floor).
 signal guild_rested()
 
@@ -88,6 +104,13 @@ signal critical_hit(definition_id: String, amount: int, killed: bool)
 ## An enemy of type `definition_id` died at world `position`, worth `xp`.
 ## XP is awarded by Game in response to this signal.
 signal enemy_killed(definition_id: String, xp: int, position: Vector2)
+## Gameplay rework PR 4: emitted right after enemy_killed with the kill's
+## flavour, for ratings (PR 5) and announcer lines: {source (the damage
+## source: "player", "status:<id>", "env:explosive", "trap:<kind>",
+## "hazard:<kind>", an enemy id, ...), environment_kill (true for env:, trap:
+## and hazard: sources), instance_id, position, room_id, wave (0-based), slot,
+## weapon_id, elite (bool), boss (bool)}.
+signal enemy_killed_by(definition_id: String, flavour: Dictionary)
 ## The player lost `amount` HP. `source` describes the attacker or hazard.
 signal player_damaged(amount: int, source: String)
 ## The player regained `amount` HP (after clamping to max HP).

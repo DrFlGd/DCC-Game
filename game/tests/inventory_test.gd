@@ -14,6 +14,7 @@ const Loadout = preload("res://scripts/loadout.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
 const ContentDB = preload("res://scripts/content/content_db.gd")
 const LootRules = preload("res://scripts/content/loot_rules.gd")
+const RoomRewards = preload("res://scripts/room_rewards.gd")
 const SEED := 424242
 const FRAME := 1.0 / 60.0
 var failures := 0
@@ -473,17 +474,12 @@ func _test_loot_determinism() -> void:
         var clears: Array = []
         for room in rs.floor["rooms"]:
             if room["kind"] == "normal":
-                clears.append([game.items.room_clear_roll_passes(int(room["id"])),
-                    LootRules.roll(ContentDB.default_db(), "room_normal_clear", SEED, 1, int(room["id"]), 0)])
+                clears.append(RoomRewards.roll(ContentDB.default_db(), RoomRewards.rules(rs.config),
+                    "normal", rs.floor_seed(), 1, int(room["id"]), rs.max_hp))
         runs.append([start_items, clears])
-    check(runs[0] == runs[1], "same seed, same floor-start package and room-clear loot")
+    check(runs[0] == runs[1], "same seed, same floor-start package and room-clear rewards")
     check(runs[0][0].size() == 1 and Inventory.kind_of(String(runs[0][0][0])) == "consumable",
         "floor_start drops one consumable: %s" % [runs[0][0]])
-    var gates := 0
-    for entry in runs[0][1]:
-        gates += 1 if entry[0] else 0
-    check(gates > 0 and gates < runs[0][1].size(), "the room-clear gate is a real chance (%d/%d)" %
-        [gates, runs[0][1].size()])
 
 
 ## The belt actions exist, and no key or gamepad button is bound to two

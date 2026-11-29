@@ -50,7 +50,8 @@ const SETTINGS_DEFAULTS := {"pool_size": 12, "max_instances": 3, "crossfade_seco
 const SIMPLE_SIGNALS := ["player_healed", "dodged", "player_died", "item_picked_up",
     "item_used", "chest_opened", "loot_box_opened", "doors_locked", "doors_unlocked",
     "xp_gained", "level_up", "grace_started", "hazard_spawned", "floor_cleared",
-    "achievement_unlocked", "announcement_requested", "skill_learned", "skill_used"]
+    "achievement_unlocked", "announcement_requested", "skill_learned", "skill_used",
+    "prop_exploded", "prop_broken", "secret_revealed", "challenge_started", "wave_started"]
 ## Every cue the code can ask for (the shipped data must define each one).
 const CODE_CUES := ["ui.move", "ui.confirm", "ui.back", "ui.open",
     "melee_swung.player", "melee_swung.enemy", "projectile_fired.player",

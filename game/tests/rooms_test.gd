@@ -11,6 +11,9 @@ const LootRules = preload("res://scripts/content/loot_rules.gd")
 const ContentDB = preload("res://scripts/content/content_db.gd")
 const FloorMap = preload("res://scripts/ui/floor_map.gd")
 const RunRules = preload("res://scripts/core/run_rules.gd")
+const Inventory = preload("res://scripts/inventory.gd")
+const Pickups = preload("res://scripts/pickups.gd")
+const Loadout = preload("res://scripts/loadout.gd")
 const SEED := 424242
 const STEP := 1.0 / 60.0
 var failures := 0
@@ -285,20 +288,51 @@ func _test_shrine_and_registry(game, rs: Node) -> void:
     game.services.dialog.cancel()
     check(game.state == game.State.RUNNING and not bool(shrine["used"]), "walking away keeps it")
     game.services.try_interact()
-    game.services.dialog.choose("stabilise")
-    check(rs.ticks == ticks + 2 and shrines == ["stabilise"] and bool(shrine["used"])
-        and game.state == game.State.RUNNING, "stabilise: +2 ticks, shrine_used(stabilise)")
+    # PR 4: shrines offer trade-offs (two of four, seeded per shrine).
+    var offers: Array = []
+    for option in game.services.dialog.options:
+        offers.append(String(option["id"]))
+    check(offers.size() == 2 and offers == game.services.shrine_offers(shrine),
+        "the shrine offers two seeded trade-offs: %s" % [offers])
+    game.services.dialog.cancel()
+    # Borrowed Time: +3 ticks for 30 % of current HP.
+    rs.hp = rs.max_hp
+    var hp_before: int = rs.hp
+    game.services.apply_shrine(shrine, "borrowed_time")
+    check(rs.ticks == ticks + 3 and shrines == ["borrowed_time"] and bool(shrine["used"])
+        and rs.hp == hp_before - int(ceil(hp_before * 0.3)), "borrowed time: +3 ticks for 30 %% HP (%d)" % rs.hp)
     check(rs.tick_ledger.back()["source"] == "shrine", "shrine ticks are ledgered")
     game.services.try_interact()
     check(not game.services.dialog.is_open() and shrines.size() == 1, "one use per shrine")
-    var mend: Dictionary = Interactables.make("shrine", Vector2i(14, 14), room)
-    game.services.add_interactable(room, mend)
-    game.player.world_position = Vector2(mend["pos"])
+    # Blood Pact: +2 damage, -3 max HP (a hidden passive that never drops).
+    var pact: Dictionary = Interactables.make("shrine", Vector2i(14, 14), room)
+    game.services.add_interactable(room, pact)
+    var max_before: int = rs.max_hp
+    game.services.apply_shrine(pact, "blood_pact")
+    game.items.update(STEP)
+    check(rs.max_hp == max_before - 3 and Inventory.passive_count("itm_pact_blood") == 1,
+        "blood pact: -3 max HP and the pact passive (%d -> %d)" % [max_before, rs.max_hp])
+    # Tithe: half the credits for a full heal and +1 tick; only offered with credits.
+    var tithe: Dictionary = Interactables.make("shrine", Vector2i(6, 14), room)
+    game.services.add_interactable(room, tithe)
+    Inventory.add_credits(-Inventory.credits())
+    check(not game.services.shrine_offers(tithe).has("tithe"), "no tithe offer without credits")
+    Inventory.add_credits(20)
     rs.hp = 1
-    var expected_hp: int = mini(rs.max_hp, 1 + int(ceil(rs.max_hp * 0.5)))
-    game.services.try_interact()
-    game.services.dialog.choose("mend")
-    check(rs.hp == expected_hp and shrines == ["stabilise", "mend"], "mend heals 50 % of max HP")
+    var ticks_now: int = rs.ticks
+    game.services.apply_shrine(tithe, "tithe")
+    check(Inventory.credits() == 10 and rs.hp == rs.max_hp and rs.ticks == ticks_now + 1,
+        "tithe: 10 of 20 credits for a full heal and +1 tick")
+    # Cursed Gift: a treasure item drops now; damage taken x1.2.
+    var gift: Dictionary = Interactables.make("shrine", Vector2i(26, 14), room)
+    game.services.add_interactable(room, gift)
+    var floor_before: int = Pickups.current().size()
+    game.services.apply_shrine(gift, "cursed_gift")
+    game.items.update(STEP)
+    check(Pickups.current().size() == floor_before + 1 and Inventory.passive_count("itm_pact_curse") == 1
+        and is_equal_approx(float(Loadout.player_stats()["damage_taken_mult"]), 1.2),
+        "cursed gift: one treasure drop and damage taken x1.2")
+    check(shrines == ["borrowed_time", "blood_pact", "tithe", "cursed_gift"], "shrine_used per trade-off")
 
     # Registry: other teams add their own interactable kinds.
     var used: Array = []

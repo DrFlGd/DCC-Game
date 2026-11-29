@@ -42,6 +42,9 @@ const Accessibility = preload("res://scripts/core/accessibility.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
 const Waves = preload("res://scripts/waves.gd")
+const Props = preload("res://scripts/props.gd")
+const Gauntlet = preload("res://scripts/gauntlet.gd")
+const Pickups = preload("res://scripts/pickups.gd")
 
 const TILE := 16.0
 const COLUMNS := Layout.COLUMNS
@@ -97,6 +100,14 @@ const ENEMY_SHOT_CORE := Color("#ffd2ec")
 const LOW_HP_COLOR := Color(0.85, 0.05, 0.08)
 ## PR 4: incoming spawn sigils.
 const SPAWN_SIGIL := Color("#ff4f7e")
+## PR 4 props and room kinds.
+const CRATE_WOOD := Color("#c8925a")
+const CRATE_EDGE := Color("#5a3a1c")
+const BARREL_WOOD := Color("#b98552")
+const EXPLOSIVE_RED := Color("#d8402f")
+const EXPLOSIVE_BAND := Color("#ffd24a")
+const SPIKE_STEEL := Color("#d9dde6")
+const TRAP_WARN := Color("#ff9a3c")
 
 ## Room-to-window mapping from Layout.compute(); Game keeps it current.
 var layout: Dictionary = Layout.compute(Layout.CANVAS)
@@ -177,8 +188,10 @@ func _draw_room() -> void:
     _draw_dressing(blocked, floor_seed, room_id, dressing, biome)
     _draw_patches(state.get("patches", []))
 
+    _draw_gauntlet(state.get("gauntlet", {}), false)
     for prop in state.get("props", []):
         _draw_obstacle(prop)
+    _draw_destructibles(state.get("destructibles", []))
     _draw_room_features()
     _draw_pickups()
 
@@ -187,6 +200,7 @@ func _draw_room() -> void:
     for direction in DIRECTIONS:
         if links.has(direction):
             _draw_door(direction, int(links[direction]))
+    _draw_secret_wall(state.get("secret_wall", {}))
 
     # Room-kind label, centred two tiles below the north wall.
     if kind == "boss":
@@ -339,7 +353,8 @@ const ROOM_LABEL_Y := 34.0
 const ROOM_LABEL_SIZE := 12
 const ROOM_LABELS := {
     "treasure": ["TREASURE", Color("#ffe08a")], "elite": ["ELITE", Color("#e9a3f0")],
-    "trap": ["TRAPS", Color("#ffb08a")], "shrine": ["SHRINE", Color("#b9d2ff")]
+    "trap": ["TRAPS", Color("#ffb08a")], "shrine": ["SHRINE", Color("#b9d2ff")],
+    "challenge": ["CHALLENGE", Color("#ff8fa8")], "secret": ["SECRET", Color("#ffe08a")]
 }
 
 
@@ -381,6 +396,8 @@ func _draw_room_features() -> void:
             "rest":
                 draw_rect(Rect2(center - Vector2(7, 4), Vector2(14, 8)), Color("#6e9e8a", tint.a))
                 draw_rect(Rect2(center - Vector2(7, 4), Vector2(4, 8)), Color("#e8f2ea", tint.a))
+            "altar":
+                _draw_altar(center, used)
             "shop_sign", "shop":
                 draw_rect(Rect2(center - Vector2(6, 7), Vector2(12, 8)), Color("#a77b4f"))
                 draw_line(center + Vector2(0, 1), center + Vector2(0, 7), Color("#6b4a2b"), 2.0)
@@ -441,6 +458,8 @@ func _draw_door(direction: String, next_id: int) -> void:
         color = Color("#f5b0b0")
     elif kind == "exit":
         color = Color("#f9d57e") if RunState.boss_defeated else Color("#c77179")
+    elif kind == "secret":
+        color = Color("#ffe9a0")
     var door_center := MID
     var rotation := 0.0
     var label_pos := MID
@@ -494,6 +513,9 @@ func _draw_obstacle(prop: Dictionary) -> void:
 
 func _draw_actors() -> void:
     Hazards.draw_all(self, combat.hazards, ThemeDB.fallback_font)
+    _draw_gauntlet(RunState.current_room().get("gauntlet", {}), true)
+    _draw_fuses(RunState.current_room().get("destructibles", []))
+    _draw_blasts()
     _draw_spawn_sigils()
     _draw_particles()
     for foe in RunState.current_room().get("enemies", []):
@@ -759,8 +781,26 @@ func _draw_pickups() -> void:
             draw_line(center + Vector2(-7, -1), center + Vector2(7, -1), Color("#ffe08a"), 1.0)
             draw_arc(center, 11.0 + pulse * 2.0, 0.0, TAU, 24, Color("#ffd24a", 0.6), 1.0)
             continue
+        if id == Pickups.CREDITS:
+            var bob: float = pulse * 1.5
+            for k in range(mini(3, 1 + int(entry.get("count", 1)) / 4)):
+                var coin: Vector2 = center + Vector2(-3.0 + 3.0 * float(k), -bob - float(k))
+                draw_circle(coin, 3.5, Color("#c99a1c"))
+                draw_circle(coin, 2.5, Color("#ffd84a"))
+                draw_line(coin + Vector2(0, -1.5), coin + Vector2(0, 1.5), Color("#a5770f"), 1.0)
+            continue
+        if id == Pickups.HEALTH_ORB:
+            draw_circle(center, 5.0 + pulse, Color("#3fd46b", 0.35))
+            draw_circle(center, 4.0, Color("#7dff9a"))
+            draw_rect(Rect2(center - Vector2(1, 3), Vector2(2, 6)), Color.WHITE)
+            draw_rect(Rect2(center - Vector2(3, 1), Vector2(6, 2)), Color.WHITE)
+            continue
         var info: Dictionary = Inventory.label(id)
         var color: Color = info["color"]
+        if String(entry.get("choice_group", "")) != "":
+            # PR 4: a "pick 1 of 2" offer sits on a pedestal ring.
+            draw_circle(center, 10.0, Color(0.05, 0.05, 0.1, 0.55))
+            draw_arc(center, 11.0, 0.0, TAU, 24, Color("#b9d2ff", 0.6 + 0.3 * pulse), 1.0)
         var diamond := PackedVector2Array([center + Vector2(0, -6), center + Vector2(5, 0),
             center + Vector2(0, 6), center + Vector2(-5, 0)])
         draw_colored_polygon(diamond, Color(color, 0.85))
@@ -770,6 +810,185 @@ func _draw_pickups() -> void:
         draw_arc(center, 8.0 + pulse * 1.5, 0.0, TAU, 20, Color(color, 0.45), 1.0)
         if int(entry.get("count", 1)) > 1:
             _text(str(int(entry["count"])), center + Vector2(4, -4), 8, Color.WHITE)
+
+
+## PR 4: crates (planked boxes), wooden barrels (hooped) and explosive
+## barrels (red, hazard band, warning glyph). Each sits on a footprint like an
+## obstacle, since props block until destroyed.
+func _draw_destructibles(list: Array) -> void:
+    for prop in list:
+        if int(prop.get("hp", 0)) <= 0:
+            continue
+        var center: Vector2 = prop["pos"]
+        draw_rect(Rect2(center - Vector2(7, 5), Vector2(14, 12)), FOOTPRINT)
+        var lift: float = combat.fx.flash_amount(String(prop["id"])) if combat != null else 0.0
+        var flash: Color = Color.WHITE.lerp(Color(2.5, 2.5, 2.5), lift)
+        match String(prop["kind"]):
+            "crate":
+                var box := Rect2(center - Vector2(7, 7), Vector2(14, 13))
+                draw_rect(box, CRATE_WOOD * flash)
+                draw_rect(Rect2(box.position, Vector2(box.size.x, 2)), Color(1.0, 0.86, 0.6, 0.7))
+                draw_rect(box, CRATE_EDGE, false, 1.0)
+                draw_line(box.position + Vector2(1.5, 1.5), box.end - Vector2(1.5, 1.5), CRATE_EDGE, 1.0)
+                draw_line(Vector2(box.position.x + 1.5, box.end.y - 1.5), Vector2(box.end.x - 1.5, box.position.y + 1.5),
+                    CRATE_EDGE, 1.0)
+                if int(prop["hp"]) < int(prop.get("max_hp", 1)):
+                    draw_line(center + Vector2(-2, -6), center + Vector2(1, 0), Color.BLACK, 1.0)
+            "barrel", "explosive":
+                var explosive: bool = String(prop["kind"]) == "explosive"
+                var body := Rect2(center - Vector2(5.5, 7), Vector2(11, 14))
+                var wood: Color = (EXPLOSIVE_RED if explosive else BARREL_WOOD) * flash
+                draw_rect(body, wood)
+                draw_rect(Rect2(body.position + Vector2(1, 0), Vector2(2, body.size.y)), Color(1, 1, 1, 0.22))
+                draw_rect(body, Color("#3a0a06") if explosive else CRATE_EDGE, false, 1.0)
+                if explosive:
+                    draw_rect(Rect2(body.position + Vector2(0, 5), Vector2(body.size.x, 4)), EXPLOSIVE_BAND)
+                    for k in range(3):
+                        var x: float = body.position.x + 1.0 + 3.5 * float(k)
+                        draw_line(Vector2(x, body.position.y + 9), Vector2(x + 2.5, body.position.y + 5), Color("#2a0a08"), 1.0)
+                    draw_circle(center + Vector2(0, -8), 1.5, Color("#ffe08a"))
+                else:
+                    for y in [3.0, 10.0]:
+                        draw_line(body.position + Vector2(0, y), body.position + Vector2(body.size.x, y), Color("#d9c08a"), 1.0)
+                    if int(prop["hp"]) < int(prop.get("max_hp", 1)):
+                        draw_line(center + Vector2(-3, -4), center + Vector2(2, 3), Color.BLACK, 1.0)
+
+
+## PR 4: a lit explosive blinks faster as its fuse burns and shows its blast
+## radius filling in: the telegraph of what is about to go off.
+func _draw_fuses(list: Array) -> void:
+    var radius: float = float(combat.props.rules.get("radius", 46.0)) if combat != null \
+        and combat.get("props") != null else 46.0
+    for prop in list:
+        if not Props.is_lit(prop) or int(prop.get("hp", 0)) <= 0:
+            continue
+        var center: Vector2 = prop["pos"]
+        var total: float = maxf(0.05, float(prop.get("fuse_total", 0.5)))
+        var ratio: float = clampf(1.0 - float(prop["fuse"]) / total, 0.0, 1.0)
+        var blink: bool = int(float(Time.get_ticks_msec()) / (120.0 - 80.0 * ratio)) % 2 == 0
+        draw_circle(center, radius, Color(1.0, 0.35, 0.1, 0.06 + 0.12 * ratio))
+        draw_circle(center, radius * ratio, Color(1.0, 0.55, 0.15, 0.16))
+        draw_arc(center, radius, 0.0, TAU, 40, Color(1.0, 0.45, 0.2, 0.85), 1.5)
+        draw_circle(center, 7.5, Color(1, 1, 1, 0.85) if blink else Color(1.0, 0.25, 0.1, 0.9))
+        draw_line(center + Vector2(0, -6), center + Vector2(2, -10), Color("#ffe08a"), 1.5)
+
+
+## PR 4: blast rings (PropSystem.blasts): a white flash core and an expanding
+## orange shock ring over BLAST_SECONDS.
+func _draw_blasts() -> void:
+    if combat == null or combat.get("props") == null:
+        return
+    for blast in combat.props.blasts:
+        var t: float = clampf(float(blast["t"]) / 0.35, 0.0, 1.0)
+        var center: Vector2 = blast["pos"]
+        var radius: float = float(blast["radius"])
+        draw_circle(center, radius * (0.4 + 0.6 * t), Color(1.0, 0.6, 0.2, 0.45 * (1.0 - t)))
+        draw_circle(center, radius * 0.35 * (1.0 - t), Color(1.0, 0.95, 0.8, 0.9 * (1.0 - t)))
+        draw_arc(center, radius * (0.5 + 0.6 * t), 0.0, TAU, 40, Color(1.0, 0.85, 0.5, 1.0 - t), 3.0 * (1.0 - t) + 1.0)
+
+
+## PR 4: the challenge altar: a dark plinth with a bell that glows until used.
+func _draw_altar(center: Vector2, used: bool) -> void:
+    var pulse: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 220.0)
+    if not used:
+        draw_circle(center, 13.0 + 2.0 * pulse, Color(1.0, 0.3, 0.45, 0.16))
+    draw_rect(Rect2(center - Vector2(8, 2), Vector2(16, 9)), Color("#2b2233"))
+    draw_rect(Rect2(center - Vector2(8, 2), Vector2(16, 9)), Color("#ff8fa8", 0.4 if used else 0.9), false, 1.0)
+    var bell := Color("#8a7a8f") if used else Color("#ffcf6b")
+    draw_colored_polygon(PackedVector2Array([center + Vector2(-5, 0), center + Vector2(-3, -8),
+        center + Vector2(3, -8), center + Vector2(5, 0)]), bell)
+    draw_circle(center + Vector2(0, -9), 1.5, bell)
+    if not used:
+        _text("!", center + Vector2(-2, -12 - 2.0 * pulse), 10, Color("#ff8fa8"))
+
+
+## PR 4: trap gauntlet devices. Floor pass (`top` false): spike-line slots and
+## timed plates (dim when idle, orange pulse while warning, steel spikes when
+## active). Top pass: rolling debris (a spinning boulder with a motion streak).
+func _draw_gauntlet(gauntlet: Dictionary, top: bool) -> void:
+    if gauntlet.is_empty():
+        return
+    var clock: float = float(gauntlet.get("clock", 0.0))
+    for device in gauntlet.get("devices", []):
+        var kind: String = String(device["kind"])
+        if kind == "roller":
+            if not top:
+                continue
+            var at: Vector2 = device["pos"]
+            var radius: float = float(device["radius"])
+            var velocity: Vector2 = device["velocity"]
+            var back: Vector2 = -velocity.normalized() * radius
+            draw_line(at + back * 0.6, at + back * 2.2, Color(0.8, 0.7, 0.55, 0.35), radius * 1.2)
+            draw_circle(at + Vector2(0, 2), radius, Color(0, 0, 0, 0.35))
+            draw_circle(at, radius, Color("#8d7b66"))
+            draw_arc(at, radius, 0.0, TAU, 20, Color("#3d3328"), 1.5)
+            var spin: float = float(device.get("spin", 0.0))
+            for k in range(3):
+                var spoke: Vector2 = Vector2.RIGHT.rotated(spin + TAU * float(k) / 3.0) * (radius - 2.0)
+                draw_line(at, at + spoke, Color("#5b4d3e"), 1.5)
+            continue
+        if top:
+            continue
+        var state: String = Gauntlet.cycle_state(device, clock)
+        var warn: float = Gauntlet.warn_ratio(device, clock)
+        for cell in device.get("cells", []):
+            var center: Vector2 = Contents.cell_center(cell)
+            var plate := kind == "timed_plate"
+            var size: float = 12.0 if plate else 14.0
+            var base := Rect2(center - Vector2.ONE * size * 0.5, Vector2.ONE * size)
+            draw_rect(base, Color(0.08, 0.07, 0.09, 0.55))
+            draw_rect(base, Color("#7a6f66", 0.8), false, 1.0)
+            if state == "warn":
+                draw_rect(base.grow(-1.0), Color(TRAP_WARN, 0.3 + 0.5 * warn))
+                draw_rect(base, Color(1.0, 0.8, 0.4, 0.9), false, 1.5)
+            if state == "active":
+                draw_rect(base.grow(-1.0), Color(1.0, 0.25, 0.2, 0.35))
+                for k in range(3):
+                    var x: float = base.position.x + 2.5 + float(k) * (size - 5.0) * 0.5
+                    draw_colored_polygon(PackedVector2Array([Vector2(x - 2, base.end.y - 2),
+                        Vector2(x, base.position.y + 1), Vector2(x + 2, base.end.y - 2)]), SPIKE_STEEL)
+            else:
+                for k in range(3):
+                    var x: float = base.position.x + 2.5 + float(k) * (size - 5.0) * 0.5
+                    draw_circle(Vector2(x, center.y), 1.0, Color("#2b2522"))
+
+
+## PR 4: a hidden secret's wall: the wall tiles over its door slot are
+## cracked (a jagged split with branches, a few fallen chips on the floor and a
+## faint glint), and every hit widens the split and lets more light through
+## (secret.hits to open).
+func _draw_secret_wall(wall: Dictionary) -> void:
+    if wall.is_empty() or bool(wall.get("revealed", false)):
+        return
+    var door: Vector2 = Layout.DOOR_CENTERS[String(wall["direction"])]
+    var hits: int = int(wall.get("hits", 0))
+    var inward: Vector2 = (MID - door).normalized()
+    var across: Vector2 = inward.orthogonal()
+    # Centre of the wall tiles in the slot (the north wall shows its face row).
+    var face: Vector2 = door + inward * (4.0 if String(wall["direction"]) == "N" else -8.0)
+    var glow: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 380.0)
+    draw_colored_polygon(PackedVector2Array([face - across * 15.0 - inward * 7.0, face + across * 15.0 - inward * 7.0,
+        face + across * 15.0 + inward * 7.0, face - across * 15.0 + inward * 7.0]), Color(0.85, 0.78, 0.66, 0.16))
+    var width: float = 1.5 + 0.8 * float(hits)
+    var crack := Color(0.04, 0.03, 0.04, 1.0)
+    var points := PackedVector2Array()
+    for k in range(7):
+        var along: float = -14.0 + 28.0 * float(k) / 6.0
+        var wobble: float = [0.0, -3.0, 2.5, -1.5, 3.0, -2.5, 0.5][k]
+        points.append(face + across * along + inward * wobble)
+    draw_polyline(points, crack, width)
+    var light := Color(1.0, 0.86, 0.55, 0.25 + 0.2 * glow + 0.15 * float(hits))
+    draw_polyline(points, light, maxf(0.5, width - 1.6))
+    var branches := [[2, Vector2(-2, 5)], [4, Vector2(3, -5)], [1, Vector2(1, -5)], [5, Vector2(-1, 6)]]
+    for i in range(mini(branches.size(), 2 + hits)):
+        var from: Vector2 = points[int(branches[i][0])]
+        var tip: Vector2 = from + across * float(branches[i][1].x) + inward * float(branches[i][1].y)
+        draw_line(from, tip, crack, maxf(1.0, width - 0.5))
+    # Fallen chips just inside the room.
+    for k in range(3 + hits):
+        var offset: float = -10.0 + 7.0 * float(k)
+        draw_rect(Rect2(door + inward * (14.0 + float(k % 2) * 3.0) + across * offset - Vector2.ONE, Vector2(2, 2)),
+            Color(0.78, 0.72, 0.62, 0.8))
 
 
 ## The last swing's hit shape: a sector at reach (arc), a 10 px lane (thrust)

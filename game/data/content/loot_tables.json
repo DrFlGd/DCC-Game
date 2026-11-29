@@ -217,6 +217,169 @@
       "exclude": [
         "itm_tick_shard"
       ]
+    },
+    "challenge_room": {
+      "description": "Gameplay rework PR 4: the chest a cleared challenge room leaves. Two rolls, never common: the guaranteed good reward for three hard waves.",
+      "rolls": 2,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "uncommon",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "uncommon": 1.0,
+        "rare": 1.5,
+        "epic": 1.6,
+        "legendary": 1.6
+      },
+      "sources": [
+        {
+          "from": "weapons",
+          "weight": 3
+        },
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 4
+        },
+        {
+          "from": "items",
+          "kind": "active",
+          "weight": 2
+        }
+      ],
+      "exclude": [
+        "wpn_crowbar",
+        "wpn_nail_pistol"
+      ]
+    },
+    "trap_room": {
+      "description": "Gameplay rework PR 4: the chest at the far end of a trap gauntlet. One roll, leaning uncommon and up.",
+      "rolls": 1,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "common",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "common": 0.5,
+        "uncommon": 1.3,
+        "rare": 1.5,
+        "epic": 1.5,
+        "legendary": 1.5
+      },
+      "sources": [
+        {
+          "from": "weapons",
+          "weight": 2
+        },
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 4
+        },
+        {
+          "from": "items",
+          "kind": "active",
+          "weight": 2
+        }
+      ],
+      "exclude": [
+        "wpn_crowbar",
+        "wpn_nail_pistol"
+      ]
+    },
+    "secret_room": {
+      "description": "Gameplay rework PR 4: the chest of a revealed secret room. One roll, never common.",
+      "rolls": 1,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "uncommon",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "uncommon": 1.0,
+        "rare": 1.4,
+        "epic": 1.5,
+        "legendary": 1.5
+      },
+      "sources": [
+        {
+          "from": "weapons",
+          "weight": 2
+        },
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 4
+        },
+        {
+          "from": "items",
+          "kind": "active",
+          "weight": 2
+        }
+      ],
+      "exclude": [
+        "wpn_crowbar",
+        "wpn_nail_pistol"
+      ]
+    },
+    "room_choice": {
+      "description": "Gameplay rework PR 4: the 'pick 1 of 2' room-clear reward. Two distinct rolls; taking one makes the other vanish.",
+      "rolls": 2,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "common",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "common": 0.8,
+        "uncommon": 1.2,
+        "rare": 1.0,
+        "epic": 0.6,
+        "legendary": 0.3
+      },
+      "sources": [
+        {
+          "from": "weapons",
+          "weight": 2
+        },
+        {
+          "from": "items",
+          "kind": "passive",
+          "weight": 4
+        },
+        {
+          "from": "items",
+          "kind": "active",
+          "weight": 1
+        }
+      ],
+      "exclude": [
+        "wpn_crowbar",
+        "wpn_nail_pistol"
+      ]
+    },
+    "room_consumable": {
+      "description": "Gameplay rework PR 4: the 'consumable' room-clear reward. One consumable, never empty.",
+      "rolls": 1,
+      "empty_chance": 0,
+      "unique": true,
+      "min_rarity": "common",
+      "max_rarity": "legendary",
+      "rarity_multipliers": {
+        "common": 1.2,
+        "uncommon": 1.0,
+        "rare": 0.8,
+        "epic": 0.5,
+        "legendary": 0.25
+      },
+      "sources": [
+        {
+          "from": "items",
+          "kind": "consumable",
+          "weight": 1
+        }
+      ],
+      "exclude": [
+        "itm_tick_shard"
+      ]
     }
   }
 }

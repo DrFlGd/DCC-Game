@@ -174,8 +174,7 @@ func _draw_status(view: Vector2) -> void:
     var title: String = "FLOOR %d/%d  ·  ROOM %d %s  ·  %s%s" % [RunState.depth,
         int(RunState.config.get("run", {}).get("target_depth", 6)), RunState.current_room_id,
         String(room["kind"]).replace("_", " ").to_upper(),
-        "" if wave == "" or not pending else wave + "  ·  ",
-        "CLEAR" if foes == 0 and not pending else "%d FOE%s" % [foes, "" if foes == 1 else "S"]]
+        "" if wave == "" or not pending else wave + "  ·  ", room_status(RunState.current_room(), foes)]
     var width: float = _center_right(view) - CENTER_LEFT
     _fit_centered(title, Vector2(CENTER_LEFT, 12.0 * row), width, 10, Color("#f2da99"))
     _fit_centered(message, Vector2(CENTER_LEFT, 12.0 * row + 11.0 * row), width, 8,
@@ -184,6 +183,18 @@ func _draw_status(view: Vector2) -> void:
     if statuses != "":
         _fit_centered(statuses, Vector2(CENTER_LEFT, 12.0 * row + 21.0 * row), width, 8,
             Color("#c9e3ff"))
+
+
+## The title strip's room status: "N FOES", "INCOMING" while only spawn
+## telegraphs remain, "RING THE ALTAR" in an unarmed challenge room, "CLEAR".
+static func room_status(state: Dictionary, foes: int) -> String:
+    if foes > 0:
+        return "%d FOE%s" % [foes, "" if foes == 1 else "S"]
+    if not Waves.armed(state) and Waves.pending(state) > 0:
+        return "RING THE ALTAR"
+    if Waves.hostiles_remaining(state):
+        return "INCOMING"
+    return "CLEAR"
 
 
 ## The crawler's statuses as one short line ("" when none).

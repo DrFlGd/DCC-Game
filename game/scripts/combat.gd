@@ -55,6 +55,8 @@ const THRUST_HALF_WIDTH := 5.0
 const BEAM_FLASH := 0.08
 ## Damage sources that credit the crawler with a kill (on_kill triggers).
 const PLAYER_SOURCES := ["player", "status:", "effect:"]
+## PR 4: damage sources that count as environment kills (enemy_killed_by).
+const ENVIRONMENT_SOURCES := ["env:", "trap:", "hazard:"]
 ## Enemy puddle colours by status tag (drawn by hazards.gd).
 const PUDDLE_COLORS := {"poisoned": Color("#9bd34a"), "burning": Color("#ff7a2e"),
     "slowed": Color("#4fa3ff")}
@@ -83,6 +85,9 @@ var last_swing: Dictionary = {}
 ## through hit_companion(); apply_damage(companion, ...) forwards to
 ## Companion.take_damage().
 var companion = null
+## PR 4: PropSystem (set by Game): shots and swings also hit destructible
+## props and cracked walls. null in tests that build Combat alone.
+var props = null
 ## instance_id of the enemy the crawler damaged last (source "player"); the
 ## companion prefers it as a target.
 var last_player_target := ""
@@ -340,6 +345,8 @@ func player_melee() -> void:
         var push: Vector2 = aim if String(profile["pattern"]) == "thrust" else toward.normalized()
         hit_enemy(index, int(profile["attack_bonus"]), int(profile["die"]),
             int(profile["damage_bonus"]), _attack_context(profile, "melee", push))
+    if props != null:
+        props.on_melee(profile, origin, aim)
 
 
 ## Indices of `foes` a swing hits, in resolution order (pure, for tests).
@@ -572,6 +579,7 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
         foes.remove_at(index)
     Events.enemy_killed.emit(String(foe["definition"]), int(foe.get("xp", definition["xp"])),
         Vector2(foe["pos"]))
+    Events.enemy_killed_by.emit(String(foe["definition"]), kill_flavour(foe, context))
     _on_enemy_death(foe)
     # PR 4: the room is clear once its last wave is down (none still to come).
     if foes.is_empty() and Waves.pending(RunState.current_room()) == 0:
@@ -581,6 +589,26 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
             "weapon_id": String(context.get("weapon_id", "")), "origin": Vector2(foe["pos"])},
             String(context.get("slot", "")), String(context.get("weapon_id", "")))
     return amount
+
+
+## PR 4: the enemy_killed_by payload (see events.gd) for a kill by `context`.
+static func kill_flavour(foe: Dictionary, context: Dictionary) -> Dictionary:
+    var source: String = String(context.get("source", ""))
+    return {"source": source, "environment_kill": is_environment_source(source),
+        "instance_id": String(foe.get("instance_id", "")), "position": Vector2(foe.get("pos", Vector2.ZERO)),
+        "room_id": int(RunState.current_room_id),
+        "wave": int(foe.get("wave", 0)), "slot": String(context.get("slot", "")),
+        "weapon_id": String(context.get("weapon_id", "")), "elite": String(foe.get("elite", "")) != "",
+        "boss": bool(foe.get("boss", false))}
+
+
+## True for damage from the room itself: explosive props ("env:"), trap
+## devices ("trap:") and floor hazards or plates ("hazard:").
+static func is_environment_source(source: String) -> bool:
+    for prefix in ENVIRONMENT_SOURCES:
+        if source.begins_with(prefix):
+            return true
+    return false
 
 
 ## "Crit", "Graze" or "Hit" for the combat log line.
@@ -690,6 +718,8 @@ func update_projectiles(delta: float) -> void:
         if float(bullet["ttl"]) <= 0.0 or not Contents.can_occupy(position,
                 PROJECTILE_RADIUS, obstacles):
             projectiles.remove_at(i)
+            if props != null and float(bullet["ttl"]) > 0.0:
+                props.on_projectile_stopped(position, String(bullet["owner"]))
             continue
         var collided := false
         if String(bullet["owner"]) == "player":

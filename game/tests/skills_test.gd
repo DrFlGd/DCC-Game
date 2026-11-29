@@ -69,7 +69,6 @@ func _run() -> void:
     _test_input_use()
     await _test_level_up_overlay()
     await _test_skills_page()
-    _test_menu_no_learnable()
     game.queue_free()
     if failures == 0:
         print("PASS: skill points, learning rules, ranks, INT scaling, slots, sidestep, hype, refusals, cooldown reduction, input, level-up and Skills page picks")
@@ -123,22 +122,19 @@ func _test_skill_points() -> void:
     check(rs.skill_points == 0 and rs.skill_points_earned == 0 and rs.skills.is_empty()
         and rs.skill_slots == ["", ""] and rs.skill_cooldowns.is_empty(), "a new run has no skill state")
     rs.award_xp(RPG.next_level_xp(1))
-    check(rs.level == 2 and rs.skill_points == 1 and rs.skill_points_earned == 1
-        and rs.pending_stat_points == 2, "a level-up grants 1 skill point and 2 stat points")
+    # PR 6: skill ranks come from level-up cards, not points.
+    check(rs.level == 2 and rs.skill_points == 0 and rs.pending_perk_picks == 1
+        and rs.pending_stat_points == 0, "a level-up grants a pick, no skill or stat points")
     check(game.state == game.State.LEVEL_UP, "the level-up overlay opens")
     _close_level_up()
-    rs.award_xp(RPG.next_level_xp(4) - rs.xp)
-    check(rs.level == 5 and rs.skill_points == 4 and rs.skill_points_earned == 4,
-        "a multi-level award grants one point per level (%d)" % rs.skill_points)
-    _close_level_up()
+    rs.skill_points = 4
     rs.skills.append({"id": "skl_brawler", "rank": 1})
     rs.skill_cooldowns["skl_sidestep"] = 2.0
     rs.reset_for_floor(2, 30)
     check(rs.skill_points == 4 and rs.skills.size() == 1 and rs.skill_cooldowns.is_empty(),
-        "skills and points persist across floors; cooldowns clear")
+        "skills and banked points persist across floors; cooldowns clear")
     var summary: Dictionary = rs.summary()
-    check(summary["skill_points"] == 4 and summary["skill_points_earned"] == 4
-        and summary["skills"].size() == 1 and summary.has("skill_slots")
+    check(summary["skill_points"] == 4 and summary["skills"].size() == 1 and summary.has("skill_slots")
         and summary.has("skills_learned") and summary.has("skills_used"), "summary carries skill state")
     game.start_run(SEED)
     check(rs.skill_points == 0 and rs.skill_points_earned == 0 and rs.skills.is_empty(),
@@ -272,7 +268,7 @@ func _test_slots() -> void:
     check(not SkillSystem.assign_slot("skl_brawler", 0) and not SkillSystem.assign_slot("skl_sidestep", 2)
         and not SkillSystem.assign_slot("skl_open_wounds", 0), "passives, bad slots and unlearned skills refused")
     var view: Array = SkillSystem.describe_slots()
-    check(view.size() == 2 and view[0]["key"] == "Z" and view[1]["name"] == "Sidestep Protocol"
+    check(view.size() == 2 and view[0]["key"] == "Q" and view[1]["name"] == "Sidestep Protocol"
         and is_equal_approx(float(view[1]["cooldown"]), 2.4), "describe_slots: keys, names, rank cooldown")
 
 
@@ -398,7 +394,7 @@ func _test_cooldown_reduction() -> void:
 
 
 func _test_input_map() -> void:
-    var expected := {"use_skill_1": [90, "axis:4:1"], "use_skill_2": [88, "pad:2"]}
+    var expected := {"ability_1": [81, "pad:9"], "ability_2": [70, "axis:4:1"]}
     for action in expected.keys():
         check(InputMap.has_action(action), "input action defined: " + action)
         var has_key := false
@@ -437,11 +433,11 @@ func _test_input_use() -> void:
     _fresh()
     _arena([])
     _learn_now("skl_sidestep")
-    Input.action_press("use_skill_1")
+    Input.action_press("ability_1")
     game._physics_process(FRAME)
-    Input.action_release("use_skill_1")
+    Input.action_release("ability_1")
     check(SkillSystem.cooldown_left("skl_sidestep") > 2.9 and rs.statuses.has("evasive"),
-        "use_skill_1 in the physics loop uses slot 1")
+        "ability_1 in the physics loop uses slot 1")
     game._physics_process(FRAME)
     check(int(rs.telemetry["skills_used"]) == 1, "one press, one use")
 
@@ -450,54 +446,28 @@ func _find(root: Node, node_name: String) -> Node:
     return root.find_child(node_name, true, false)
 
 
+## PR 6: skill ranks arrive as level-up cards; the Skills page still spends
+## banked points (none by default) and binds actives to the ability slots.
 func _test_level_up_overlay() -> void:
     _fresh()
     var ui = game.character_menu
     rs.award_xp(RPG.next_level_xp(1))
-    check(ui.mode == "level_up" and ui.skill_points() == 1, "the overlay shows the skill point")
-    var listed: Array = []
-    for entry in ui.skill_view().get("skills", []):
-        listed.append(String(entry["id"]))
-    check(listed.size() == 8 and listed.has("skl_panic_mode"), "every skill is listed: %s" % [listed])
+    check(ui.mode == "level_up" and ui.cards.size() == 3, "the overlay shows three cards")
     var learnable: Array = ui.learnable_skills()
-    check(learnable.has("skl_sidestep") and learnable.has("skl_iron_gut") and not learnable.has("skl_open_wounds")
-        and not learnable.has("skl_mandatory_hype"), "learnable at level 2: %s" % [learnable])
+    check(learnable.is_empty(), "no skill points, so nothing is learnable with points")
+    var state: Dictionary = game.perk_offer_state()
+    var ids: Array = state["skills"].map(func(e): return String(e["id"]))
+    check(ids.has("skl_sidestep") and ids.has("skl_iron_gut") and not ids.has("skl_open_wounds")
+        and not ids.has("skl_mandatory_hype"), "skill cards may offer what level 2 unlocks: %s" % [ids])
     await process_frame
-    var pick: Node = _find(ui.center, "learn_skl_sidestep")
-    var locked: Node = _find(ui.center, "learn_skl_open_wounds")
-    var confirm: Node = _find(ui.center, "confirm")
-    var bank: Node = _find(ui.center, "bank")
-    check(pick is Button and not pick.disabled and pick.text == "Learn", "Sidestep has an enabled Learn button")
-    check(locked is Button and locked.disabled and locked.text == "Locked", "Open Wounds is greyed out (level 3)")
-    check(confirm is Button and confirm.disabled and bank is Button and bank.disabled,
-        "confirm and save wait for the ability points")
-    ui.stage_point("DEX", 2)
-    await process_frame
-    confirm = _find(ui.center, "confirm")
-    bank = _find(ui.center, "bank")
-    check(confirm.disabled and not bank.disabled, "with stats staged: save enabled, confirm still waits")
-    pick = _find(ui.center, "learn_skl_sidestep")
-    pick.emit_signal("pressed")
-    check(SkillSystem.rank_of("skl_sidestep") == 1 and rs.skill_points == 0 and ui.skill_points() == 0,
-        "pressing Learn learns the skill")
-    check(int(ui.staged.get("DEX", 0)) == 2, "staged ability points survive the pick")
-    await process_frame
-    confirm = _find(ui.center, "confirm")
-    check(confirm is Button and not confirm.disabled and _find(ui.center, "bank") == null,
-        "confirm is enabled once both pools are spent")
-    check(rs.skill_slots[0] == "skl_sidestep", "the new active is bound to Z")
-    confirm.emit_signal("pressed")
-    check(ui.mode == "closed" and game.state == game.State.RUNNING and int(rs.ability_scores["DEX"]) == 16,
-        "confirm applies the stats and resumes")
-    # Banking: the next level saves the point for later.
-    rs.award_xp(RPG.next_level_xp(2) - rs.xp)
-    check(ui.mode == "level_up" and ui.skill_points() == 1, "level 3 overlay")
-    ui.stage_point("CON", 2)
-    ui.confirm_allocation()
-    check(ui.mode == "level_up", "confirm refused while the point is unspent")
-    ui.bank_and_confirm()
-    check(ui.mode == "closed" and rs.skill_points == 1 and game.state == game.State.RUNNING,
-        "Save for later banks the point and resumes")
+    var card: Node = _find(ui.center, "card_0")
+    check(card is Button and card.has_focus(), "the first card is focused")
+    check(game.apply_perk_card({"kind": "skill", "id": "skl_sidestep"}) and SkillSystem.rank_of("skl_sidestep") == 1
+        and rs.skill_points == 0, "a skill card learns the rank for free")
+    check(rs.skill_slots[0] == "skl_sidestep", "the new active is bound to ability 1")
+    ui.pick_card(0)
+    check(ui.mode == "closed" and game.state == game.State.RUNNING, "a pick resumes")
+    rs.skill_points = 1
 
 
 func _test_skills_page() -> void:
@@ -522,14 +492,3 @@ func _test_skills_page() -> void:
         "the page refreshes in place")
     game._input(escape)
     check(ui.mode == "closed" and game.state == game.State.RUNNING, "Esc resumes")
-
-
-## With nothing learnable, confirm needs only the ability points.
-func _test_menu_no_learnable() -> void:
-    var menu = CharacterMenu.new()
-    menu.show_level_up({"STR": 10, "DEX": 10, "CON": 10, "INT": 10, "WIS": 10, "CHA": 10},
-        {"level": 2, "skills": {"points": 1, "skills": [{"id": "skl_x", "learnable": false}]}}, 2, 20)
-    check(not menu.can_confirm(), "ability points first")
-    menu.stage_point("STR", 2)
-    check(menu.can_confirm(), "a skill point with nothing learnable does not block confirm")
-    menu.free()

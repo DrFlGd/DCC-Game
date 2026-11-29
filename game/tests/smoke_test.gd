@@ -90,8 +90,8 @@ func run_tests() -> void:
 
     # Every gameplay action used by Player/Game exists in the Input Map.
     for action in ["move_up", "move_down", "move_left", "move_right", "fire", "melee",
-            "pause", "restart_seed", "new_seed", "debug_level_up", "dodge", "use_item",
-            "swap_weapon", "interact", "map"]:
+            "pause", "restart_seed", "new_seed", "debug_level_up", "dodge", "ability_1",
+            "ability_2", "use_consumable", "interact", "map"]:
         check(InputMap.has_action(action), "input action defined: " + action)
         check(not InputMap.action_get_events(action).is_empty(), "input action bound: " + action)
     var has_pad := false
@@ -140,17 +140,15 @@ func run_tests() -> void:
     check(RPG.level_for_xp(2700) - RPG.level_for_xp(0) == 3,
         "multi-level XP awards preserve all earned levels")
 
-    # Modal view model refuses overspending and gates confirming until points spent.
+    # PR 6: the level-up view model is a pick 1 of 3 (cards from PerkOffers).
     var menu = CharacterMenu.new()
-    menu.show_level_up(stats, {"level": 2}, 2, 20)
-    check(menu.mode == "level_up" and menu.remaining_points() == 2,
-        "level-up menu starts with available points")
-    check(menu.stage_point("STR", 1) and menu.stage_point("DEX", 1),
-        "point buttons stage legitimate choices")
-    check(menu.remaining_points() == 0, "staged points exhaust pool")
-    check(not menu.stage_point("STR", 1), "no extra points after spending pool")
-    check(menu.stage_point("STR", -1) and menu.remaining_points() == 1,
-        "minus button refunds a staged point")
+    var picked: Array = []
+    menu.perk_picked.connect(func(index): picked.append(index))
+    menu.show_perk_pick([{"kind": "perk", "id": "a", "name": "A"}, {"kind": "stats", "id": "stats:0",
+        "name": "B"}, {"kind": "perk", "id": "c", "name": "C"}], {"level": 2, "can_reroll": false})
+    check(menu.mode == "level_up" and menu.cards.size() == 3, "level-up menu shows three cards")
+    check(menu.pick_card(2) and picked == [2], "picking a card reports its index")
+    check(not menu.pick_card(3) and not menu.request_reroll(), "no fourth card; reroll refused when unaffordable")
     menu.show_pause(stats, {"level": 2, "xp": 300})
     check(menu.mode == "pause", "pause page opens")
     menu.free()

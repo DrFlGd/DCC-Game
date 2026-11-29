@@ -51,7 +51,8 @@ func _run() -> void:
     check(rs.depth == 1 and rs.outcome == "running" and not rs.boss_defeated, "fresh run flags")
     check(rs.clock == float(rs.config["collapse"]["clock"]["slack_seconds"]) and rs.show.is_empty(),
         "clock from config until the first floor sets it; show state reset")
-    check(rs.xp == 0 and rs.level == 1 and rs.pending_stat_points == 0, "fresh progression")
+    check(rs.xp == 0 and rs.level == 1 and rs.pending_stat_points == 0 and rs.pending_perk_picks == 0,
+        "fresh progression")
     check(rs.ability_scores == rs.config["player_ability_scores"], "scores from config")
     check(rs.hp == rs.max_hp and rs.max_hp == 12 and rs.ac == 12 and rs.proficiency == 2,
         "derived stats for 14/14/14 start (HP 12, AC 12, prof +2)")
@@ -63,30 +64,40 @@ func _run() -> void:
     rs.start_run(777)
     check([rs.rng.randi(), rs.rng.randi()] == first_rolls, "same seed reproduces combat dice")
 
-    # award_xp: multi-level jump banks every level's points, heals by max-HP gain.
+    # award_xp (PR 6): a multi-level jump banks one perk pick per level and
+    # raises two abilities per level by itself (perks.auto_stats), healing by
+    # the max-HP gain.
     seen.clear()
     var hp_before: int = rs.hp
+    var start: Dictionary = rs.ability_scores.duplicate()
     rs.award_xp(2700)
     check(rs.xp == 2700 and rs.level == 4, "2700 XP reaches level 4")
-    check(rs.pending_stat_points == 6, "three levels bank six points")
+    check(rs.pending_perk_picks == 3 and rs.pending_stat_points == 0, "three levels bank three picks")
     check(seen["xp_gained"] == [[2700, 2700]], "xp_gained(amount, total)")
-    check(seen["level_up"] == [[4, 6]], "one level_up for a multi-level award")
+    check(seen["level_up"] == [[4, 3]], "one level_up for a multi-level award")
+    check(int(rs.ability_scores["CON"]) == int(start["CON"]) + 2 and int(rs.ability_scores["DEX"])
+        == int(start["DEX"]) + 2 and int(rs.ability_scores["STR"]) == int(start["STR"]) + 1
+        and int(rs.ability_scores["WIS"]) == int(start["WIS"]) + 1,
+        "levels 2-4 raise DEX+CON, STR+CON, DEX+WIS by themselves")
+    check(_count("stats_changed") == 3, "stats_changed once per level")
     check(rs.proficiency == 2 and rs.max_hp > hp_before and rs.hp == rs.max_hp,
         "max HP grows and current HP follows")
     rs.award_xp(-50)
     check(rs.xp == 2700 and _count("level_up") == 1, "negative XP ignored")
     rs.award_xp(3800)
-    check(rs.level == 5 and rs.proficiency == 3 and rs.pending_stat_points == 8,
-        "level 5 adds points to the unspent bank and raises proficiency")
+    check(rs.level == 5 and rs.proficiency == 3 and rs.pending_perk_picks == 4,
+        "level 5 adds a pick and raises proficiency")
+    check(rs.auto_stat_names(5) == ["STR", "INT"] and rs.auto_stat_names(1).is_empty(),
+        "auto stats cycle by level")
 
-    # Stat allocation goes through RPG validation.
-    check(not rs.apply_stat_allocation({"STR": 9}), "overspend rejected")
-    check(rs.pending_stat_points == 8, "rejected allocation changes nothing")
+    # Level-up stat packages are capped at stat_score_cap.
+    seen.clear()
     var max_before: int = rs.max_hp
-    check(rs.apply_stat_allocation({"CON": 2, "STR": 2, "DEX": 4}), "valid allocation accepted")
-    check(rs.pending_stat_points == 0 and int(rs.ability_scores["CON"]) == 16, "scores applied")
+    var dex: int = int(rs.ability_scores["DEX"])
+    var added: Dictionary = rs.apply_stat_package({"CON": 2, "DEX": 9, "XYZ": 3})
+    check(int(rs.ability_scores["DEX"]) == mini(20, dex + 9) and added.get("DEX", 0) == mini(20, dex + 9) - dex
+        and not added.has("XYZ"), "packages cap at 20 and ignore unknown abilities")
     check(rs.max_hp > max_before and rs.hp == rs.max_hp, "CON raises max HP and heals the gain")
-    check(rs.ac == 10 + 4, "DEX 18 gives AC 14")
     check(_count("stats_changed") == 1, "stats_changed emitted once")
 
     # Damage and healing clamp to [0, max_hp].
@@ -161,5 +172,5 @@ func _run() -> void:
     check(_count("run_ended") == 1 and seen["run_ended"][0][0] == "victory", "run_ended emitted")
 
     if failures == 0:
-        print("PASS: RunState start_run, XP/level-up, allocation, damage/heal clamps, clock, telemetry, summary")
+        print("PASS: RunState start_run, XP/level-up, auto stats and packages, damage/heal clamps, clock, telemetry, summary")
     quit(1 if failures > 0 else 0)

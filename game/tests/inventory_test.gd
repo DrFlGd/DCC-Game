@@ -93,8 +93,8 @@ func _test_starting_loadout() -> void:
     check(inv["active"] == "" and inv["passives"].is_empty() and inv["consumables"].is_empty()
         and inv["credits"] == 0, "nothing else at the start")
     var view: Dictionary = Inventory.describe()
-    check(view["melee"]["name"] == "Complimentary Crowbar" and view["belt_size"] == 6,
-        "describe() names the slots; 6 belt slots")
+    check(view["melee"]["name"] == "Complimentary Crowbar" and view["belt_size"] == 1,
+        "describe() names the slots; one consumable slot (PR 6)")
     var owned: Array = Loadout.owned()
     check(owned.size() == 2 and owned[0]["id"] == "wpn_crowbar", "Loadout.owned: weapons first")
     rs.skills.append({"id": "skl_brawler", "rank": 2})
@@ -151,7 +151,7 @@ func _test_active_swap_and_recharge() -> void:
     check(Inventory.active_ready() and rs.inventory["active_state"]["unit"] == "seconds",
         "fresh actives are charged")
     # seconds: Customer Safety Button (20 s).
-    check(game.items.use_active(), "use_item fires the active")
+    check(game.items.use_active(), "the active's ability slot fires it")
     check(rs.statuses.has("shielded") and int(rs.statuses["shielded"]["magnitude"]) == 8,
         "on_use applied the 8-point shield")
     check(_count("item_used") == 1 and not Inventory.active_ready(), "item_used; charge spent")
@@ -192,47 +192,43 @@ func _test_active_swap_and_recharge() -> void:
     check(int(rs.inventory["active_state"]["charges"]) == 2, "a cleared floor restores every charge")
 
 
+## PR 6: one consumable slot holding a stack of one kind; another kind is
+## refused on contact and swapped in with interact.
 func _test_consumables() -> void:
     _fresh()
     _clear_pickups()
     var take: Dictionary = Inventory.acquire("itm_bandage_roll", Vector2.INF, 7)
     var belt: Array = rs.inventory["consumables"]
-    check(take["taken"] == 7 and belt.size() == 2 and belt[0]["count"] == 5 and belt[1]["count"] == 2,
-        "bandages stack to stack_max 5, then use a second slot: %s" % [belt])
-    for id in ["itm_sketchy_antidote", "itm_speed_draught", "itm_party_popper", "itm_tick_shard"]:
-        Inventory.acquire(id)
-    check(belt.size() == 6, "six slots filled")
-    check(Inventory.acquire("itm_bandage_roll", Vector2.INF, 3)["taken"] == 3 and belt[1]["count"] == 5,
-        "a partial stack still takes copies")
-    var full: Dictionary = Inventory.acquire("itm_sponsored_medkit")
-    check(not full["ok"] and full["reason"] == "belt_full", "a seventh id is refused")
+    check(take["taken"] == 5 and belt.size() == 1 and belt[0]["count"] == 5,
+        "bandages stack to stack_max 5 in the one slot: %s" % [belt])
+    var full: Dictionary = Inventory.acquire("itm_sketchy_antidote")
+    check(not full["ok"] and full["reason"] == "belt_full", "another kind is refused on contact")
     var cap: Dictionary = Inventory.can_accept("itm_bandage_roll")
-    check(not cap["ok"], "full stacks and a full belt refuse more of the same id")
-    # Use, select, swap.
+    check(not cap["ok"], "a full stack refuses more of the same id")
     rs.hp = 3
     game.items.use_consumable()
     check(rs.hp == 9 and belt[0]["count"] == 4 and seen.get("item_used", []).back()[0] == "itm_bandage_roll",
         "use_consumable heals 6 and decrements")
-    Inventory.select_next_consumable()
-    Inventory.select_next_consumable()
-    check(Inventory.consumable_at() == "itm_sketchy_antidote", "next_consumable cycles the selection")
+    check(Inventory.acquire("itm_bandage_roll")["taken"] == 1 and belt[0]["count"] == 5,
+        "a partial stack still takes copies")
+    rs.inventory["consumables"] = [{"id": "itm_sketchy_antidote", "count": 1}]
+    belt = rs.inventory["consumables"]
     StatusSystem.apply("player", {"status": "poisoned", "magnitude": 1, "duration": 5})
     game.items.use_consumable()
     check(not rs.statuses.has("poisoned") and Inventory.consumable_count("itm_sketchy_antidote") == 0
-        and belt.size() == 5, "the antidote cleanses poison and its emptied slot is removed")
-    Inventory.acquire("itm_sketchy_antidote")
-    check(belt.size() == 6, "belt full again")
-    # Full-belt swap from the floor.
+        and belt.is_empty(), "the antidote cleanses poison and the slot empties")
+    Inventory.acquire("itm_bandage_roll", Vector2.INF, 2)
+    # Swap from the floor.
     var feet := Vector2(150, 150)
     Pickups.spawn("itm_sponsored_medkit", feet, rs.current_room_id)
     game.player.world_position = feet
     game.items.update(FRAME)
-    check(Pickups.current().size() == 1, "a full belt leaves the consumable on the floor")
-    check(game.items.prompt.begins_with("Belt full: [E] swap"), "swap prompt: %s" % game.items.prompt)
-    var selected: String = Inventory.consumable_at()
-    check(game.items.try_interact(), "interact swaps the selected slot")
+    check(Pickups.current().size() == 1, "a full slot leaves the consumable on the floor")
+    check(game.items.prompt.begins_with("[E] Swap"), "swap prompt: %s" % game.items.prompt)
+    check(game.items.try_interact(), "interact swaps the slot")
     check(Inventory.consumable_at() == "itm_sponsored_medkit" and Pickups.current().size() == 1
-        and Pickups.current()[0]["id"] == selected, "the old stack dropped at the crawler's feet")
+        and Pickups.current()[0]["id"] == "itm_bandage_roll" and int(Pickups.current()[0]["count"]) == 2,
+        "the old stack dropped at the crawler's feet")
 
 
 func _test_passives_and_stats() -> void:
@@ -242,11 +238,11 @@ func _test_passives_and_stats() -> void:
     var base_max: int = rs.max_hp
     Inventory.acquire("itm_hazard_vest")
     game.items.update(FRAME)
-    check(rs.ac == base_ac + 1 and rs.max_hp == base_max + 4 and rs.hp == base_max + 4,
-        "hazard vest: +1 AC, +4 max HP (and heals the gain): AC %d HP %d/%d" % [rs.ac, rs.hp, rs.max_hp])
+    check(rs.ac == base_ac + 1 and rs.max_hp == base_max,
+        "hazard vest (PR 6: thorns): +1 AC, no flat HP: AC %d HP %d/%d" % [rs.ac, rs.hp, rs.max_hp])
     Inventory.acquire("itm_hazard_vest")
     game.items.update(FRAME)
-    check(rs.ac == base_ac + 2 and rs.max_hp == base_max + 8, "two vests stack (stack_count:2)")
+    check(rs.ac == base_ac + 2, "two vests stack (stack_count:2)")
     var third: Dictionary = Inventory.acquire("itm_hazard_vest")
     check(not third["ok"] and third["reason"] == "max_stack", "stack_max 2 refuses a third")
     rs.inventory["passives"].clear()
@@ -263,7 +259,7 @@ func _test_passives_and_stats() -> void:
     check(is_equal_approx(game.player.speed, 160.0 * 1.12 * 0.6), "slowed stacks multiplicatively")
     Inventory.acquire("itm_ricochet_wax")
     game.items.update(FRAME)
-    check(int(game.items.profile("ranged")["pierce"]) == 1, "ricochet wax: +1 pierce on the pistol")
+    check(int(game.items.profile("ranged")["bounces"]) == 1, "ricochet wax (PR 6): +1 wall bounce on the pistol")
     rs.inventory["passives"].append({"id": "itm_last_gasp_adrenaline", "count": 1})
     events.inventory_changed.emit()
     game.items.update(FRAME)
@@ -482,10 +478,10 @@ func _test_loot_determinism() -> void:
         "floor_start drops one consumable: %s" % [runs[0][0]])
 
 
-## The belt actions exist, and no key or gamepad button is bound to two
+## The ability and consumable actions exist, and no key or gamepad button is bound to two
 ## gameplay actions (ui_* built-ins excluded; axes may be shared by design).
 func _test_input_map() -> void:
-    for action in ["use_item", "use_consumable", "next_consumable", "interact"]:
+    for action in ["ability_1", "ability_2", "use_consumable", "interact"]:
         check(InputMap.has_action(action) and not InputMap.action_get_events(action).is_empty(),
             "input action bound: " + action)
     var owners: Dictionary = {}

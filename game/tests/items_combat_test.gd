@@ -378,12 +378,19 @@ func _test_boss_immunity_and_enemy_stun() -> void:
 
 func _test_kill_and_damage_triggers() -> void:
     var foes: Array = _arena([_foe(Vector2(140, 192), "k1", 3), _foe(Vector2(200, 192), "k2", 50)])
-    rs.inventory["passives"] = [{"id": "itm_vampire_straw", "count": 1}, {"id": "itm_spite_battery", "count": 1}]
+    # PR 6: one perk at a time (Tip Jar + Spite Battery would switch Bloodbath on).
+    rs.inventory["passives"] = [{"id": "itm_tip_jar", "count": 1}]
     events.inventory_changed.emit()
     game.items.update(FRAME)
     rs.hp = 5
+    var credits: int = int(rs.inventory["credits"])
     game.combat.apply_damage(foes[0], 10, {"source": "player", "slot": "melee"})
-    check(foes.size() == 1 and rs.hp == 7, "vampire straw: on_kill heals 2 (HP %d)" % rs.hp)
+    check(foes.size() == 1 and int(rs.inventory["credits"]) > credits + 1,
+        "tip jar: on_kill pays a credit on top of the kill credits")
+    rs.inventory["passives"] = [{"id": "itm_spite_battery", "count": 1}]
+    events.inventory_changed.emit()
+    game.items.update(FRAME)
+    rs.hp = 7
     var near: Dictionary = foes[0]
     near["pos"] = Vector2(130, 192)
     var before: int = int(near["hp"])

@@ -115,7 +115,7 @@ Gameplay rework PR 7 turned bosses into scripted fights, gave elites real behavi
 | **The Sump Warden** (kite, 48 px/s) | High Tide 1.0 · Open Drains 0.65 · Burst Main 0.3 | tide spray, sluice ring, flood pulse · drain call (rat pups from the drains), whirlpool spiral, undertow · double sluice, reverse whirlpool, pressure hose (sweeping beam) | 2 obstacles crumble and puddles spread in phases 2 and 3 |
 | **The Grand Marquee** (stage: works the back of the room, 50 px/s) | Opening Number 1.0 · Audience Riot 0.66 · Grand Finale 0.33 | spotlight hunt, confetti cannon, marquee ring · pyro lines, audience toss, confetti spiral, stagehands · finale sweep (twin beams), pyro cross, encore ring | 3 props crumble on each act; debris (act 2), pyro lines (act 3) |
 
-Sprites are 8-direction **placeholders** made by `tools/gen_placeholder_sprites.py`: brute 54 px, warden 56 px, marquee 60 px (96 px frames), matriarch 38 px, usher 36 px.
+Sprites are generated sheets (art direction PR, `tools/sprites/gen_sprites.py`, [STYLE_GUIDE](../art/STYLE_GUIDE.md)): six animations in five facings, with phase 2 and 3 sheets for bosses (armour cracks, masks come off) and a phase 2 sheet for mini-bosses.
 
 **Elites** (`elites.modifiers`) change how a fight plays, not only its HP. [`elite_behaviours.gd`](../../game/scripts/boss/elite_behaviours.gd) runs them.
 

@@ -559,7 +559,28 @@ func _test_live_challenge(game, rs: Node, events: Node) -> void:
 
 func _test_rewards(game, rs: Node, events: Node) -> void:
     game.start_run(SEED)
+    check(game.hud.clock_floats.is_empty(), "a floor's starting time is not a +Ns float")
     var room_id: int = _enter_normal(game, rs)
+    # HUD: gains in one moment merge into one float; tier banners never lag.
+    rs.add_time(8.0, "room_clear")
+    rs.add_time(4.0, "ratings")
+    check(game.hud.clock_floats.size() == 1 and game.hud.float_text(
+        float(game.hud.clock_floats[0]["amount"])) == "+12s", "+8s and +4s float as +12s")
+    game.hud.clock_floats.clear()
+    game.hud.banner_queue.clear()
+    game.hud.banner_left = 0.0
+    game.hud.room_clear_left = 0.0
+    game.hud.show_banner("WAVE 2/3")
+    game.hud.show_banner("TRENDING!", Color.GREEN, "RATINGS UP")
+    game.hud.show_banner("MUST-SEE!", Color.YELLOW, "RATINGS UP")
+    check(game.hud.banner_text == "WAVE 2/3" and game.hud.banner_queue.size() == 1
+        and game.hud.banner_queue[0]["text"] == "MUST-SEE!", "a newer tier banner replaces the queued one")
+    var hud_script: Script = load("res://scripts/ui/hud.gd")
+    check(hud_script.clock_color(61.0) != hud_script.clock_color(59.0)
+        and hud_script.clock_color(59.0) != hud_script.clock_color(29.0), "clock colours: amber at 60 s, red at 30 s")
+    check(hud_script.clock_label(0.0) == "PAUSED" and hud_script.clock_label(0.5) == "SLOWED"
+        and hud_script.clock_label(1.0) == "COLLAPSE", "the clock says when a room pauses or slows it")
+    game.hud.banner_queue.clear()
     # Ratings time on a room clear: rewards.room_clear_seconds by tier.
     rs.show["rating"] = 65.0
     rs.show["tier"] = 3

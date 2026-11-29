@@ -46,8 +46,10 @@ const SponsorDrops = preload("res://scripts/show/sponsor_drops.gd")
 ## Clock colour thresholds in seconds when the rules give none (COLLAPSE_SYSTEM §8).
 const CLOCK_AMBER := 60.0
 const CLOCK_RED := 30.0
-## Seconds a "+8s" clock float rises beside the clock widget.
-const FLOAT_SECONDS := 1.2
+## Seconds a "+8s" clock float shows in the clock widget; gains within
+## FLOAT_MERGE seconds of each other add up into one float ("+18s").
+const FLOAT_SECONDS := 1.4
+const FLOAT_MERGE := 0.3
 ## D-16 overlay layout on the 640x360 canvas (logical px).
 ## Left edge of the HP / stamina block and the left edge of the centre column.
 const LEFT_X := 4.0
@@ -92,7 +94,7 @@ var banner_color := Color(1.0, 0.45, 0.45)
 var banner_subtitle := ""
 var banner_total := 1.0
 var banner_queue: Array = []
-## PR 5: clock gain floats ([{text, left, color}]).
+## PR 5: clock gain and loss floats ([{amount, left}], newest last).
 var clock_floats: Array = []
 ## HUD clock time (seconds since _ready) for the low-clock pulse.
 var _pulse_time := 0.0
@@ -142,9 +144,17 @@ func show_room_clear() -> void:
 ## PR 4: a short banner over the room (WaveDirector: "WAVE 2/3", "FINAL WAVE").
 ## PR 5: `color` and a small `subtitle` line (ratings tiers, challenges); a
 ## banner that arrives while another shows waits in a short queue.
+## A newer banner with the same subtitle (a tier that rose again) replaces the
+## one showing or waiting, so the banner never lags behind the meter.
 func show_banner(text: String, color: Color = Color(1.0, 0.45, 0.45), subtitle: String = "") -> void:
     var entry: Dictionary = {"text": text, "color": color, "subtitle": subtitle,
         "seconds": BANNER_SECONDS + (0.4 if subtitle != "" else 0.0)}
+    if subtitle != "":
+        banner_queue = banner_queue.filter(func(queued): return String(queued["subtitle"]) != subtitle)
+        if banner_left > 0.0 and banner_subtitle == subtitle and room_clear_left <= 0.0:
+            _start_banner(entry)
+            refresh()
+            return
     if banner_left > 0.0 or room_clear_left > 0.0:
         banner_queue.append(entry)
         while banner_queue.size() > BANNER_QUEUE:
@@ -162,17 +172,29 @@ func _start_banner(entry: Dictionary) -> void:
     banner_left = banner_total
 
 
-## A "+8s" float beside the clock for every gain of a whole second or more.
-func _on_clock_changed(before: float, after: float, _reason: String) -> void:
-    var gained: float = after - before
-    if gained >= 0.5:
-        clock_floats.append({"text": "+%ds" % int(round(gained)), "left": FLOAT_SECONDS,
-            "color": Color("#8ff0a4")})
-    elif gained <= -0.5:
-        clock_floats.append({"text": "-%ds" % int(round(-gained)), "left": FLOAT_SECONDS,
-            "color": Color("#ff8a7a")})
-    while clock_floats.size() > 3:
+## A "+8s" float in the clock widget for every gain (or loss) of half a
+## second or more; a new floor's starting time is not a gain.
+func _on_clock_changed(before: float, after: float, reason: String) -> void:
+    if reason.begins_with("floor "):
+        clock_floats.clear()
+        return
+    var change: float = after - before
+    if absf(change) < 0.5:
+        return
+    if not clock_floats.is_empty():
+        var last: Dictionary = clock_floats.back()
+        if FLOAT_SECONDS - float(last["left"]) <= FLOAT_MERGE and signf(float(last["amount"])) == signf(change):
+            last["amount"] = float(last["amount"]) + change
+            last["left"] = FLOAT_SECONDS
+            return
+    clock_floats.append({"amount": change, "left": FLOAT_SECONDS})
+    while clock_floats.size() > 2:
         clock_floats.pop_front()
+
+
+## "+18s" / "-8s" for a float amount.
+static func float_text(amount: float) -> String:
+    return "%s%ds" % ["+" if amount > 0.0 else "-", int(round(absf(amount)))]
 
 
 func refresh() -> void:
@@ -279,8 +301,8 @@ func _draw_ratings(origin: Vector2, width: float) -> void:
     var name: String = ShowRules.tier_name(tier, config)
     var font: Font = ThemeDB.fallback_font
     var name_width: float = 60.0
-    var bar_width: float = clampf(width - name_width - 76.0, 60.0, 170.0)
-    var total: float = name_width + bar_width + 76.0
+    var bar_width: float = clampf(width - name_width - 118.0, 60.0, 150.0)
+    var total: float = name_width + bar_width + 118.0
     var left: float = origin.x + floorf((width - total) * 0.5)
     var baseline: float = origin.y + 7.0
     var label_width: float = font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
@@ -298,6 +320,7 @@ func _draw_ratings(origin: Vector2, width: float) -> void:
     var after: String = "%d" % int(rating)
     if combo >= 2:
         after += "  x%.2f  %d COMBO" % [ShowRules.multiplier(combo, config), combo]
+        after = after.replace(".00", ".0")
         # The combo text brightens as the window runs out of time.
         var window: float = float(config.get("ratings", {}).get("combo", {}).get("window", 2.5))
         var urgency: float = 1.0 - clampf(float(show.get("combo_left", 0.0)) / maxf(0.01, window), 0.0, 1.0)
@@ -761,7 +784,6 @@ func _draw_clock(view: Vector2) -> void:
     var origin := Vector2(view.x - MAP_SIZE.x - CLOCK_WIDTH - 6.0, 2.0)
     var size := Vector2(CLOCK_WIDTH, MAP_SIZE.y)
     var grace: Dictionary = RunState.grace
-    _draw_clock_floats(origin)
     if bool(grace.get("active", false)):
         var remaining: float = float(grace.get("remaining", 0.0))
         var duration: float = maxf(0.01, float(grace.get("duration", 1.0)))
@@ -787,28 +809,23 @@ func _draw_clock(view: Vector2) -> void:
         color = Color("#ff6b6b").lerp(Color("#ffffff"), 0.4 * wave)
     _panel(Rect2(origin, size), fill)
     var rate: float = RunState.clock_rate
-    _text(clock_label(rate), origin + Vector2(4, 8), 6,
-        Color("#9fd3ff") if rate < 1.0 else Color("#dce6f0"))
+    var gain: Dictionary = clock_floats.back() if not clock_floats.is_empty() else {}
     var number: int = 18 if Accessibility.text_scale() <= 1.0 else 15
-    _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number, color, true)
-
-
-## Gain and loss floats: they rise beside the clock panel and fade.
-func _draw_clock_floats(origin: Vector2) -> void:
-    var font: Font = ThemeDB.fallback_font
-    var index: int = 0
-    for entry in clock_floats:
-        var t: float = 1.0 - float(entry["left"]) / FLOAT_SECONDS
-        var alpha: float = clampf(minf(t * 8.0, float(entry["left"]) * 3.0), 0.0, 1.0)
-        var text: String = String(entry["text"])
-        var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-            Accessibility.px(10)).x
-        var at := Vector2(origin.x - width - 3.0, 32.0 - 16.0 * t - 9.0 * index)
-        canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-            Accessibility.px(10), 3, Color(0, 0, 0, 0.85 * alpha))
-        canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
-            Color(entry["color"], alpha))
-        index += 1
+    if gain.is_empty():
+        _text(clock_label(rate), origin + Vector2(4, 8), 6,
+            Color("#9fd3ff") if rate < 1.0 else Color("#dce6f0"))
+        _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number, color, true)
+        return
+    # A gain (green) or a loss (red) floats up over the label row, the digits
+    # flash its colour and the panel edge lights up while it fades.
+    var t: float = 1.0 - float(gain["left"]) / FLOAT_SECONDS
+    var alpha: float = clampf(float(gain["left"]) * 2.5, 0.0, 1.0)
+    var tint: Color = Color("#8ff0a4") if float(gain["amount"]) > 0.0 else Color("#ff8a7a")
+    canvas.draw_rect(Rect2(origin, size), Color(tint, 0.9 * alpha), false, 1.0)
+    _text_box(float_text(float(gain["amount"])), origin + Vector2(0, 10.0 - 3.0 * minf(1.0, t * 4.0)),
+        size.x, 9, Color(tint, alpha), true)
+    _text_box(Collapse.format(seconds), origin + Vector2(0, 29), size.x, number,
+        color.lerp(tint, clampf(1.0 - t * 2.5, 0.0, 1.0)), true)
 
 
 ## Red dust vignette while grace runs; it thickens as time runs out.

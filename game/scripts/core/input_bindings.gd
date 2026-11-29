@@ -18,19 +18,25 @@ extends RefCounted
 ##   joy_axis:<axis>:+ / -    gamepad axis direction (0/1 left stick, 2/3 right, 4 LT, 5 RT)
 
 ## Gameplay actions shown on the controls screen, in order: [action, label].
+## Gameplay rework PR 6 trimmed the list to the actions the game really uses:
+## two ability slots (skills or the active item) and one consumable button.
 const ACTIONS := [
     ["move_up", "Move up"], ["move_down", "Move down"], ["move_left", "Move left"],
     ["move_right", "Move right"], ["aim_up", "Aim up"], ["aim_down", "Aim down"],
     ["aim_left", "Aim left"], ["aim_right", "Aim right"], ["fire", "Shoot"],
-    ["melee", "Melee"], ["dodge", "Dodge"], ["interact", "Interact"],
-    ["use_item", "Use active item"], ["use_consumable", "Use belt item"],
-    ["next_consumable", "Next belt item"], ["use_skill_1", "Skill slot 1"],
-    ["use_skill_2", "Skill slot 2"], ["swap_weapon", "Swap weapon"], ["map", "Floor map"],
-    ["toggle_log", "System log"], ["pause", "Pause / back"],
+    ["melee", "Melee"], ["dodge", "Dodge"], ["ability_1", "Ability 1"],
+    ["ability_2", "Ability 2"], ["interact", "Interact"], ["use_consumable", "Use consumable"],
+    ["map", "Floor map"], ["pause", "Pause / back"],
 ]
-## Developer actions: bound in project.godot, never listed or remapped, but
-## their keys stay reserved (rebinding onto them is refused).
-const HIDDEN_ACTIONS := ["restart_seed", "new_seed", "debug_level_up", "debug_toggle_companion"]
+## Developer and extra actions: bound in project.godot, never listed or
+## remapped, but their keys stay reserved (rebinding onto them is refused).
+## toggle_log (L) is the keyboard-only system log.
+const HIDDEN_ACTIONS := ["restart_seed", "new_seed", "debug_level_up", "debug_toggle_companion",
+    "toggle_log"]
+## PR 6 settings migration: saved overrides of a renamed action move to its
+## new name; actions in REMOVED_ACTIONS are dropped (see migrate()).
+const RENAMED_ACTIONS := {"use_skill_1": "ability_1", "use_skill_2": "ability_2"}
+const REMOVED_ACTIONS := ["use_item", "swap_weapon", "next_consumable", "toggle_log"]
 ## Bindings that can never be removed: pause keeps Esc and Start whatever the
 ## player adds to it.
 const LOCKED := {"pause": ["keycode:4194305", "joy_button:6"]}
@@ -365,12 +371,33 @@ static func overrides() -> Dictionary:
     return result
 
 
+## PR 6: saved [input] overrides from before the input trim. use_skill_1/2
+## become ability_1/2 (unless the save already names the new action);
+## use_item, swap_weapon, next_consumable and toggle_log are dropped. Pure:
+## returns a new dictionary. A migrated binding that collides with a new
+## default (old X on use_skill_2 vs use_consumable) makes apply_overrides()
+## fall back to the defaults, as for any conflicting save.
+static func migrate(saved: Dictionary) -> Dictionary:
+    var result: Dictionary = {}
+    for action in saved.keys():
+        var name: String = String(action)
+        if REMOVED_ACTIONS.has(name) or RENAMED_ACTIONS.has(name):
+            continue
+        result[name] = saved[action]
+    for old_name in RENAMED_ACTIONS.keys():
+        var new_name: String = String(RENAMED_ACTIONS[old_name])
+        if saved.has(old_name) and not result.has(new_name):
+            result[new_name] = saved[old_name]
+    return result
+
+
 ## Applies saved overrides on top of the defaults. Unknown actions and
 ## malformed strings are ignored; if the result would bind one input to two
 ## gameplay actions, every listed action falls back to its defaults. Returns
 ## true when the overrides were applied as saved.
 static func apply_overrides(saved: Dictionary) -> bool:
     reset_defaults()
+    saved = migrate(saved)
     for action in saved.keys():
         var name: String = String(action)
         if not action_ids().has(name):

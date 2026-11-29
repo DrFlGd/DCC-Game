@@ -220,6 +220,7 @@ func test_modifier_ordering(_db: Dictionary) -> void:
 func test_collect_modifiers(db: Dictionary) -> void:
     var loadout: Array[Dictionary] = ContentDB.loadout([
         "itm_hazard_vest", {"id": "itm_hazard_vest"}, {"id": "itm_hazard_vest"},
+        {"id": "itm_pact_blood"}, {"id": "itm_pact_blood"}, {"id": "itm_pact_blood"}, {"id": "itm_pact_blood"},
         "itm_last_gasp_adrenaline", "itm_spite_battery", "wpn_box_cutter"], db)
     var context := {"db": db, "hp": 10, "max_hp": 12}
     var passive: Array[Dictionary] = Resolver.collect_modifiers(loadout, "passive", context)
@@ -228,13 +229,13 @@ func test_collect_modifiers(db: Dictionary) -> void:
     for modifier in passive:
         if modifier["effect_id"] == "fx_ac_plus_1":
             ac_count += 1
-        if modifier["effect_id"] == "fx_max_hp_plus_4":
+        if modifier["effect_id"] == "fx_pact_blood_hp":
             hp_count += 1
         check(modifier["effect_id"] != "fx_low_hp_melee_haste", "low-HP passive inactive at 83% HP")
     check(ac_count == 2, "stack_count:2 caps three vests to two AC bonuses")
-    check(hp_count == 3, "stack_count:3 allows three HP bonuses")
+    check(hp_count == 3, "stack_count:3 caps four blood pacts to three HP costs")
     var stats: Dictionary = Resolver.apply_stat_modifiers({"ac": 12, "max_hp": 12}, passive)
-    check(stats["ac"] == 14 and stats["max_hp"] == 24, "collected passives apply to stats")
+    check(stats["ac"] == 14 and stats["max_hp"] == 3, "collected passives apply to stats")
     var low: Array[Dictionary] = Resolver.collect_modifiers(loadout, "passive",
         {"db": db, "hp": 3, "max_hp": 12})
     var low_ids: Array = low.map(func(m): return m["effect_id"])

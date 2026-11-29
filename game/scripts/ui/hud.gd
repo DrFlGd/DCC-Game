@@ -62,7 +62,8 @@ const MAP_SIZE := Vector2(76, 36)
 const MAP_UNIT := Vector2(9, 5)
 const CLOCK_WIDTH := 52.0
 ## Slot column in the left room margin.
-const SLOT_SIZE := 26.0
+## PR 6: five slots (was seven) at 22 px.
+const SLOT_SIZE := 22.0
 const SLOT_GAP := 2.0
 ## Binding names too long for a slot corner.
 const SHORT_KEYS := {"Mouse Left": "LMB", "Mouse Right": "RMB", "Mouse Middle": "MMB",
@@ -379,12 +380,12 @@ static func hint_segments(device: String = "") -> Array:
         "%s: move" % InputBindings.move_hint(device), "%s: aim" % InputBindings.aim_hint(device),
         "%s: shoot" % key.call("fire"), "%s: melee" % key.call("melee"),
         "%s: dodge" % key.call("dodge"), "%s: interact" % key.call("interact"),
-        "%s: item" % key.call("use_item"),
-        "%s/%s: belt" % [key.call("use_consumable"), key.call("next_consumable")],
-        "%s/%s: skills" % [key.call("use_skill_1"), key.call("use_skill_2")]]
+        "%s/%s: abilities" % [key.call("ability_1"), key.call("ability_2")],
+        "%s: consumable" % key.call("use_consumable")]
     var secondary: PackedStringArray = ["%s: pause / stats" % key.call("pause"),
-        "%s: map" % key.call("map"), "%s: log" % key.call("toggle_log")]
+        "%s: map" % key.call("map")]
     if not pad:
+        secondary.append("L: log")
         secondary.append("R: replay")
         secondary.append("N: new seed")
     return [primary, secondary]
@@ -541,54 +542,13 @@ func _draw_boss_bar(view: Vector2) -> void:
 
 # --- Ability and item slots (D-16) ------------------------------------------------
 
-## The slot column in the left room margin, bottom-up: belt (C), skills
-## (Z, X), active item (Q), ranged (R) and melee (M) weapons. Each slot shows
+## The slot column in the left room margin, top-down (gameplay rework PR 6:
+## five slots, one per gameplay button): melee, ranged, ability 1, ability 2
+## (an active skill or the active item) and the consumable. Each slot shows
 ## its live binding, a two-letter tag in the item's colour and a cooldown
 ## shade; full names live in the pause menu's inventory page.
 func _draw_slots(view: Vector2) -> void:
-    var model: Dictionary = Inventory.describe()
-    var entries: Array = []
-    for slot in ["melee", "ranged"]:
-        var weapon: Dictionary = model[slot]
-        entries.append({"key": InputBindings.hint("melee" if slot == "melee" else "fire"),
-            "tag": tag_for(String(weapon.get("name", "-"))), "name": String(weapon.get("name", "-")), "color": weapon.get("color", Color.WHITE),
-            "fill": 1.0, "corner": "", "empty": false})
-    var active: Dictionary = model["active"]
-    if active.is_empty():
-        entries.append({"key": InputBindings.hint("use_item"), "tag": "", "color": Color.WHITE,
-            "fill": 1.0, "corner": "", "empty": true})
-    else:
-        var fraction: float = float(active["fraction"])
-        entries.append({"key": InputBindings.hint("use_item"), "tag": tag_for(String(active["name"])), "name": String(active["name"]),
-            "color": active.get("color", Color.WHITE), "fill": fraction,
-            "corner": str(int(active["charges"])) if int(active["max_charges"]) > 1
-                or int(active["charges"]) <= 0 else "", "empty": false})
-    for entry in SkillSystem.describe_slots():
-        var slot_index: int = int(entry.get("slot", 0))
-        var key: String = InputBindings.hint(SkillSystem.SLOT_ACTIONS[slot_index]) \
-            if slot_index < SkillSystem.SLOT_ACTIONS.size() else String(entry["key"])
-        if String(entry["id"]) == "":
-            entries.append({"key": key, "tag": "", "color": Color.WHITE, "fill": 1.0,
-                "corner": "", "empty": true})
-            continue
-        var left: float = float(entry["cooldown_left"])
-        var fill: float = 1.0 if left <= 0.0 \
-            else clampf(1.0 - left / maxf(0.01, float(entry["cooldown"])), 0.0, 1.0)
-        entries.append({"key": key, "tag": tag_for(String(entry["name"])), "name": String(entry["name"]),
-            "color": Color.WHITE if bool(entry["affordable"]) else Color("#7d8b99"), "fill": fill,
-            "corner": "%d" % ceili(left) if left > 0.0 else "", "empty": false})
-    var belt: Array = model["consumables"]
-    var selected: int = int(model["selected"])
-    if selected < belt.size():
-        var item: Dictionary = belt[selected]
-        entries.append({"key": InputBindings.hint("use_consumable"), "tag": tag_for(String(item["name"])), "name": String(item["name"]),
-            "color": item.get("color", Color.WHITE), "fill": 1.0,
-            "corner": "x%d" % int(item["count"]), "empty": false,
-            "pips": [selected, belt.size()]})
-    else:
-        entries.append({"key": InputBindings.hint("use_consumable"), "tag": "", "color": Color.WHITE,
-            "fill": 1.0, "corner": "", "empty": true})
-    _unique_tags(entries)
+    var entries: Array = slot_entries()
     var size: float = SLOT_SIZE
     var x: float = floorf((Layout.world_to_screen(Vector2.ZERO, layout).x - Layout.BORDER
         * float(layout.get("scale", 1.0)) - size) * 0.5)
@@ -599,6 +559,51 @@ func _draw_slots(view: Vector2) -> void:
     for entry in entries:
         _draw_slot(Rect2(Vector2(x, y), Vector2(size, size)), entry)
         y += size + SLOT_GAP
+
+
+## The slot column's entries, in order: {key, tag, name, color, fill,
+## corner, empty, kind ("weapon", "skill", "item", "consumable")}.
+static func slot_entries() -> Array:
+    var model: Dictionary = Inventory.describe()
+    var entries: Array = []
+    for slot in ["melee", "ranged"]:
+        var weapon: Dictionary = model[slot]
+        entries.append({"key": InputBindings.hint("melee" if slot == "melee" else "fire"),
+            "tag": tag_for(String(weapon.get("name", "-"))), "name": String(weapon.get("name", "-")),
+            "color": weapon.get("color", Color.WHITE), "fill": 1.0, "corner": "", "empty": false,
+            "kind": "weapon"})
+    for entry in SkillSystem.describe_slots():
+        var slot_index: int = int(entry.get("slot", 0))
+        var key: String = InputBindings.hint(SkillSystem.SLOT_ACTIONS[slot_index]) \
+            if slot_index < SkillSystem.SLOT_ACTIONS.size() else String(entry["key"])
+        if String(entry["id"]) == "":
+            entries.append({"key": key, "tag": "", "color": Color.WHITE, "fill": 1.0,
+                "corner": "", "empty": true, "kind": "skill"})
+            continue
+        if String(entry.get("kind", "")) == "item":
+            var active: Dictionary = model["active"]
+            entries.append({"key": key, "tag": tag_for(String(entry["name"])), "name": String(entry["name"]),
+                "color": active.get("color", Color.WHITE), "fill": float(entry.get("fraction", 1.0)),
+                "corner": str(int(entry["charges"])) if int(entry["max_charges"]) > 1
+                    or int(entry["charges"]) <= 0 else "", "empty": false, "kind": "item"})
+            continue
+        var left: float = float(entry["cooldown_left"])
+        var fill: float = 1.0 if left <= 0.0 \
+            else clampf(1.0 - left / maxf(0.01, float(entry["cooldown"])), 0.0, 1.0)
+        entries.append({"key": key, "tag": tag_for(String(entry["name"])), "name": String(entry["name"]),
+            "color": Color.WHITE if bool(entry["affordable"]) else Color("#7d8b99"), "fill": fill,
+            "corner": "%d" % ceili(left) if left > 0.0 else "", "empty": false, "kind": "skill"})
+    var belt: Array = model["consumables"]
+    if not belt.is_empty():
+        var item: Dictionary = belt[0]
+        entries.append({"key": InputBindings.hint("use_consumable"), "tag": tag_for(String(item["name"])),
+            "name": String(item["name"]), "color": item.get("color", Color.WHITE), "fill": 1.0,
+            "corner": "x%d" % int(item["count"]), "empty": false, "kind": "consumable"})
+    else:
+        entries.append({"key": InputBindings.hint("use_consumable"), "tag": "", "color": Color.WHITE,
+            "fill": 1.0, "corner": "", "empty": true, "kind": "consumable"})
+    _unique_tags(entries)
+    return entries
 
 
 func _draw_slot(rect: Rect2, entry: Dictionary) -> void:
@@ -614,10 +619,10 @@ func _draw_slot(rect: Rect2, entry: Dictionary) -> void:
         canvas.draw_rect(rect, Color("#2c3a4c"), false, 1.0)
     _text(_short_key(String(entry["key"])), rect.position + Vector2(2, 7), 6, Color("#9fb2c4"))
     if not bool(entry["empty"]):
-        _text_box(String(entry["tag"]), rect.position + Vector2(0, 19), rect.size.x, 9,
+        _text_box(String(entry["tag"]), rect.position + Vector2(0, rect.size.y - 4.0), rect.size.x, 9,
             entry["color"], true)
     else:
-        _text_box("-", rect.position + Vector2(0, 18), rect.size.x, 8, Color("#4f5d6c"))
+        _text_box("-", rect.position + Vector2(0, rect.size.y - 5.0), rect.size.x, 8, Color("#4f5d6c"))
     if String(entry["corner"]) != "":
         var font: Font = ThemeDB.fallback_font
         var corner: String = String(entry["corner"])

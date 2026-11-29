@@ -103,6 +103,8 @@ func load_settings() -> bool:
             var value = file.get_value(INPUT_SECTION, action, [])
             if value is Array or value is PackedStringArray:
                 bindings[action] = PackedStringArray(Array(value).map(func(v): return str(v)))
+    # PR 6: bindings of renamed / removed actions (InputBindings.migrate).
+    bindings = InputBindings.migrate(bindings)
     return true
 
 

@@ -45,6 +45,7 @@ const Waves = preload("res://scripts/waves.gd")
 const Props = preload("res://scripts/props.gd")
 const Gauntlet = preload("res://scripts/gauntlet.gd")
 const Pickups = preload("res://scripts/pickups.gd")
+const Combat = preload("res://scripts/combat.gd")
 
 const TILE := 16.0
 const COLUMNS := Layout.COLUMNS
@@ -98,6 +99,15 @@ const ENEMY_SHOT_RIM := Color("#16040f")
 const ENEMY_SHOT_BODY := Color("#ff3fa0")
 const ENEMY_SHOT_CORE := Color("#ffd2ec")
 const LOW_HP_COLOR := Color(0.85, 0.05, 0.08)
+## PR 6 perk visuals.
+const SHARD_CORE := Color("#8ff7ff")
+const SHARD_TRAIL := Color(0.45, 0.95, 1.0, 0.6)
+const RICOCHET_RIM := Color(0.6, 0.95, 1.0, 0.8)
+const BLADE_COLOR := Color("#d9f4ff")
+const BLADE_EDGE := Color("#3a5a78")
+const BOLT_COLOR := Color("#b9a6ff")
+const PERK_BLAST := Color("#ffb347")
+const PERK_FIRE := Color("#ff7a2e")
 ## PR 4: incoming spawn sigils.
 const SPAWN_SIGIL := Color("#ff4f7e")
 ## PR 4 props and room kinds.
@@ -529,7 +539,9 @@ func _draw_actors() -> void:
     _draw_dodge_trail(at)
     _draw_actor_sprite(CRAWLER, at, Vector2(24, 24), player.facing, _crawler_modulation(), "player")
     draw_line(at, at + aim * 13.0, Color("#f9dc92"), 1.0)
+    _draw_orbitals()
     _draw_projectiles()
+    _draw_perk_fx()
     _draw_muzzles()
     # Wave 2B: the swing outline is the weapon's hit shape (arc / thrust / spin).
     if player.melee_flash > 0.0:
@@ -1194,14 +1206,68 @@ func _draw_projectiles() -> void:
         var point: Vector2 = projectile["pos"]
         var velocity: Vector2 = projectile.get("velocity", Vector2.ZERO)
         if projectile["owner"] == "player":
+            # PR 6: perk shots scale (bowling ball / sewing needle / snowball);
+            # shards are small and teal, reflected bullets keep a pink rim.
+            var size: float = Combat.shot_scale(projectile)
+            if bool(projectile.get("shard", false)):
+                draw_line(point - velocity.normalized() * 5.0, point, SHARD_TRAIL, 1.5)
+                draw_circle(point, 1.8, SHARD_CORE)
+                continue
             if velocity.length_squared() > 1.0:
-                draw_line(point - velocity.normalized() * 8.0, point, PLAYER_SHOT_TRAIL, 2.0)
-            draw_circle(point, 3.0, PLAYER_SHOT_GLOW)
-            draw_circle(point, 1.8, PLAYER_SHOT_CORE)
+                draw_line(point - velocity.normalized() * 8.0 * minf(size, 1.6), point,
+                    PLAYER_SHOT_TRAIL, 2.0 * minf(size, 2.0))
+            if bool(projectile.get("reflected", false)):
+                draw_circle(point, 3.6 * size, ENEMY_SHOT_BODY)
+            draw_circle(point, 3.0 * size, PLAYER_SHOT_GLOW)
+            draw_circle(point, 1.8 * size, PLAYER_SHOT_CORE)
+            if int(projectile.get("bounces", 0)) > 0 or float(projectile.get("homing", 0.0)) > 0.0:
+                draw_arc(point, 3.0 * size + 1.5, 0.0, TAU, 10, RICOCHET_RIM, 1.0)
         else:
             draw_circle(point, 4.5, ENEMY_SHOT_RIM)
             draw_circle(point, 3.4, ENEMY_SHOT_BODY)
             draw_circle(point, 1.4, ENEMY_SHOT_CORE)
+
+
+## PR 6: orbiting blades (Ceiling Fan Blades): small spinning crosses.
+func _draw_orbitals() -> void:
+    if combat == null or combat.get("orbitals") == null:
+        return
+    var spin: float = Accessibility.steady(float(Time.get_ticks_msec()) / 1000.0 * 12.0, 0.0)
+    for blade in combat.orbitals:
+        var at: Vector2 = blade
+        draw_circle(at, 4.6, Color(BLADE_EDGE, 0.85))
+        for k in range(2):
+            var arm: Vector2 = Vector2.RIGHT.rotated(spin + PI * 0.5 * float(k)) * 4.2
+            draw_line(at - arm, at + arm, BLADE_COLOR, 1.5)
+        draw_circle(at, 1.2, Color.WHITE)
+
+
+## PR 6: perk effects (Combat.perk_fx): blast rings, chain-lightning bolts,
+## fire rings and reflect flashes, fading over their life.
+func _draw_perk_fx() -> void:
+    if combat == null or combat.get("perk_fx") == null:
+        return
+    var strength: float = 0.6 if combat.fx.reduced_flash else 1.0
+    for entry in combat.perk_fx:
+        var t: float = clampf(float(entry["age"]) / maxf(0.001, float(entry["life"])), 0.0, 1.0)
+        var at: Vector2 = entry["pos"]
+        var radius: float = float(entry.get("radius", 12.0))
+        match String(entry["kind"]):
+            "blast":
+                draw_circle(at, radius * (0.4 + 0.6 * t), Color(PERK_BLAST, 0.35 * (1.0 - t) * strength))
+                draw_arc(at, radius * (0.5 + 0.5 * t), 0.0, TAU, 24, Color(1.0, 0.9, 0.6, (1.0 - t) * strength), 1.5)
+            "fire":
+                draw_arc(at, radius * (0.6 + 0.4 * t), 0.0, TAU, 20, Color(PERK_FIRE, (1.0 - t) * strength), 2.0)
+            "bolt":
+                var to: Vector2 = entry["to"]
+                var mid: Vector2 = (at + to) * 0.5 + (to - at).orthogonal().normalized() * 4.0 * (1.0 - t)
+                var color := Color(BOLT_COLOR, (1.0 - t) * strength)
+                draw_line(at, mid, color, 2.0)
+                draw_line(mid, to, color, 2.0)
+                draw_line(at, mid, Color(1, 1, 1, (1.0 - t) * strength), 1.0)
+                draw_line(mid, to, Color(1, 1, 1, (1.0 - t) * strength), 1.0)
+            "reflect":
+                draw_arc(at, 4.0 + 6.0 * t, 0.0, TAU, 16, Color(1.0, 0.5, 0.85, (1.0 - t) * strength), 1.5)
 
 
 ## PR 3: hit sparks (short streaks) and spent casings (small brass bits).

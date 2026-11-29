@@ -25,6 +25,7 @@ const Pickups = preload("res://scripts/pickups.gd")
 const Combat = preload("res://scripts/combat.gd")
 const Player = preload("res://scripts/player.gd")
 const Fx = preload("res://scripts/fx.gd")
+const Loadout = preload("res://scripts/loadout.gd")
 
 const CRATE_COLOR := Color("#c79a5b")
 const BLAST_COLOR := Color("#ffb347")
@@ -157,6 +158,12 @@ func explode(prop: Dictionary) -> void:
     var center: Vector2 = prop["pos"]
     var radius: float = float(rules.get("radius", 46.0))
     var damage: Dictionary = Props.blast_damage(rules, RunState.depth)
+    # PR 6 Hazmat Permit: barrel_damage_mult scales the enemy share and
+    # barrel_immune spares the crawler.
+    var build: Dictionary = Loadout.player_stats()
+    damage = damage.duplicate()
+    damage["enemy"] = roundi(float(damage["enemy"]) * maxf(0.0, float(build.get("barrel_damage_mult", 1.0))))
+    var spare_player: bool = int(build.get("barrel_immune", 0)) > 0
     var knockback: float = float(rules.get("knockback", 48.0))
     blasts.append({"pos": center, "radius": radius, "t": 0.0})
     var combat = game.combat
@@ -176,7 +183,8 @@ func explode(prop: Dictionary) -> void:
         combat.apply_damage(foe, int(damage["enemy"]), hit)
     var player = game.player
     var to_player: Vector2 = player.world_position - center
-    if RunState.hp > 0 and to_player.length() <= radius + Player.RADIUS and not player.is_invulnerable():
+    if RunState.hp > 0 and not spare_player and to_player.length() <= radius + Player.RADIUS \
+            and not player.is_invulnerable():
         var hit: Dictionary = context.duplicate()
         hit["direction"] = to_player.normalized() if to_player.length() > 0.5 else Vector2.UP
         combat.apply_damage(player, int(damage["player"]), hit)

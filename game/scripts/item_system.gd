@@ -8,8 +8,9 @@ extends Node
 ##   stat_modifiers (max HP, AC), the crawler's speed and both attack profiles.
 ## - Triggers: on_room_enter, on_room_clear, on_level_up and periodic here;
 ##   on_hit / on_kill / on_damage_taken in Combat's damage pipeline; on_use
-##   for the active item (`use_item`) and the selected consumable
-##   (`use_consumable`, `next_consumable` cycles the belt).
+##   for the active item (its ability slot, SkillSystem.use_slot) and the
+##   consumable (`use_consumable`). PR 6: one consumable slot holding a stack
+##   of one kind; picking up another kind is an `interact` swap.
 ## - Statuses: StatusSystem.tick_all() every frame; `evasive` keeps the
 ##   crawler's i-frames up; `stunned` blocks the crawler's actions (Game asks
 ##   player_can_act()).
@@ -33,6 +34,7 @@ const RPG = preload("res://scripts/rpg_rules.gd")
 const ItemCard = preload("res://scripts/ui/item_card.gd")
 const Layout = preload("res://scripts/room_layout.gd")
 const RoomRewards = preload("res://scripts/room_rewards.gd")
+const SkillSystem = preload("res://scripts/skill_system.gd")
 
 const FLOOR_START_TABLE := "floor_start"
 const BOSS_TABLE := "boss_kill"
@@ -64,7 +66,8 @@ func setup(game_node) -> void:
             [Events.level_up, _on_level_up], [Events.inventory_changed, mark_dirty],
             [Events.stats_changed, _on_dirty_1], [Events.player_damaged, _on_dirty_2],
             [Events.player_healed, _on_dirty_1], [Events.status_changed, _on_status_changed],
-            [Events.skill_learned, _on_dirty_2]]:
+            [Events.skill_learned, _on_dirty_2], [Events.combo_changed, _on_dirty_2],
+            [Events.ratings_tier_changed, _on_dirty_2]]:
         var event: Signal = pair[0]
         if not event.is_connected(pair[1]):
             event.connect(pair[1])
@@ -259,6 +262,11 @@ func pickup_prompt(entry: Dictionary) -> String:
                 Inventory.label(Inventory.weapon_id(slot))["name"]]
         "active":
             if String(inv["active"]) == "":
+                # PR 6: the item takes an ability slot; say which skill it bumps.
+                var bound: Array = SkillSystem.slots()
+                if not bound.is_empty() and not bound.has(""):
+                    return "[E] Take %s (replaces %s on ability %d)" % [info["name"],
+                        String(ContentDB.skill(String(bound[-1])).get("name", bound[-1])), bound.size()]
                 return "[E] Take %s" % info["name"]
             if String(inv["active"]) == id:
                 return "%s: already equipped" % info["name"]
@@ -266,7 +274,7 @@ func pickup_prompt(entry: Dictionary) -> String:
         "consumable":
             var held: String = Inventory.consumable_at()
             if held != "":
-                return "Belt full: [E] swap %s for %s" % [Inventory.label(held)["name"], info["name"]]
+                return "[E] Swap %s for %s" % [Inventory.label(held)["name"], info["name"]]
         "passive":
             return "%s: already at max stack" % info["name"]
     return ""
@@ -341,7 +349,7 @@ func open_loot_box(entry: Dictionary) -> Array:
 
 # --- Using items ----------------------------------------------------------------
 
-## `use_item`: fires the active item's on_use effects and spends a charge.
+## The active item's ability slot: fires its on_use effects and spends a charge.
 func use_active() -> bool:
     var inv: Dictionary = Inventory.data()
     var id: String = String(inv["active"])
@@ -357,7 +365,7 @@ func use_active() -> bool:
     return true
 
 
-## `use_consumable`: uses one item from the selected belt slot.
+## `use_consumable`: uses one item from the consumable slot.
 func use_consumable() -> bool:
     var id: String = Inventory.consumable_at()
     if id == "" or not player_can_act():
@@ -367,10 +375,6 @@ func use_consumable() -> bool:
     Events.say("Used %s." % Inventory.label(id)["name"], "progression")
     return true
 
-
-## `next_consumable`: selects the next belt slot.
-func next_consumable() -> int:
-    return Inventory.select_next_consumable()
 
 
 # --- Event handlers -------------------------------------------------------------
@@ -485,7 +489,8 @@ func _shop_config() -> Dictionary:
 
 
 ## Price of `id`: value x rarity multiplier, less 10 % per positive CHA
-## modifier (capped by shop.max_discount), at least shop.min_price.
+## modifier (capped by shop.max_discount) and the shop_discount stat, at
+## least shop.min_price.
 func price_of(id: String) -> int:
     var rules: Dictionary = _shop_config()
     var record: Dictionary = ContentDB.record(id)
@@ -494,6 +499,8 @@ func price_of(id: String) -> int:
     var cha: int = maxi(0, RPG.modifier(int(RunState.ability_scores.get("CHA", 10))))
     var discount: float = minf(float(rules.get("max_discount", 0.5)),
         float(cha) * float(rules.get("cha_discount_per_mod", 0.1)))
+    # PR 6 shop_discount (Coupon Book) stacks on top, to at most 75 % off.
+    discount = minf(0.75, discount + maxf(0.0, float(Loadout.player_stats().get("shop_discount", 0.0))))
     return maxi(int(rules.get("min_price", 1)),
         roundi(float(record.get("value", 0)) * mult * (1.0 - discount)))
 

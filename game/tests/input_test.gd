@@ -170,8 +170,8 @@ func _test_rebinding() -> void:
     check(not r["ok"] and r["reason"] == "conflict"
         and InputBindings.column_strings("dodge", "pad") == PackedStringArray(["joy_button:1"]),
         "refuse mode refuses a taken button")
-    # Gamepad swap including an axis: skill 1 onto RT (fire's), fire takes LT.
-    r = InputBindings.rebind("use_skill_1", "pad", "joy_axis:5:+")
+    # Gamepad swap including an axis: ability 2 onto RT (fire's), fire takes LT.
+    r = InputBindings.rebind("ability_2", "pad", "joy_axis:5:+")
     check(r["ok"] and InputBindings.column_strings("fire", "pad") == PackedStringArray(["joy_axis:4:+"]),
         "axis swap: %s" % [r])
     # Reserved inputs: developer keys and pause's Esc / Start.
@@ -240,14 +240,14 @@ func _test_settings_persistence() -> void:
     for key in ["high_contrast", "reduced_flash", "colorblind_telegraphs"]:
         check(settings.set_value(key, true), key + " accepted")
     settings.set_value("aim_assist", false)
-    InputBindings.rebind("use_item", "kbm", "key:70")
+    InputBindings.rebind("ability_1", "kbm", "key:90")
     InputBindings.rebind("dodge", "pad", "joy_button:8")
     settings.capture_bindings()
     check(settings.bindings.size() == 2, "two overridden actions captured: %s" % [settings.bindings])
     check(settings.save_settings(), "settings saved")
     var file := ConfigFile.new()
     check(file.load(SCRATCH) == OK and file.has_section("input")
-        and Array(file.get_value("input", "use_item", [])).has("key:70"), "[input] section written")
+        and Array(file.get_value("input", "ability_1", [])).has("key:90"), "[input] section written")
     InputBindings.reset_defaults()
     var again = Settings.new(SCRATCH)
     check(again.load_settings(), "settings reloaded")
@@ -256,7 +256,7 @@ func _test_settings_persistence() -> void:
     check(again.to_dict().has("text_scale") and again.to_dict().has("reduced_flash"),
         "settings_changed payload carries the new keys")
     check(again.apply_bindings(), "saved bindings apply")
-    check(InputBindings.column_strings("use_item", "kbm") == PackedStringArray(["key:70"])
+    check(InputBindings.column_strings("ability_1", "kbm") == PackedStringArray(["key:90"])
         and InputBindings.column_strings("dodge", "pad") == PackedStringArray(["joy_button:8"]),
         "overrides reach the Input Map")
     # A hand-edited file binding one key twice falls back to the defaults.
@@ -330,7 +330,8 @@ func _test_device_names() -> void:
         "move hint")
     check(InputBindings.aim_hint("keyboard") == "Mouse" and InputBindings.aim_hint("gamepad") == "R-stick",
         "aim hint")
-    check(InputBindings.hint("use_consumable", "gamepad") == "D-pad down", "belt on the D-pad")
+    check(InputBindings.hint("use_consumable", "gamepad") == "X" and InputBindings.hint("ability_1", "gamepad")
+        == "LB" and InputBindings.hint("ability_2", "gamepad") == "LT", "consumable on X, abilities on LB / LT")
     var button := InputEventJoypadButton.new()
     button.pressed = true
     var motion := InputEventMouseMotion.new()
@@ -410,8 +411,8 @@ func _test_controls_screen() -> void:
     check(not screen.capture_event(small) and screen.is_capturing(), "a light trigger touch is ignored")
     small.axis_value = 0.9
     check(screen.capture_event(small) and InputBindings.column_strings("dodge", "pad")
-        == PackedStringArray(["joy_axis:4:+"]) and InputBindings.column_strings("use_skill_1", "pad")
-        == PackedStringArray(["joy_button:1"]), "trigger captured, skill 1 swapped to B")
+        == PackedStringArray(["joy_axis:4:+"]) and InputBindings.column_strings("ability_2", "pad")
+        == PackedStringArray(["joy_button:1"]), "trigger captured, ability 2 swapped to B")
     # Reserved input refused through the screen.
     screen.begin_capture("melee", "kbm")
     var f9 := InputEventKey.new()

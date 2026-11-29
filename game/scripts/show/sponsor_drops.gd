@@ -15,7 +15,7 @@ extends RefCounted
 const Contents = preload("res://scripts/room_contents.gd")
 const LootRules = preload("res://scripts/content/loot_rules.gd")
 
-const KINDS := ["health", "credits", "consumable", "buff"]
+const KINDS := ["health", "credits", "consumable", "buff", "perk"]
 const ATTEMPTS := 32
 
 
@@ -104,6 +104,13 @@ static func roll_contents(seed_value: int, tier: int, depth: int, room_id: int, 
             if not ids.is_empty():
                 return {"kind": "consumable", "id": ids[0]}
             return {"kind": "credits", "amount": int(drops.get("credits", [5, 10])[0])}
+        "perk":
+            # PR 6: a passive from the perk table (sponsored perks weigh most).
+            var perks: Array[String] = LootRules.roll(db, String(drops.get("perk_table",
+                "sponsor_perk")), seed_value, depth, room_id, 0)
+            if not perks.is_empty():
+                return {"kind": "perk", "id": perks[0]}
+            return {"kind": "credits", "amount": int(drops.get("credits", [5, 10])[1])}
         _:
             var buffs: Array = drops.get("buffs", [])
             if buffs.is_empty():
@@ -119,7 +126,7 @@ static func label(contents: Dictionary, status_name: String = "", item_name: Str
             return "+%d HP" % int(contents.get("amount", 0))
         "credits":
             return "+%d credits" % int(contents.get("amount", 0))
-        "consumable":
+        "consumable", "perk":
             return item_name if item_name != "" else String(contents.get("id", ""))
         "buff":
             return "%s %ds" % [status_name if status_name != "" else String(contents.get("status", "")),

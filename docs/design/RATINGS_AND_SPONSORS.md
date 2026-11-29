@@ -95,18 +95,19 @@ On every room clear the clock gains `rewards.room_clear_seconds[tier]` (0 / 2 / 
 
 **Contents** (weights by the tier at the drop; `challenge_contents` for prize crates):
 
-| Tier | Health | Credits | Consumable | Buff |
-| --- | ---: | ---: | ---: | ---: |
-| DEAD AIR | 35 | 35 | 15 | 15 |
-| WATCHABLE | 30 | 30 | 20 | 20 |
-| TRENDING | 25 | 25 | 20 | 30 |
-| MUST-SEE | 20 | 20 | 25 | 35 |
-| LEGENDARY | 15 | 15 | 25 | 45 |
-| Challenge prize | 25 | 15 | 30 | 30 |
+| Tier | Health | Credits | Consumable | Buff | Perk (PR 6) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DEAD AIR | 35 | 35 | 15 | 15 | 0 |
+| WATCHABLE | 30 | 30 | 20 | 20 | 0 |
+| TRENDING | 25 | 25 | 20 | 30 | 0 |
+| MUST-SEE | 20 | 20 | 25 | 31 | 4 |
+| LEGENDARY | 15 | 15 | 25 | 37 | 8 |
+| Challenge prize | 25 | 15 | 25 | 25 | 10 |
 
 - **Health:** 25 % of max HP, at least 4.
 - **Credits:** 5–10, +2 per depth after the first.
-- **Consumable:** one roll on the `sponsor_drop` loot table (any consumable, never empty). With a full belt it drops on the floor instead.
+- **Consumable:** one roll on the `sponsor_drop` loot table (any consumable, never empty). When the consumable slot holds another id it drops on the floor instead (one slot since PR 6).
+- **Perk (PR 6):** one roll on the `sponsor_perk` table (perks only, `sponsored` ones weighted up, COMBAT_AND_RPG §11), acquired on contact like a floor perk; if every perk is maxed it pays credits instead.
 - **Buff:** one of four 10 s sponsor statuses (`data/content/effects.json`, tag `sponsor`, refresh on re-apply):
 
 | Buff | Effect |

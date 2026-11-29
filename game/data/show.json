@@ -68,7 +68,7 @@
   "rewards": {
     "room_clear_seconds": [0, 2, 4, 7, 10],
     "drops": {
-      "_doc": "A sponsor crate falls when the meter rises past a threshold mid-fight (hostiles remain): at most max_per_room per room, cooldown seconds apart, each threshold once per room, never below min_tier. The shadow telegraphs `telegraph` s at a seeded spot distance px from the crawler (never on it, never in obstacles, props or enemies). Contents weights by the tier at the drop.",
+      "_doc": "A sponsor crate falls when the meter rises past a threshold mid-fight (hostiles remain): at most max_per_room per room, cooldown seconds apart, each threshold once per room, never below min_tier. The shadow telegraphs `telegraph` s at a seeded spot distance px from the crawler (never on it, never in obstacles, props or enemies). Contents weights by the tier at the drop; a `perk` crate (PR 6) holds a passive from perk_table, where sponsored perks weigh most.",
       "thresholds": [20, 40, 50, 60, 80, 90],
       "min_tier": 1,
       "max_per_room": 2,
@@ -80,15 +80,16 @@
         {"health": 35, "credits": 35, "consumable": 15, "buff": 15},
         {"health": 30, "credits": 30, "consumable": 20, "buff": 20},
         {"health": 25, "credits": 25, "consumable": 20, "buff": 30},
-        {"health": 20, "credits": 20, "consumable": 25, "buff": 35},
-        {"health": 15, "credits": 15, "consumable": 25, "buff": 45}
+        {"health": 20, "credits": 20, "consumable": 25, "buff": 31, "perk": 4},
+        {"health": 15, "credits": 15, "consumable": 25, "buff": 37, "perk": 8}
       ],
-      "challenge_contents": {"health": 25, "credits": 15, "consumable": 30, "buff": 30},
+      "challenge_contents": {"health": 25, "credits": 15, "consumable": 25, "buff": 25, "perk": 10},
       "health_ratio": 0.25,
       "health_min": 4,
       "credits": [5, 10],
       "credits_per_depth": 2,
       "consumable_table": "sponsor_drop",
+      "perk_table": "sponsor_perk",
       "buffs": ["sponsor_rapid_fire", "sponsor_overdrive", "sponsor_sprint", "sponsor_lucky"],
       "buff_seconds": 10
     },

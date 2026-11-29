@@ -187,6 +187,9 @@ var _art: Dictionary = {}
 var _c: CanvasItem = self
 ## Art direction PR: lights, the pass layers and per-actor animation state.
 var lighting = Lighting.new()
+## Cached static floor (drawn behind this node; see _sync_floor_layer).
+var floor_layer: Layer
+var _floor_signature := 0
 var light_layer: Layer
 var glow_layer: Layer
 var top_layer: Layer
@@ -222,6 +225,11 @@ func _ready() -> void:
 func _ensure_layers() -> void:
     if top_layer != null:
         return
+    # The static floor (background, tiles, overlays, dressing) is cached on its
+    # own layer behind this node and redrawn only when the room changes; the
+    # shake moves the layer instead (web performance: about 3 ms a frame).
+    floor_layer = _make_layer("FloorLayer", "floor")
+    floor_layer.show_behind_parent = true
     light_layer = _make_layer("LightLayer", "light")
     var mat := ShaderMaterial.new()
     mat.shader = LIGHT_SHADER
@@ -233,6 +241,21 @@ func _ensure_layers() -> void:
     top_layer = _make_layer("TopLayer", "top")
     _items_atlas = IconAtlas.load_atlas(IconAtlas.ITEMS)
     _decor_atlas = IconAtlas.load_atlas(IconAtlas.DECOR)
+
+
+## Redraws the cached floor layer when what it shows changed, and moves it
+## with this frame's shake.
+func _sync_floor_layer() -> void:
+    if floor_layer == null or RunState.floor.is_empty():
+        return
+    floor_layer.position = _frame_shake * float(layout.get("scale", 1.0))
+    var room: Dictionary = RunState.floor["rooms"][RunState.current_room_id]
+    var signature: int = [RunState.current_room_id, RunState.floor_seed(), String(room.get("biome", "")),
+        lighting.enabled(), layout.get("offset", Vector2.ZERO), layout.get("scale", 1.0),
+        RunState.current_room().get("blocked", {}).size(), layout.get("viewport", Layout.CANVAS)].hash()
+    if signature != _floor_signature:
+        _floor_signature = signature
+        floor_layer.queue_redraw()
 
 
 func _make_layer(layer_name: String, pass_name: String) -> Layer:
@@ -257,6 +280,7 @@ func _process(delta: float) -> void:
         step *= combat.fx.slowmo_scale
     advance_art(step)
     queue_redraw()
+    _sync_floor_layer()
     for layer in [light_layer, glow_layer, top_layer]:
         if layer != null:
             layer.queue_redraw()
@@ -292,10 +316,12 @@ static func door_preview(policy, kind: String, next_id: int) -> String:
 
 func _draw() -> void:
     _c = self
-    var viewport: Vector2 = Vector2(layout.get("viewport", Layout.CANVAS))
-    _c.draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
+    if floor_layer == null:
+        var viewport: Vector2 = Vector2(layout.get("viewport", Layout.CANVAS))
+        _c.draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
     if RunState.floor.is_empty() or player == null:
         return
+    _sync_floor_layer()
     _begin_world()
     _draw_room()
     _end_world()
@@ -303,10 +329,22 @@ func _draw() -> void:
 
 ## A pass layer's draw: the light map, the glows or the top pass.
 func draw_pass(canvas: CanvasItem, pass_name: String) -> void:
+    if pass_name == "floor" and (RunState.floor.is_empty() or player == null):
+        canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(layout.get("viewport", Layout.CANVAS))).grow(8.0), BACKGROUND)
+        return
     if RunState.floor.is_empty() or player == null or combat == null:
         return
     _c = canvas
     match pass_name:
+        "floor":
+            var viewport: Vector2 = Vector2(layout.get("viewport", Layout.CANVAS))
+            _c.draw_rect(Rect2(Vector2.ZERO, viewport).grow(8.0), BACKGROUND)
+            var shake: Vector2 = _frame_shake
+            _frame_shake = Vector2.ZERO
+            _begin_world()
+            _draw_floor_static()
+            _end_world()
+            _frame_shake = shake
         "light":
             _draw_light_map()
         "glow":
@@ -345,6 +383,31 @@ func _draw_room() -> void:
     var biome: String = String(room.get("biome", Biomes.default_id()))
     use_biome(biome)
     var state: Dictionary = RunState.current_room()
+    var floor_seed: int = RunState.floor_seed()
+    var room_id: int = int(room["id"])
+    if floor_layer == null:
+        _draw_floor_static()
+    _draw_patches(state.get("patches", []))
+    _draw_gauntlet(state.get("gauntlet", {}), false)
+    _draw_plates()
+    if kind == "exit":
+        _piece("stairs_down", MID, Vector2(32, 32))
+    var links: Dictionary = room["neighbors"]
+    _draw_walls(links)
+    _draw_posters(links, kind, floor_seed, room_id)
+    if links.has("N"):
+        _draw_door("N", int(links["N"]))
+
+
+## The part of the ground that only changes with the room (cached on
+## floor_layer): floor tiles, the lighting-off ambient overlay, the room-kind
+## tint and the dressing.
+func _draw_floor_static() -> void:
+    var room: Dictionary = RunState.floor["rooms"][RunState.current_room_id]
+    var kind: String = String(room["kind"])
+    var biome: String = String(room.get("biome", Biomes.default_id()))
+    use_biome(biome)
+    var state: Dictionary = RunState.current_room()
     var blocked: Dictionary = state.get("blocked", {})
     var floor_seed: int = RunState.floor_seed()
     var room_id: int = int(room["id"])
@@ -368,16 +431,6 @@ func _draw_room() -> void:
     if tint.a > 0.0:
         _c.draw_rect(ROOM, tint)
     _draw_dressing(blocked, floor_seed, room_id, dressing, biome)
-    _draw_patches(state.get("patches", []))
-    _draw_gauntlet(state.get("gauntlet", {}), false)
-    _draw_plates()
-    if kind == "exit":
-        _piece("stairs_down", MID, Vector2(32, 32))
-    var links: Dictionary = room["neighbors"]
-    _draw_walls(links)
-    _draw_posters(links, kind, floor_seed, room_id)
-    if links.has("N"):
-        _draw_door("N", int(links["N"]))
 
 
 # --- Wave 3B: biome slots, dressing and patches ----------------------------------

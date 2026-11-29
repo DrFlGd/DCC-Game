@@ -41,6 +41,7 @@ var lower_third: Dictionary = {}
 var replay_left := 0.0
 var viewers := 0.0
 var _time := 0.0
+var _last_key := ""
 
 
 ## Viewer count shown for a Ratings value (presentation only): about a
@@ -126,7 +127,13 @@ func _process(delta: float) -> void:
     if not bool(Settings.shared().reduced_flash) and filter.visible:
         (filter.material as ShaderMaterial).set_shader_parameter("roll", floorf(_time * 2.0))
     canvas.visible = hud != null and hud.visible and not RunState.floor.is_empty()
-    if canvas.visible:
+    if not canvas.visible:
+        return
+    # Redraw every frame only while something slides; otherwise only when the
+    # count or the blink changes (text drawing is the costly part on the web).
+    var key: String = "%s|%s|%s" % [format_viewers(viewers), str(_blink(1.2, 0.8)), str(layout)]
+    if not lower_third.is_empty() or replay_left > 0.0 or key != _last_key:
+        _last_key = key
         canvas.queue_redraw()
 
 
@@ -142,6 +149,12 @@ func _on_announcement(trigger: String, context: Dictionary) -> void:
 
 func _on_boss_down(_definition_id: String, _info: Dictionary) -> void:
     replay_left = REPLAY_SECONDS
+
+
+## The LIVE dot's blink: on for `on` of every `period` seconds (always on
+## with reduced flash).
+func _blink(period: float, on: float) -> bool:
+    return bool(Settings.shared().reduced_flash) or fmod(_time, period) < on
 
 
 func show_lower_third(title: String, subtitle: String, color: Color) -> void:
@@ -178,8 +191,7 @@ func _draw_live_bug(room: Rect2, scale: float) -> void:
     var box := Rect2(tag.position - Vector2(31.0 * scale, 0.0), Vector2(30.0 * scale, height))
     canvas.draw_rect(Rect2(box.position, Vector2(tag.end.x - box.position.x, height)).grow(1.0), INK)
     canvas.draw_rect(box, LIVE_RED)
-    var blink: bool = bool(Settings.shared().reduced_flash) or fmod(_time, 1.2) < 0.8
-    if blink:
+    if _blink(1.2, 0.8):
         canvas.draw_circle(box.position + Vector2(5.0, 5.5) * scale, 2.0 * scale, PAPER)
     canvas.draw_string(font, box.position + Vector2(9.0, 8.5) * scale, "LIVE", HORIZONTAL_ALIGNMENT_LEFT,
         -1.0, size, PAPER)

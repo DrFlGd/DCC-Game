@@ -24,6 +24,8 @@ const KIND_COLORS := {
 const KIND_ICONS := {"start": "S", "boss": "B", "exit": "X", "guild_hall": "G",
     "treasure": "$", "elite": "E", "trap": "!", "shrine": "+", "normal": ""}
 const REVEALED_WHEN_SCOUTED := ["boss", "exit", "guild_hall"]
+## Map cells keep a room's proportions (36x20 tiles with walls, D-16).
+const ROOM_ASPECT := 36.0 / 20.0
 
 var model: Dictionary = {}
 var canvas: Control
@@ -117,6 +119,14 @@ static func build_model(floor: Dictionary, visited: Dictionary, current_id: int,
         "bounds": bounds}
 
 
+## Size of one grid step for a map of `span` grid cells in `area` px: as large
+## as fits, at most `max_height` tall, ROOM_ASPECT times as wide as tall.
+static func cell_unit(span: Vector2, area: Vector2, max_height: float) -> Vector2:
+    var height: float = minf(max_height, minf(area.y / maxf(1.0, span.y),
+        area.x / (maxf(1.0, span.x) * ROOM_ASPECT)))
+    return Vector2(height * ROOM_ASPECT, height)
+
+
 func _draw_map() -> void:
     if model.is_empty():
         return
@@ -125,14 +135,15 @@ func _draw_map() -> void:
     var font: Font = ThemeDB.fallback_font
     var close_hint: String = "%s / B: close" % InputBindings.hint("map") if InputBindings.is_gamepad() \
         else "%s / Esc: close" % InputBindings.hint("map")
-    canvas.draw_string(font, Vector2(24, 34), "FLOOR MAP  |  TICKS %d  |  %s"
-        % [int(model["ticks"]), close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(18),
+    canvas.draw_string(font, Vector2(12, 8 + Accessibility.px(10)), "FLOOR MAP  |  TICKS %d  |  %s"
+        % [int(model["ticks"]), close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
         Color("#f2da99"))
     var bounds: Rect2i = model["bounds"]
     var span := Vector2(maxi(1, bounds.size.x), maxi(1, bounds.size.y))
-    var area := Rect2(Vector2(40, 60), view - Vector2(80, 110))
-    var unit: float = minf(64.0, minf(area.size.x / span.x, area.size.y / span.y))
-    var origin: Vector2 = area.position + (area.size - span * unit) * 0.5
+    var top: float = 16.0 + float(Accessibility.px(10))
+    var area := Rect2(Vector2(16, top), view - Vector2(32, top + 12.0))
+    var unit: Vector2 = cell_unit(span, area.size, 36.0)
+    var origin: Vector2 = (area.position + (area.size - span * unit) * 0.5).floor()
     var centers: Dictionary = {}
     for room in model["rooms"]:
         var grid: Vector2i = room["grid"]
@@ -142,24 +153,30 @@ func _draw_map() -> void:
             continue
         var a: Vector2 = centers[int(edge["a"])]
         var b: Vector2 = centers[int(edge["b"])]
-        canvas.draw_line(a, b, Color("#56657a"), 2.0)
+        canvas.draw_line(a, b, Color("#56657a"), 1.0)
         if String(edge["label"]) != "":
-            canvas.draw_string(font, (a + b) * 0.5 + Vector2(-10, -4), String(edge["label"]),
-                HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(13), Color.WHITE)
-    var size: float = unit * 0.62
+            var label_size: int = Accessibility.px(8)
+            var label_at: Vector2 = (a + b) * 0.5 + Vector2(-6, -2)
+            canvas.draw_string_outline(font, label_at, String(edge["label"]),
+                HORIZONTAL_ALIGNMENT_LEFT, -1.0, label_size, 3, Color(0, 0, 0, 0.85))
+            canvas.draw_string(font, label_at, String(edge["label"]),
+                HORIZONTAL_ALIGNMENT_LEFT, -1.0, label_size, Color.WHITE)
+    var size: Vector2 = (unit * 0.62).floor()
     for room in model["rooms"]:
         var center: Vector2 = centers[int(room["id"])]
-        var rect := Rect2(center - Vector2.ONE * size * 0.5, Vector2.ONE * size)
+        var rect := Rect2((center - size * 0.5).floor(), size)
         var color: Color = KIND_COLORS.get(String(room["kind"]), Color("#788b9d"))
         if String(room["state"]) == "visited":
             canvas.draw_rect(rect, color)
         else:
             canvas.draw_rect(rect, Color(color, 0.18))
-            canvas.draw_rect(rect, color, false, 1.5)
+            canvas.draw_rect(rect, color, false, 1.0)
         if bool(room["current"]):
-            canvas.draw_rect(rect.grow(4.0), Color.WHITE, false, 2.5)
+            canvas.draw_rect(rect.grow(2.0), Color.WHITE, false, 1.0)
         if String(room["icon"]) != "":
-            canvas.draw_string(font, center + Vector2(-5, 5), String(room["icon"]),
-                HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(15), Color("#101720"))
+            var icon_size: int = Accessibility.px(9)
+            canvas.draw_string(font, Vector2(rect.position.x, center.y + icon_size * 0.35),
+                String(room["icon"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, icon_size,
+                Color("#101720"))
         if bool(room["cleared"]):
-            canvas.draw_circle(rect.end - Vector2(4, 4), 2.5, Color("#a5d49b"))
+            canvas.draw_circle(rect.end - Vector2(3, 3), 1.5, Color("#a5d49b"))

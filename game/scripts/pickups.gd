@@ -92,8 +92,8 @@ static func nearest(point: Vector2, radius: float) -> Dictionary:
 ## `pos` if its cell is walkable, else the centre of the nearest walkable cell
 ## (rings of radius 1..4 cells), clamped inside the room.
 static func walkable_spot(pos: Vector2, blocked: Dictionary) -> Vector2:
-    var clamped := Vector2(clampf(pos.x, 12.0, Contents.SIZE * Contents.TILE - 12.0),
-        clampf(pos.y, 12.0, Contents.SIZE * Contents.TILE - 12.0))
+    var clamped := Vector2(clampf(pos.x, 12.0, Contents.COLUMNS * Contents.TILE - 12.0),
+        clampf(pos.y, 12.0, Contents.ROWS * Contents.TILE - 12.0))
     var cell: Vector2i = Contents.cell_of(clamped)
     if Contents.is_walkable(cell, blocked):
         return clamped
@@ -103,7 +103,7 @@ static func walkable_spot(pos: Vector2, blocked: Dictionary) -> Vector2:
                 if maxi(absi(dx), absi(dy)) != ring:
                     continue
                 var candidate: Vector2i = cell + Vector2i(dx, dy)
-                if candidate.x >= 1 and candidate.y >= 1 and candidate.x < Contents.SIZE - 1 \
-                        and candidate.y < Contents.SIZE - 1 and Contents.is_walkable(candidate, blocked):
+                if candidate.x >= 1 and candidate.y >= 1 and candidate.x < Contents.COLUMNS - 1 \
+                        and candidate.y < Contents.ROWS - 1 and Contents.is_walkable(candidate, blocked):
                     return Contents.cell_center(candidate)
     return clamped

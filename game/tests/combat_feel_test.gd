@@ -230,11 +230,11 @@ func _test_knockback() -> void:
     game.combat.apply_damage(rat, 1, {"source": "player", "slot": "ranged", "direction": Vector2.RIGHT})
     check(rat["pos"] == Vector2(200, 192), "ranged hits without a knockback value do not push")
     # Walls and obstacles stop it; no wall-slam damage.
-    rat = _spawn("rat_scavenger", Vector2(370, 192))
-    _arena([rat], Vector2(330, 192))
+    rat = _spawn("rat_scavenger", Vector2(530, 192))
+    _arena([rat], Vector2(490, 192))
     var hp: int = int(rat["hp"])
     game.combat.apply_damage(rat, 1, {"source": "player", "knockback": 40.0, "direction": Vector2.RIGHT})
-    check(float(rat["pos"].x) <= 384.0 - float(rat["radius"]) + 0.01 and float(rat["pos"].x) > 370.0,
+    check(float(rat["pos"].x) <= 544.0 - float(rat["radius"]) + 0.01 and float(rat["pos"].x) > 530.0,
         "the room wall stops knockback (x=%.1f)" % float(rat["pos"].x))
     check(int(rat["hp"]) == hp - 1, "wall slam deals no damage")
     rat = _spawn("rat_scavenger", Vector2(200, 200))
@@ -402,9 +402,9 @@ func _test_door_lock_kinds() -> void:
     for kind in ["start", "guild_hall", "exit", "treasure", "shrine"]:
         check(not DoorLock.kind_locks(kind, hostile, kinds), "%s never locks" % kind)
     var links := {"N": 1, "W": 2}
-    check(not DoorLock.is_inside(Vector2(192, 21), links, 24.0), "21 px from the N door is not inside")
-    check(DoorLock.is_inside(Vector2(192, 25), links, 24.0), "25 px from the N door is inside")
-    check(DoorLock.is_inside(Vector2(192, 380), links, 24.0), "unlinked walls do not count")
+    check(not DoorLock.is_inside(Vector2(272, 21), links, 24.0), "21 px from the N door is not inside")
+    check(DoorLock.is_inside(Vector2(272, 25), links, 24.0), "25 px from the N door is inside")
+    check(DoorLock.is_inside(Vector2(272, 284), links, 24.0), "unlinked walls do not count")
 
 
 ## Enters the first normal neighbour of the start room on a fresh run.

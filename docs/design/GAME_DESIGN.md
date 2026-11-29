@@ -25,7 +25,7 @@ New loop features add states to `game.gd`, data to `RunState`, and signals to `E
 | --- | --- |
 | **Run** | One attempt from the title screen to a run summary. Owns the run seed, depth, character build, inventory, telemetry and outcome. |
 | **Floor** | One procedurally generated room graph at a given **depth** (1 = first floor). Owns its own collapse budget, map discovery and room states. |
-| **Room** | One node of the floor graph. Always a fixed 24×24-tile (384×384 world px) interior with up to four cardinal doors (D-16). Has a **kind** (`start`, `normal`, `boss`, `exit`, `guild_hall`, plus the special kinds in [PROCEDURAL_GENERATION.md](PROCEDURAL_GENERATION.md)). |
+| **Room** | One node of the floor graph. Always a fixed 36×20-tile room of 16 px tiles: a 1-tile wall ring around a 34×18-tile (544×288 world px) walkable interior, with up to four cardinal doors at the wall midpoints (D-16). It fills the 640×360 canvas below the HUD strip. Has a **kind** (`start`, `normal`, `boss`, `exit`, `guild_hall`, plus the special kinds in [PROCEDURAL_GENERATION.md](PROCEDURAL_GENERATION.md)). |
 | **Encounter** | The hostile population of a room, generated once per room from the encounter tables and threat budget ([ENCOUNTER_RULES.md](ENCOUNTER_RULES.md)). Persists for the life of the floor. |
 | **Boss** | The single enemy flagged `rank: "boss"` in the boss room. Killing it unseals the exit. |
 | **Exit** | The stairs room. Entering it after the boss is dead ends the floor successfully. |

@@ -220,7 +220,7 @@ func _test_live() -> void:
     game.start_run(424242)  # the scene boots to the title screen
     var brain = announcer.brain
     check(announcer.problems.is_empty(), "live announcer loaded valid lines")
-    check(announcer.layer > 20, "toast layer sits above run-loop screens")
+    check(announcer.layer > 20, "toast layer sits above the HUD and settings during a run")
     check(_triggers(brain).has("run_started"), "run_started line on boot")
     check(InputMap.has_action("toggle_log") and not InputMap.action_get_events("toggle_log").is_empty(),
         "toggle_log action bound")
@@ -259,6 +259,12 @@ func _test_live() -> void:
     game._input(escape)
     announcer._process(0.016)
     check(not brain.modal, "closing the pause reopens the toast gate")
+    if events.has_signal("game_state_changed"):
+        check(announcer.layer == announcer.LAYER, "toasts sit above the pause menu while running")
+        events.game_state_changed.emit("RUNNING", "SUMMARY")
+        check(announcer.layer < 12, "toasts sit under the summary panel (no hidden buttons)")
+        events.game_state_changed.emit("SUMMARY", "RUNNING")
+        check(announcer.layer == announcer.LAYER, "toasts return above the room when running")
 
     # System log panel.
     announcer.toggle_log()

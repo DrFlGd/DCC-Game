@@ -56,16 +56,19 @@ func is_capturing() -> bool:
 func _build_page(focus_name: String) -> void:
     var status: String = status_label.text if status_label != null \
         and is_instance_valid(status_label) else ""
-    var content := _begin(Vector2(620, 0), 0.6)
-    content.add_child(_text("CONTROLS", 28, GOLD))
-    content.add_child(_text("Choose a binding, then press the new key, mouse button or gamepad input."
-        + " Esc or Start cancels. A taken input swaps places with the old one.", 12, SOFT))
+    var content := _begin(Vector2(420, 0), 0.6)
+    content.add_child(_text("CONTROLS", 18, GOLD))
+    var intro := _text("Choose a binding, then press the new key, mouse button or gamepad input."
+        + " Esc or Start cancels. A taken input swaps places with the old one.", 8, SOFT)
+    intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    intro.custom_minimum_size.x = 400
+    content.add_child(intro)
     var scroll := ScrollContainer.new()
-    var view_height: float = 540.0
+    var view_height: float = 360.0
     if is_inside_tree():
         view_height = get_viewport().get_visible_rect().size.y
-    scroll.custom_minimum_size = Vector2(580, clampf(view_height - 250.0 * Accessibility.text_scale(),
-        140.0, 330.0))
+    scroll.custom_minimum_size = Vector2(400, clampf(view_height - 150.0 * Accessibility.text_scale(),
+        90.0, 240.0))
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.follow_focus = true
     content.add_child(scroll)
@@ -73,24 +76,24 @@ func _build_page(focus_name: String) -> void:
     grid.name = "Bindings"
     grid.columns = 3
     grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    grid.add_theme_constant_override("h_separation", 12)
-    grid.add_theme_constant_override("v_separation", 4)
+    grid.add_theme_constant_override("h_separation", 8)
+    grid.add_theme_constant_override("v_separation", 2)
     scroll.add_child(grid)
-    grid.add_child(_text("Action", 13, MUTED))
-    grid.add_child(_text(COLUMN_TITLES["kbm"], 13, MUTED))
-    grid.add_child(_text(COLUMN_TITLES["pad"], 13, MUTED))
+    grid.add_child(_text("Action", 9, MUTED))
+    grid.add_child(_text(COLUMN_TITLES["kbm"], 9, MUTED))
+    grid.add_child(_text(COLUMN_TITLES["pad"], 9, MUTED))
     var first: Button = null
     for entry in InputBindings.ACTIONS:
         var action: String = String(entry[0])
-        var label := _text(String(entry[1]), 14, Color.WHITE)
+        var label := _text(String(entry[1]), 9, Color.WHITE)
         label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         grid.add_child(label)
         for column in InputBindings.COLUMNS:
             var button := _button(binding_text(action, column),
                 Callable(self, "begin_capture").bind(action, column))
             button.name = button_name(action, column)
-            button.custom_minimum_size.x = 170.0 * Accessibility.text_scale()
-            button.custom_minimum_size.y = roundf(28.0 * Accessibility.text_scale())
+            button.custom_minimum_size.x = 112.0 * Accessibility.text_scale()
+            button.custom_minimum_size.y = roundf(18.0 * Accessibility.text_scale())
             button.clip_text = true
             if not InputBindings.is_remappable(action, column):
                 button.disabled = true
@@ -98,11 +101,11 @@ func _build_page(focus_name: String) -> void:
             elif first == null:
                 first = button
             grid.add_child(button)
-    status_label = _text(status, 12, Color("#eccba6"))
+    status_label = _text(status, 8, Color("#eccba6"))
     status_label.name = "Status"
     content.add_child(status_label)
     var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", 10)
+    row.add_theme_constant_override("separation", 6)
     content.add_child(row)
     reset_button = _button("Reset to defaults", reset_defaults)
     reset_button.name = "ResetDefaults"

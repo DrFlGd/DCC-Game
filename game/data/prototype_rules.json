@@ -137,14 +137,14 @@
     }
   },
   "room_obstacle_caps": {
-    "start": 13,
-    "guild_hall": 13,
-    "exit": 13,
-    "treasure": 13,
-    "shrine": 13,
-    "trap": 20,
-    "elite": 30,
-    "boss": 24
+    "start": 14,
+    "guild_hall": 14,
+    "exit": 14,
+    "treasure": 14,
+    "shrine": 14,
+    "trap": 21,
+    "elite": 32,
+    "boss": 26
   },
   "interaction": {
     "radius": 26,
@@ -215,7 +215,7 @@
     "WIS": 12,
     "CHA": 10
   },
-  "obstacle_count": 38,
+  "obstacle_count": 40,
   "stat_points_per_level": 2,
   "stat_score_cap": 20,
   "items": {

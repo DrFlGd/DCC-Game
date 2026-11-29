@@ -26,11 +26,11 @@ func _ready() -> void:
 func open(run_summary: Dictionary) -> void:
     summary = run_summary.duplicate(true)
     var outcome: String = String(summary.get("outcome", ""))
-    var content := _begin(Vector2(540, 0), 0.92)
-    content.add_child(_text(String(TITLES.get(outcome, outcome.to_upper())), 32,
+    var content := _begin(Vector2(360, 0), 0.92)
+    content.add_child(_text(String(TITLES.get(outcome, outcome.to_upper())), 20,
         GOLD if outcome == "victory" else Color("#ec9c9d"), HORIZONTAL_ALIGNMENT_CENTER))
-    content.add_child(_text(cause_line(summary), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
-    content.add_child(_text(epitaph(outcome), 13, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+    content.add_child(_text(cause_line(summary), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
+    content.add_child(_text(epitaph(outcome), 9, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
     content.add_child(HSeparator.new())
     _rows(content, [
         ["Depth reached", "Floor %d of %d  (%d cleared)" % [int(summary.get("depth", 1)),
@@ -45,19 +45,20 @@ func open(run_summary: Dictionary) -> void:
         ["Run time", format_time(float(summary.get("run_time_seconds", 0.0)))],
     ])
     var seed_row := HBoxContainer.new()
-    seed_row.add_theme_constant_override("separation", 8)
+    seed_row.add_theme_constant_override("separation", 5)
     content.add_child(seed_row)
-    seed_row.add_child(_text("Seed", 15, MUTED))
+    seed_row.add_child(_text("Seed", 10, MUTED))
     seed_field = LineEdit.new()
     seed_field.text = str(int(summary.get("seed", 0)))
     seed_field.editable = false
     seed_field.focus_mode = Control.FOCUS_CLICK
-    seed_field.custom_minimum_size = Vector2(170, 32)
+    seed_field.custom_minimum_size = Vector2(110, 20)
+    seed_field.add_theme_font_size_override("font_size", Accessibility.px(10))
     seed_row.add_child(seed_field)
     seed_row.add_child(_button("Copy seed", copy_seed))
     content.add_child(HSeparator.new())
     var actions := HBoxContainer.new()
-    actions.add_theme_constant_override("separation", 10)
+    actions.add_theme_constant_override("separation", 6)
     actions.alignment = BoxContainer.ALIGNMENT_CENTER
     content.add_child(actions)
     retry_button = _button("Retry seed", func(): retry_requested.emit())

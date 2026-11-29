@@ -261,7 +261,7 @@ func _test_on_hit_and_dot() -> void:
     game.combat.apply_damage(foe, 1, {"source": "player", "slot": "ranged", "weapon_id": "wpn_siege_crossbow"})
     check(StatusSystem.has_status(foe, "slowed"), "a projectile keeps the weapon that fired it")
     # Slowed enemies move slower for that step only.
-    var mover: Dictionary = _foe(Vector2(300, 300), "mv")
+    var mover: Dictionary = _foe(Vector2(300, 250), "mv")
     mover["dormant"] = 0.0
     var still: Dictionary = _foe(Vector2(300, 100), "mv2")
     still["dormant"] = 0.0

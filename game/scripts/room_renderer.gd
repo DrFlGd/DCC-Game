@@ -1,5 +1,6 @@
 extends Node2D
-## Immediate-mode world renderer for the current 24x24 room.
+## Immediate-mode world renderer for the current room (36x20 tiles with walls,
+## 34x18 walkable; room_layout.gd).
 ## Wave 2D: hit feedback from `combat.fx` (shake offset, flashes, numbers,
 ## death bursts), the i-frame blink and dodge trail, and sealed doors from
 ## `door_lock`, each drawn by its own _draw_* function below.
@@ -8,8 +9,8 @@ extends Node2D
 ## player sprites, projectiles, ground hazards, enemy attack telegraphs, the
 ## melee arc and the i-frame ring. It only reads state (RunState, Player,
 ## Combat) and never mutates it.
-## World pixels are mapped to the window with `layout` (room_layout.gd), so the
-## room is always 24x24 tiles whatever the window size.
+## World pixels are mapped to the 640x360 canvas with `layout` (room_layout.gd),
+## so the room is always 36x20 tiles whatever the window size.
 ##
 ## Wave 3B: tiles are drawn by **slot name** from the room's biome
 ## (Biomes.art: atlas + tiles.json; art-less biomes draw the stone_crypt atlas
@@ -33,9 +34,12 @@ const Inventory = preload("res://scripts/inventory.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
 
 const TILE := 16.0
-const SIZE := 24
+const COLUMNS := Layout.COLUMNS
+const ROWS := Layout.ROWS
 const ROOM := Layout.ARENA
-const MID := Vector2(192, 192)
+const MID := Layout.MID
+## Wall-face columns drawn with the lit (torch) variant.
+const LIT_COLUMNS := [7, 26]
 const DIRECTIONS := ["N", "E", "S", "W"]
 const BACKGROUND := Color("#101720")
 ## Last-resort atlas when a biome's tileset fails to load (rows 0-1 only).
@@ -66,7 +70,7 @@ const PROP_CHEST := Rect2(32, 16, 16, 16)
 const PROP_BONES := Rect2(48, 16, 16, 16)
 
 ## Room-to-window mapping from Layout.compute(); Game keeps it current.
-var layout: Dictionary = Layout.compute(Vector2(960, 540))
+var layout: Dictionary = Layout.compute(Layout.CANVAS)
 var player
 var combat
 ## CollapsePolicy instance used for the door previews.
@@ -97,7 +101,7 @@ static func door_net_ticks(policy, ticks: int, kind: String, first_visit: bool, 
 
 
 func _draw() -> void:
-    var viewport: Vector2 = Vector2(layout.get("viewport", Vector2(960, 540)))
+    var viewport: Vector2 = Vector2(layout.get("viewport", Layout.CANVAS))
     draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
     if RunState.floor.is_empty() or player == null:
         return
@@ -123,8 +127,8 @@ func _draw_room() -> void:
     var floor_seed: int = RunState.floor_seed()
     var room_id: int = int(room["id"])
     var dressing: Dictionary = Biomes.dressing(biome)
-    for y in range(SIZE):
-        for x in range(SIZE):
+    for y in range(ROWS):
+        for x in range(COLUMNS):
             var cell := Vector2i(x, y)
             var tile_center := Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE)
             _piece(floor_slot(cell, floor_seed, room_id, dressing), tile_center, Vector2(TILE, TILE))
@@ -154,15 +158,16 @@ func _draw_room() -> void:
         if links.has(direction):
             _draw_door(direction, int(links[direction]))
 
+    # Room-kind label, centred two tiles below the north wall.
     if kind == "boss":
-        _text("BOSS", MID + Vector2(-20, -146), 17, Color("#ffb4b7"))
+        _label_centered("BOSS", ROOM_LABEL_Y, Color("#ffb4b7"))
     elif kind == "guild_hall":
-        _text("GUILD", MID + Vector2(-22, -146), 17, Color("#b4f9d8"))
+        _label_centered("GUILD", ROOM_LABEL_Y, Color("#b4f9d8"))
     elif kind == "exit":
         _piece("stairs_down", MID, Vector2(32, 32))
-        _text("EXIT", MID + Vector2(-16, -146), 17, Color("#ffdc91"))
+        _label_centered("EXIT", ROOM_LABEL_Y, Color("#ffdc91"))
     elif ROOM_LABELS.has(kind):
-        _text(String(ROOM_LABELS[kind][0]), MID + Vector2(-28, -146), 17, ROOM_LABELS[kind][1])
+        _label_centered(String(ROOM_LABELS[kind][0]), ROOM_LABEL_Y, ROOM_LABELS[kind][1])
 
 
 # --- Wave 3B: biome slots, dressing and patches ----------------------------------
@@ -216,8 +221,8 @@ static func dressing_for(blocked: Dictionary, floor_seed: int, room_id: int,
     var feature_chance: float = float(dressing.get("feature_chance", 0.0))
     if decal_chance <= 0.0 and prop_chance <= 0.0 and feature_chance <= 0.0:
         return picks
-    for y in range(1, SIZE - 1):
-        for x in range(1, SIZE - 1):
+    for y in range(1, ROWS - 1):
+        for x in range(1, COLUMNS - 1):
             var cell := Vector2i(x, y)
             if blocked.has(cell) or not dressable(cell):
                 continue
@@ -235,13 +240,7 @@ static func dressing_for(blocked: Dictionary, floor_seed: int, room_id: int,
 
 ## False for the 4x4 spawn centre and the door approach lanes.
 static func dressable(cell: Vector2i) -> bool:
-    if cell.x >= 10 and cell.x <= 13 and cell.y >= 10 and cell.y <= 13:
-        return false
-    if (cell.x == 11 or cell.x == 12) and (cell.y <= 3 or cell.y >= SIZE - 4):
-        return false
-    if (cell.y == 11 or cell.y == 12) and (cell.x <= 3 or cell.x >= SIZE - 4):
-        return false
-    return true
+    return not Contents.SPAWN_CENTRE.has_point(cell) and not Contents.in_door_lane(cell, 1, 3)
 
 
 func _draw_dressing(blocked: Dictionary, floor_seed: int, room_id: int, dressing: Dictionary,
@@ -300,6 +299,9 @@ func _draw_patches(patches: Array) -> void:
 # --- Wave 2E: special rooms, interactables, plates, hazards ---------------------
 
 ## Banner text and colour for the Wave 2E room kinds.
+## Baseline (world px) and size of the room-kind label.
+const ROOM_LABEL_Y := 34.0
+const ROOM_LABEL_SIZE := 12
 const ROOM_LABELS := {
     "treasure": ["TREASURE", Color("#ffe08a")], "elite": ["ELITE", Color("#e9a3f0")],
     "trap": ["TRAPS", Color("#ffb08a")], "shrine": ["SHRINE", Color("#b9d2ff")]
@@ -356,22 +358,22 @@ func _draw_room_features() -> void:
 ## tile faces the room; see the asset README) and the four outer corners.
 ## Door gaps show a threshold tile under the leaves.
 func _draw_walls(links: Dictionary) -> void:
-    for x in range(SIZE):
+    for x in range(COLUMNS):
         var px: float = (float(x) + 0.5) * TILE
-        var gap: bool = x == 11 or x == 12
+        var gap: bool = Layout.DOOR_COLUMNS.has(x)
         if links.has("N") and gap:
             _piece("threshold", Vector2(px, -TILE * 0.5), Vector2(TILE, TILE))
         else:
             _piece("wall_top", Vector2(px, -TILE * 0.5), Vector2(TILE, TILE))
-            _piece("wall_face_lit" if (x == 5 or x == 18) else "wall_face",
+            _piece("wall_face_lit" if LIT_COLUMNS.has(x) else "wall_face",
                 Vector2(px, TILE * 0.5), Vector2(TILE, TILE))
         if links.has("S") and gap:
             _piece("threshold", Vector2(px, ROOM.end.y + TILE * 0.5), Vector2(TILE, TILE), PI)
         else:
             _piece("wall_south", Vector2(px, ROOM.end.y + TILE * 0.5), Vector2(TILE, TILE))
-    for y in range(SIZE):
+    for y in range(ROWS):
         var py: float = (float(y) + 0.5) * TILE
-        var gap: bool = y == 11 or y == 12
+        var gap: bool = Layout.DOOR_ROWS.has(y)
         if links.has("W") and gap:
             _piece("threshold", Vector2(-TILE * 0.5, py), Vector2(TILE, TILE), -PI * 0.5)
         else:
@@ -649,6 +651,16 @@ func _draw_facing_sprite(sheet: Texture2D, center: Vector2, size: Vector2, facin
 func _text(value: String, position: Vector2, font_size: int, color: Color) -> void:
     draw_string(ThemeDB.fallback_font, position, value,
         HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, color)
+
+
+## Room-kind label centred on the room at baseline `y` (world px), outlined.
+func _label_centered(value: String, y: float, color: Color) -> void:
+    var font: Font = ThemeDB.fallback_font
+    var width: float = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ROOM_LABEL_SIZE).x
+    var at := Vector2(roundf(MID.x - width * 0.5), y)
+    draw_string_outline(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ROOM_LABEL_SIZE, 3,
+        Color(0, 0, 0, 0.55))
+    draw_string(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ROOM_LABEL_SIZE, color)
 
 
 # --- Wave 2B: pickups, swings, beams, decoy and status markers -----------------

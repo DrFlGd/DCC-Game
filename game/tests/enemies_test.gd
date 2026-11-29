@@ -233,7 +233,8 @@ func _test_spawn_constraints() -> void:
     var spawn: Dictionary = Enemies.settings(catalogue)["spawn"]
     var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/prototype_rules.json"))
     var caps: Dictionary = config.get("room_obstacle_caps", {})
-    check(int(caps.get("boss", 99)) <= 24, "boss rooms keep an open arena (obstacle cap <= 24)")
+    # D-16: 24 on the old 24x24 room, scaled with the walkable area to 26.
+    check(int(caps.get("boss", 99)) <= 26, "boss rooms keep an open arena (obstacle cap <= 26)")
     for seed_index in range(4):
         var seed_value: int = 1300 + seed_index
         var generated: Dictionary = Generator.generate(seed_value, 22)
@@ -409,7 +410,7 @@ func _test_state_machine() -> void:
     check(not Enemies.choose_attack(spitter, defs["spitting_rat"], world).is_empty(),
         "ranged wind-up with a clear line")
     # Charger: a dash into a wall stuns.
-    var charger: Dictionary = Enemies.make_instance(catalogue, "shellback_charger", Vector2(360, 192), 3, "", "t_2")
+    var charger: Dictionary = Enemies.make_instance(catalogue, "shellback_charger", Vector2(470, 192), 3, "", "t_2")
     charger["state"] = "dashing"
     charger["attack"] = "ram"
     charger["aim"] = Vector2.RIGHT

@@ -29,14 +29,17 @@ const INPUT_SECTION := "input"
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
 ## Text size multipliers offered by the settings screen (Wave 3C).
 const TEXT_SCALES := [1.0, 1.25, 1.5]
-## Common windowed resolutions offered by the settings screen and pause menu.
-const RESOLUTION_PRESETS := [
-    Vector2i(800, 600), Vector2i(960, 540), Vector2i(1024, 768),
-    Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768),
-    Vector2i(1440, 900), Vector2i(1600, 900), Vector2i(1920, 1080),
-    Vector2i(2560, 1440), Vector2i(3840, 2160)
-]
-const DEFAULT_RESOLUTION := Vector2i(960, 540)
+## Windowed resolutions offered by the settings screen and pause menu: whole
+## multiples of the 640x360 canvas (D-16), so pixels stay square and even.
+## A saved size from before PR 2 that is not listed falls back to the default.
+const RESOLUTION_PRESETS := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const DEFAULT_RESOLUTION := Vector2i(1280, 720)
+## The logical canvas (project.godot display/window/size/viewport_*).
+const CANVAS := Vector2i(640, 360)
+## The browser build switches from whole-number to fractional canvas scaling
+## when whole numbers would leave more than this share of the page unused on
+## both axes (a 1366x650 page would otherwise show a 640x360 game).
+const WEB_FILL_MIN := 0.8
 ## Setting keys, in the order the settings screen shows them.
 const KEYS := ["resolution", "fullscreen", "master_volume", "music_volume", "sfx_volume",
     "show_damage_numbers", "screen_shake", "text_scale", "high_contrast", "reduced_flash",
@@ -179,6 +182,7 @@ func apply_window(window: Window) -> void:
         var wanted := Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
         if window.mode != wanted:
             window.mode = wanted
+        apply_web_stretch(window)
         return
     var headless: bool = DisplayServer.get_name() == "headless"
     if fullscreen and not headless:
@@ -188,3 +192,22 @@ func apply_window(window: Window) -> void:
     window.size = resolution
     if not headless:
         window.move_to_center()
+
+
+## Canvas scaling for a page of `size`: CONTENT_SCALE_STRETCH_INTEGER when a
+## whole-number scale reaches at least WEB_FILL_MIN of the largest scale that
+## fits, else CONTENT_SCALE_STRETCH_FRACTIONAL (also for pages smaller than
+## the canvas, which then shrinks to fit).
+static func stretch_for(size: Vector2i) -> int:
+    var fit: float = minf(float(size.x) / float(CANVAS.x), float(size.y) / float(CANVAS.y))
+    var whole: float = floorf(fit)
+    if whole >= 1.0 and whole / fit >= WEB_FILL_MIN:
+        return Window.CONTENT_SCALE_STRETCH_INTEGER
+    return Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+
+
+## Browser build: picks the canvas scaling for the page's current size. Game
+## calls it again whenever the page is resized.
+static func apply_web_stretch(window: Window) -> void:
+    if OS.has_feature("web"):
+        window.content_scale_stretch = stretch_for(window.size) as Window.ContentScaleStretch

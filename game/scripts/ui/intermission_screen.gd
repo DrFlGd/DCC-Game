@@ -22,9 +22,9 @@ func open(floor_recap: Dictionary, next_depth: int, target_depth: int, hp: int,
         max_hp: int) -> void:
     recap = floor_recap.duplicate(true)
     var depth: int = int(recap.get("depth", next_depth - 1))
-    var content := _begin(Vector2(500, 0), 0.9)
-    content.add_child(_text("FLOOR %d CLEARED" % depth, 30, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-    content.add_child(_text(quip(recap), 13, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+    var content := _begin(Vector2(330, 0), 0.9)
+    content.add_child(_text("FLOOR %d CLEARED" % depth, 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+    content.add_child(_text(quip(recap), 9, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
     content.add_child(HSeparator.new())
     _rows(content, [
         ["Rooms explored", "%d / %d" % [int(recap.get("rooms_explored", 0)),
@@ -42,9 +42,9 @@ func open(floor_recap: Dictionary, next_depth: int, target_depth: int, hp: int,
     content.add_child(descend_button)
     # Wave 3B: where the next floor leads (biome by depth).
     content.add_child(_text("Next: %s" % Biomes.display_name(Biomes.for_depth(next_depth)),
-        12, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+        8, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
     content.add_child(_text("Leftover ticks do not carry over. The next floor sets its own clock.",
-        11, MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+        8, MUTED, HORIZONTAL_ALIGNMENT_CENTER))
     descend_button.grab_focus()
 
 

@@ -37,10 +37,10 @@ func _ready() -> void:
     center.mouse_filter = Control.MOUSE_FILTER_IGNORE
     overlay.add_child(center)
     var panel := PanelContainer.new()
-    panel.custom_minimum_size = Vector2(420, 0)
+    panel.custom_minimum_size = Vector2(280, 0)
     center.add_child(panel)
     box = VBoxContainer.new()
-    box.add_theme_constant_override("separation", 10)
+    box.add_theme_constant_override("separation", 6)
     panel.add_child(box)
     overlay.visible = false
 
@@ -60,18 +60,18 @@ func open(new_title: String, new_body: String, new_options: Array) -> void:
         child.queue_free()
     var heading := Label.new()
     heading.text = title
-    heading.add_theme_font_size_override("font_size", Accessibility.px(20))
+    heading.add_theme_font_size_override("font_size", Accessibility.px(13))
     box.add_child(heading)
     var text := Label.new()
     text.text = body
     text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    text.add_theme_font_size_override("font_size", Accessibility.px(16))
+    text.add_theme_font_size_override("font_size", Accessibility.px(10))
     box.add_child(text)
     for index in range(options.size()):
         var button := Button.new()
         button.text = "[%d] %s" % [index + 1, String(options[index]["label"])] \
             if not InputBindings.is_gamepad() else String(options[index]["label"])
-        button.add_theme_font_size_override("font_size", Accessibility.px(16))
+        button.add_theme_font_size_override("font_size", Accessibility.px(10))
         var option_id: String = String(options[index]["id"])
         button.pressed.connect(func(): choose(option_id))
         box.add_child(button)
@@ -79,7 +79,7 @@ func open(new_title: String, new_body: String, new_options: Array) -> void:
             button.call_deferred("grab_focus")
     var leave := Button.new()
     leave.text = "[%s] Walk away" % ("B" if InputBindings.is_gamepad() else "Esc")
-    leave.add_theme_font_size_override("font_size", Accessibility.px(16))
+    leave.add_theme_font_size_override("font_size", Accessibility.px(10))
     leave.pressed.connect(cancel)
     box.add_child(leave)
     overlay.visible = true

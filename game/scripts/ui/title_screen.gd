@@ -25,23 +25,24 @@ func _ready() -> void:
 
 
 func open() -> void:
-    var content := _begin(Vector2(520, 0), 1.0)
-    content.add_child(_text("DCC GAME", 44, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+    var content := _begin(Vector2(340, 0), 1.0)
+    content.add_child(_text("DCC GAME", 28, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
     content.add_child(_text("A fully licensed descent. Management accepts no liability.",
-        14, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+        9, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
     var best: int = best_depth()
     if best > 0:
-        content.add_child(_text("Deepest floor reached: %d" % best, 13, GOOD,
+        content.add_child(_text("Deepest floor reached: %d" % best, 9, GOOD,
             HORIZONTAL_ALIGNMENT_CENTER))
     content.add_child(HSeparator.new())
     new_run_button = _button("New run", _on_new_run)
     content.add_child(new_run_button)
     var seed_row := HBoxContainer.new()
-    seed_row.add_theme_constant_override("separation", 8)
+    seed_row.add_theme_constant_override("separation", 5)
     content.add_child(seed_row)
     seed_input = LineEdit.new()
     seed_input.placeholder_text = "Seed (whole number)"
-    seed_input.custom_minimum_size = Vector2(250, 34)
+    seed_input.custom_minimum_size = Vector2(160, 20)
+    seed_input.add_theme_font_size_override("font_size", Accessibility.px(10))
     seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     seed_input.text_submitted.connect(submit_seed)
     seed_row.add_child(seed_input)
@@ -50,17 +51,17 @@ func open() -> void:
     # A browser tab cannot be quit from inside; closing the tab does that.
     if not OS.has_feature("web"):
         content.add_child(_button("Quit", func(): quit_requested.emit()))
-    feedback = _text("", 12, Color("#eccba6"), HORIZONTAL_ALIGNMENT_CENTER)
+    feedback = _text("", 8, Color("#eccba6"), HORIZONTAL_ALIGNMENT_CENTER)
     content.add_child(feedback)
     # Wave 3C: worded for the last-used device; updates when it changes.
     _add_hint(content)
     if version_label != null:  # rebuilt so it follows text scale / contrast
         overlay.remove_child(version_label)
         version_label.queue_free()
-    version_label = _text(VersionInfo.label_text(), 11, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+    version_label = _text(VersionInfo.label_text(), 8, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
     version_label.name = "VersionLabel"
     version_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,
-        Control.PRESET_MODE_MINSIZE, 8)
+        Control.PRESET_MODE_MINSIZE, 4)
     version_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
     version_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
     overlay.add_child(version_label)

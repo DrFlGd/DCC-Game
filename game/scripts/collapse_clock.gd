@@ -166,8 +166,8 @@ func _spawn_debris(on_player: bool, extra: Dictionary) -> void:
     if not on_player:
         var blocked: Dictionary = game.combat.blocked()
         for _attempt in range(40):
-            var cell := Vector2i(rng.randi_range(1, Contents.SIZE - 2),
-                rng.randi_range(1, Contents.SIZE - 2))
+            var cell := Vector2i(rng.randi_range(1, Contents.COLUMNS - 2),
+                rng.randi_range(1, Contents.ROWS - 2))
             if Contents.is_walkable(cell, blocked):
                 position = Contents.cell_center(cell)
                 break

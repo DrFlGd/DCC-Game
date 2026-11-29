@@ -2,9 +2,20 @@
 
 All notable player-facing changes. Versions follow [semantic versioning](https://semver.org/); the version lives in `config/version` in [`game/project.godot`](game/project.godot).
 
-## Unreleased
+## v0.3.0 — the broadcast look and a per-room clock
 
-### Floor clock: real time or per room
+**Play it in the browser: https://drflgd.github.io/DCC-Game/**
+
+### The dungeon as a live broadcast (art direction, #26)
+
+- A fixed **32-colour palette** and a style guide ([STYLE_GUIDE](docs/art/STYLE_GUIDE.md)) for 16 px pixel art.
+- **New generated sprites** for every enemy, boss, mini-boss, the crawler and the companion: five facings and idle, walk, wind-up, strike, hurt and death animations; bosses change look per phase.
+- **3/4-view walls**, a cached floor layer and **2D lighting** (torches, sconces, glowing hazards and barrels). New setting **Lighting: Full / Reduced / Off**, and a **broadcast filter** toggle; turn either off if the browser build stutters.
+- **Broadcast presentation:** a LIVE bug with a viewer count that follows your Ratings, lower thirds for elites and mini-bosses, an ON AIR card for boss intros, an INSTANT REPLAY letterbox when a boss goes down, and drones, posters and spotlights in boss arenas.
+- **Effects:** kill confetti, dodge dust, explosion smoke; a mint ring under the crawler so you can find it in a crowd.
+- Terrain tiles and item icons now load from swappable maps (`tiles.json`, `items.json`), so a licensed asset pack drops in with no code change.
+
+### Floor clock: real time or per room (#27)
 
 - New setting **Floor clock** (Settings, from the title screen or the pause menu): **Real time** (the default, unchanged) or **Per room**. Playtest feedback was that the real-time clock forces a sprint to the exit with no exploring; in per-room mode time only passes when you move between rooms.
 - **Per room:** nothing drains while you fight, loot or read. Every door move costs **10 s** (a visited room too; the exit is free). Each floor starts with time for the main route plus an exploration allowance (150 s on floor 1 up to 210 s on floor 6 with the starting values). Clears, secrets, ratings and perks still buy time back (same per-floor cap); running out still starts the 10 s grace, during which doors are free.

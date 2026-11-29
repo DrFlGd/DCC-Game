@@ -11,7 +11,7 @@
 #   --out DIR        output folder (default captures/seed-<N>/ in the repository;
 #                    captures/ is git-ignored)
 #   --set NAME       moments (default): 01-title, 02-first-room, 03-combat,
-#                    04-pause, 05-level-up; readme: the four README shots;
+#                    04-pause, 05-level-up; readme: the five README shots;
 #                    screens: every menu and overlay, plus 150 % text;
 #                    rooms: one shot per PR 4 room kind and feature;
 #                    show: the PR 5 show layer (ratings, drops, challenge, clock)

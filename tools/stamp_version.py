@@ -6,7 +6,7 @@ source of truth); the commit is the short git SHA of HEAD (or "dev" outside a
 git checkout); built_at is an ISO-8601 UTC timestamp. Re-running is safe: the
 file is rewritten in full each time.
 
-The committed default is {"version": "0.1.0", "commit": "dev", "built_at": ""}.
+The committed default is {"version": "0.2.0", "commit": "dev", "built_at": ""}.
 Restore it after a local stamp with:
     python3 tools/stamp_version.py --reset
 
@@ -23,7 +23,7 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT = os.path.join(ROOT, "game", "project.godot")
 OUT = os.path.join(ROOT, "game", "version.json")
-DEFAULT_VERSION = "0.1.0"
+DEFAULT_VERSION = "0.2.0"
 
 
 def project_version() -> str:

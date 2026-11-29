@@ -24,15 +24,17 @@ const _COST_SCALE := 1000
 ## Route weights used when `collapse.route.weights` is missing (PR 4 costs).
 const DEFAULT_WEIGHTS := {"default": 2, "start": 0, "boss": 3, "guild_hall": 0, "exit": 1,
     "treasure": 2, "elite": 3, "trap": 1, "shrine": 1, "challenge": 2, "secret": 0}
-## `collapse.clock` defaults (prototype_rules.json overrides each key).
+## `collapse.clock` defaults (prototype_rules.json overrides each key); PR 8
+## re-derived the pace and gains from bot runs (docs/design/BALANCE.md).
 const CLOCK_DEFAULTS := {
-    "pace": {"default": [22, 4], "normal": [22, 4], "elite": [33, 6], "challenge": [33, 6],
-        "boss": [45, 8], "exit": [0, 0]},
-    "transit_seconds": 4.0, "route_factor": 1.15, "slack_seconds": 20.0, "slack_per_room": 2.0,
+    "pace": {"default": [18, 3.5], "normal": [18, 3.5], "elite": [30, 4], "challenge": [30, 4],
+        "boss": [45, 3], "exit": [0, 0]},
+    "transit_seconds": 4.0, "route_factor": 1.08, "slack_seconds": 0.0, "slack_per_room": 0.0,
     "round_to": 5.0, "max_start_seconds": 600.0,
     "room_rates": {"default": 1.0, "start": 0.0, "guild_hall": 0.0, "shrine": 0.5},
-    "gains": {"room_clear": {"default": 8, "elite": 15, "challenge": 15, "boss": 0},
-        "wave_clear": 2, "secret_found": 10},
+    "gains": {"room_clear": {"default": 5, "elite": 10, "challenge": 10, "boss": 0},
+        "wave_clear": 1, "secret_found": 8},
+    "earned_cap": {"ratio": 0.2, "reasons": ["room_clear", "wave_clear", "secret_found", "ratings", "perk:"]},
     "amber_seconds": 60.0, "low_seconds": [30, 10]
 }
 ## Kinds whose clear buys time back (rooms with enemies).

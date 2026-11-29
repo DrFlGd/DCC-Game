@@ -464,6 +464,18 @@ func _test_hazard_status() -> void:
     _arena([], Vector2(150, 150))
     game.combat.hit_player(100, 4, 0, "lobber", 1.0, {"status": "burning"})
     check(rs.statuses.has("burning") or rs.hp == rs.max_hp, "an attack's status lands with the hit")
+    # PR 8: a DoT tick must not re-apply its own status (one poisoning used to
+    # stack to five and never expire).
+    _arena([], Vector2(150, 150))
+    rs.hp = rs.max_hp
+    rs.statuses.clear()
+    StatusSystem.apply_default("player", "poisoned", "test")
+    var most := 0
+    for _i in range(int(8.0 / FRAME)):
+        game.items.update(FRAME)
+        most = maxi(most, int(rs.statuses.get("poisoned", {}).get("stacks", 0)))
+    check(most == 1, "a single poisoning stays at one stack (peak %d)" % most)
+    check(not rs.statuses.has("poisoned"), "a single poisoning expires")
 
 
 ## Draws real frames with every Wave 2B visual on screen (draw errors would be

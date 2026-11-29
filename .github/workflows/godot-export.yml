@@ -2,7 +2,7 @@ name: Godot export (release builds)
 
 # Builds Linux, Windows and macOS (unsigned) packages from game/export_presets.cfg.
 # Cut a release by pushing a tag that matches config/version in game/project.godot:
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v0.2.0 && git push origin v0.2.0
 # The tag creates a *draft* GitHub Release with the zips; publish it by hand.
 # A manual run (Actions -> Godot export -> Run workflow) builds the zips as
 # workflow artifacts. Tick "publish_release" to also create the tag and the

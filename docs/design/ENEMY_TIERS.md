@@ -1,7 +1,7 @@
 # Enemy Tiers — roles, bands and starter roster
 
 - **Status:** **Implemented** (Wave 2C) in [`enemies.json`](../../game/data/enemies.json) schema v2 and [`enemy_system.gd`](../../game/scripts/enemy_system.gd), with the deviations listed in [§0](#0-implementation-status-wave-2c). The guardrails in §4 are enforced by `validate_catalogue()` at startup and in CI.
-- **Last updated:** 2026-11-29 (PR 7: bosses, elites, mini-bosses)
+- **Last updated:** 2026-11-29 (PR 7: bosses, elites, mini-bosses; PR 8: balance pass, rematches, the pre-show touch-up)
 - **Roadmap:** Phase 4 (taxonomy, tiers, roster)
 - **Related:** [Content rules (statuses)](CONTENT_RULES.md#4-statuses) · [Encounter rules](ENCOUNTER_RULES.md) · [Combat and RPG](COMBAT_AND_RPG.md) · [Biomes](BIOMES_AND_TILESETS.md) · [Prototype spec](ROOM_ENEMY_RPG_PROTOTYPE.md)
 
@@ -23,11 +23,13 @@ Every enemy below is an **original design** (`adaptation_type: original`). The r
 | `rubble_golem` | tank | III | 5–6 | 6 | 40 / 14, DR 2 | slam d10 + 3, radius 28, 56 px knockback (0.52) | circle | 150 |
 | `lobber` (Cinder Lobber) | ranged (artillery) | III | 5–6 | 4 | 12 / 12 | firebomb d8 + 2 fire at the crawler's position, lands after 0.9 s (0.4) | circle | 100 |
 | `rat_pup` | summon (chaser) | — | — | 0 | 3 / 10 | nip d3 (0.26) | arc 90° | 0 |
-| `armored_brute` | boss (scripted, PR 7) | I | 1–2 | — | 650 / 15 | 3 phases of swipes, wall-bouncing charges, slams with shockwave rings and debris ([§0.2](#02-bosses-elites-and-mini-bosses-pr-7)) | per pattern | 250 |
-| `sump_warden` | boss (scripted, PR 7) | II | 3–4 | — | 720 / 14 | 3 phases of fans, gapped rings, spirals, puddles, drain summons, a sweeping hose beam | per pattern | 450 |
-| `grand_marquee` | boss (scripted, PR 7) | III | 5–6 | — | 820 / 14 | 3 acts of hunting spotlights, confetti fans and spirals, pyro lines, stagehand summons and a twin finale beam | per pattern | 700 |
+| `armored_brute` | boss (scripted, PR 7) | I | 1–2 | — | 520 / 15 (PR 8; floor 2 rematch ×1.1, +1 damage) | 3 phases of swipes, wall-bouncing charges, slams with shockwave rings and debris ([§0.2](#02-bosses-elites-and-mini-bosses-pr-7)) | per pattern | 250 |
+| `sump_warden` | boss (scripted, PR 7) | II | 3–4 | — | 720 / 14 (floor 4 rematch ×1.15, +2 damage) | 3 phases of fans, gapped rings, spirals, puddles, drain summons, a sweeping hose beam | per pattern | 450 |
+| `grand_marquee` | boss (scripted, PR 7) | III | 5–6 | — | 880 / 14 (PR 8; floor 6 rematch ×1.15, +1 damage) | 3 acts of hunting spotlights, confetti fans and spirals, pyro lines, stagehand summons and a twin finale beam | per pattern | 700 |
 | `spore_matriarch` | mini-boss (PR 7) | II | 3+ | 8 | 130 / 13 | 2 phases: spore rings, fans, mould patches, a spore spiral | per pattern | 240 |
 | `brass_usher` | mini-boss (PR 7) | III | 5+ | 8 | 190 / 15 | 2 phases: flashlight beam, aisle rush and pinball charges, ticket fans | per pattern | 360 |
+
+**HP in this table** is the Wave 2C value for the normal enemies (PR 4 and PR 8 raised it; the current numbers are in [§5](#5-starter-roster-normal-archetypes)) and the PR 8 value for the bosses.
 
 **Elite modifiers:** since PR 7 there are eight behaviour modifiers (volatile, splitting, overclocked, riot shield, leeching, blinking, copycat, rallying; `bulwark` was retired). They are listed in [§0.2](#02-bosses-elites-and-mini-bosses-pr-7). Every elite gets the elite base: HP ×1.3, damage ×1.1, XP ×2.5, threat ×2 and a name prefix. Wave 2C used HP ×1.75 and damage ×1.15.
 
@@ -107,7 +109,7 @@ Gameplay rework PR 7 turned bosses into scripted fights, gave elites real behavi
   - **Mini-boss bar:** a smaller gold bar.
   - **Intro card:** walking into the boss room opens a **1.5 s intro card** (`State.BOSS_INTRO`) with the title, an epithet and a "SPONSORED BY …" gag. The clock, the boss and the crawler are frozen while it shows, and confirm or interact skips it after 0.45 s.
 
-**Roster and assignment** (`encounters.boss_pool`): floors 1–2 get the Armored Brute, 3–4 the Sump Warden and 5+ the Grand Marquee. Boss rooms hold the boss alone (`kind_multiplier.boss` 0); adds come only from summon patterns.
+**Roster and assignment** (`encounters.boss_pool`): floors 1–2 get the Armored Brute, 3–4 the Sump Warden and 5+ the Grand Marquee. Boss rooms hold the boss alone (`kind_multiplier.boss` 0); adds come only from summon patterns. **Rematch (PR 8):** the second floor of each pair (2, 4, 6+) meets the same boss again with a `rematch` block on its `boss_pool` option, applied by `Enemies.apply_rematch` when the boss spawns: HP × `hp_mult`, + `damage_add` to every hit and attack roll, and the pauses between patterns × `pause_mult` (`BossBrain` reads `pause_mult`). The brute's rematch is gentle (×1.1 HP, +1 damage), so a player who does not roll yet is not walled on floor 2; the warden gets ×1.15 HP, +2 damage and 0.8× pauses, the marquee ×1.15 HP, +1 damage and 0.8× pauses. The validator keeps `hp_mult` in 1–1.5, `damage_add` in 0–3 and `pause_mult` in 0.5–1. **PR 8 tuning** ([BALANCE.md](BALANCE.md)): the brute is the gentle first boss, 520 HP (was 650), STR 12 (was 18), d4 swipes, charges and slams (was d6) and pauses of 1.2–1.7 s (was 0.9–1.4 s); warden HP 720, DEX 16, faster and denser fans and rings (d10) and spirals (d8), pauses 0.4–0.7 s; marquee HP 880, DEX 16, faster bullets, d10 on the phase 1–2 fans, ring and spiral, heavier spotlights and pyro lines. **Pre-show touch-up (PR 8):** the first walk into a boss room heals `defaults.touch_up_ratio` (0.6) of the missing HP, with a System line, so a fight starts from a known floor of HP rather than whatever the last room left (`BossDirector.touch_up`).
 
 | Boss | Phases (below) | Patterns | Arena |
 | --- | --- | --- | --- |
@@ -225,6 +227,23 @@ The guardrails apply to normal enemies at their band, after veteran scaling. **R
 **XP pacing** (the target levels are 3 / 4 / 5 / 5 / 6 / 7 after floors 1–6): with about 9 / 9 / 11 / 12 / 14 / 15 combat rooms cleared and the [budget formula](ENCOUNTER_RULES.md#3-threat-budget-by-depth), an average of ≈ 16 XP per threat point in band I and ≈ 22 in bands II–III reaches those levels on the 5e-style thresholds.
 
 ## 5. Starter roster: normal archetypes
+
+**Current values (PR 8).** The shipped roster as of v0.2.0, read from [`enemies.json`](../../game/data/enemies.json) at `min_band` (a veteran in a deeper band gets HP ×1.25, XP ×1.5 and +1 attack and damage per band, [§0.1](#01-tempo-pass-pr-3)). Attacks, wind-ups and speeds are in the data file; PR 3 sped every enemy up and PR 4 and PR 8 re-derived HP from the bot's room times ([BALANCE.md](BALANCE.md), [ENCOUNTER_RULES §3.2](ENCOUNTER_RULES.md#32-target-room-durations-pr-4)).
+
+| Id | Role | Band | Threat | HP / AC | Speed (px/s) | XP |
+| --- | --- | :---: | ---: | --- | ---: | ---: |
+| `rat_scavenger` | chaser | I | 2 | 22 / 12 | 95 | 25 |
+| `spitting_rat` | ranged | I | 3 | 16 / 12 | 60 | 50 |
+| `hulking_rat` | tank | I | 4 | 44 / 13 | 50 | 100 |
+| `shellback_charger` | charger | II | 4 | 36 / 15 | 60 | 90 |
+| `spore_puffer` | zoner | II | 3 | 28 / 10 | 0 | 60 |
+| `nest_mother` | summoner | II | 5 | 40 / 12 | 55 | 120 |
+| `rat_pup` | chaser | II | 0 | 5 / 10 | 105 | 0 |
+| `bell_acolyte` | support | III | 4 | 22 / 13 | 65 | 90 |
+| `rubble_golem` | tank | III | 6 | 85 / 14, DR 2 | 45 | 150 |
+| `lobber` | ranged | III | 4 | 26 / 12 | 55 | 100 |
+
+> **Historical (Wave 2C).** The table and behaviour loops below are the Wave 2C design numbers: HP, speeds, wind-ups and damage have all changed since (PR 3 tempo, PR 4 HP, PR 7 elites, PR 8 balance). They are kept for the design intent and the counterplay notes; the data file is the source of truth.
 
 There are 10 archetypes: 9 normal ones plus a trap. The base stats are at `min_band`. *Loop* is the AI state cycle. All wind-ups meet §4.
 

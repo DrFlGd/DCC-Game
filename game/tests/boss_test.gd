@@ -336,15 +336,19 @@ func _test_roar() -> void:
     var brute: Dictionary = _spawn("armored_brute", Vector2(272, 144), 1, "", "roar_brute")
     _arena([brute], Vector2(80, 60))
     _step(0.5)
-    check(int(brute["phase"]) == 0 and int(brute["hp"]) == 650, "the brute fights in phase 1 at 650 HP")
+    var full: int = int(brute["max_hp"])
+    check(int(brute["phase"]) == 0 and int(brute["hp"]) == full and full == 520,
+        "the brute fights in phase 1 at 520 HP (%d)" % full)
     var changes: Array = []
     var listener := func(_id, _def, phase, info): changes.append([phase, info])
     events.boss_phase_changed.connect(listener)
     game.combat.projectiles.append({"pos": Vector2(200, 200), "velocity": Vector2.ZERO, "ttl": 3.0,
         "owner": "enemy", "die": 4, "bonus": 0, "source": "armored_brute", "boss_bullet": true,
         "pattern_owner": "roar_brute"})
-    game.combat.apply_damage(brute, 261, {"source": "player"})
-    check(int(brute["phase"]) == 1 and changes.size() == 1, "261 damage starts phase 2 (%d HP)" % int(brute["hp"]))
+    # Phase 2 starts below 60 %: one point past the threshold.
+    var to_phase_two: int = full - int(ceil(0.6 * float(full))) + 1
+    game.combat.apply_damage(brute, to_phase_two, {"source": "player"})
+    check(int(brute["phase"]) == 1 and changes.size() == 1, "%d damage starts phase 2 (%d HP)" % [to_phase_two, int(brute["hp"])])
     check(changes.size() == 1 and bool(changes[0][1]["no_hit"]) and not bool(changes[0][1]["final"]),
         "the phase info reports a no-hit, non-final phase")
     check(game.combat.projectiles.is_empty(), "the roar clears the boss's bullets")
@@ -365,7 +369,7 @@ func _test_roar() -> void:
     check(String(brute["boss_state"]["mode"]) != "roar" and float(brute["invulnerable"]) <= 0.0,
         "the roar ends")
     check(game.combat.apply_damage(brute, 5, {"source": "player"}) > 0, "the boss takes damage after the roar")
-    game.combat.apply_damage(brute, int(brute["hp"]) - 170, {"source": "player"})
+    game.combat.apply_damage(brute, int(brute["hp"]) - int(0.25 * float(full)), {"source": "player"})
     check(int(brute["phase"]) == 2 and changes.size() == 2 and bool(changes[1][1]["final"]),
         "the last phase is flagged final")
     # A stunned boss takes extra damage.
@@ -571,7 +575,19 @@ func _test_intro_card() -> void:
     events.boss_intro_started.connect(on_card)
     events.boss_intro_ended.connect(on_end)
     game._change_state(game.State.RUNNING)
+    # PR 8: the first walk-in heals touch_up_ratio of the missing HP.
+    var ratio: float = float(BossBrain.defaults(game.catalogue).get("touch_up_ratio", 0.0))
+    rs.hp = 4
+    var missing: int = rs.max_hp - rs.hp
     var boss: Dictionary = _enter_boss_room()
+    check(ratio > 0.0 and rs.hp == 4 + int(ceil(float(missing) * ratio)),
+        "the pre-show touch-up heals %.0f %% of the missing HP (%d/%d)" % [ratio * 100.0, rs.hp, rs.max_hp])
+    var healed_hp: int = rs.hp
+    events.room_entered.emit(int(rs.floor["boss_id"]), "boss", {}, false)
+    check(rs.hp == healed_hp, "walking back in heals nothing")
+    game._change_state(game.State.RUNNING)
+    cards.clear()
+    boss = _enter_boss_room()
     check(not boss.is_empty() and String(boss["definition"]) == "armored_brute", "floor 1's boss is the brute")
     check(game.state == game.State.BOSS_INTRO and cards.size() == 1, "entering the boss room opens the card")
     if cards.size() == 1:
@@ -631,7 +647,7 @@ func _test_boss_down() -> void:
     check(downs.size() == 1, "Events.boss_down fires once")
     if downs.size() == 1:
         var info: Dictionary = downs[0][1]
-        var bonus: float = 20.0 + 5.0 * float(maxi(0, rs.depth - 1))
+        var bonus: float = 10.0 + 2.0 * float(maxi(0, rs.depth - 1))
         var booked := 0.0
         for entry in rs.clock_ledger.slice(ledger_start):
             if String(entry.get("reason", "")) == "boss_down":

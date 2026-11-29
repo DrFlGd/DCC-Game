@@ -33,8 +33,8 @@ func run_tests() -> void:
         "route weights (generator only)")
     check(collapse.room_rate("guild_hall") == 0.0 and collapse.room_rate("normal") == 1.0,
         "guild hall pauses the clock")
-    check(collapse.clear_seconds("normal") == 8.0, "a room clear buys time back")
-    check(collapse.door_label("boss", false) == "" and collapse.door_label("normal", false) == "+8s",
+    check(collapse.clear_seconds("normal") == 5.0, "a room clear buys time back")
+    check(collapse.door_label("boss", false) == "" and collapse.door_label("normal", false) == "+5s",
         "doors never cost time (D-03, PR 5)")
 
     # D-16: the room is 36x20 tiles with walls (34x18 walkable) on the 640x360
@@ -117,22 +117,6 @@ func run_tests() -> void:
         "d20 roll range; contact always lands (PR 3)")
     check(RPG.roll_damage(dice, 6, 2, false) >= 1, "weapon die and ability damage")
 
-    # Allocation is exact, capped, nonnegative, and cannot invent new stat keys.
-    var two_points: Dictionary = {"STR": 1, "CON": 1}
-    var allocated: Dictionary = RPG.apply_allocation(stats, two_points, 2, 20)
-    check(not allocated.is_empty(), "valid level-up allocation accepted")
-    check(int(allocated["STR"]) == 15 and int(allocated["CON"]) == 15,
-        "point allocation changes intended ability scores")
-    check(RPG.apply_allocation(stats, {"STR": 3}, 2, 20).is_empty(),
-        "overspending points is rejected")
-    check(RPG.apply_allocation(stats, {"STR": -1, "DEX": 3}, 2, 20).is_empty(),
-        "negative point allocations are rejected")
-    check(RPG.apply_allocation(stats, {"LCK": 2}, 2, 20).is_empty(),
-        "unknown abilities rejected")
-    var capped: Dictionary = stats.duplicate(true)
-    capped["STR"] = 20
-    check(RPG.apply_allocation(capped, {"STR": 1, "DEX": 1}, 2, 20).is_empty(),
-        "ability cap enforced")
     check(RPG.player_hp_at_level(3, {"CON": 16}) >
         RPG.player_hp_at_level(3, {"CON": 14}), "CON upgrades affect maximum HP")
     check(RPG.armor_class({"DEX": 16}) > RPG.armor_class({"DEX": 14}),

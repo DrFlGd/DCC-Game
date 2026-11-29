@@ -127,9 +127,9 @@ func _test_contents() -> void:
     var links := {"N": 1, "E": 2, "S": 3, "W": 4}
     for kind in ["treasure", "shrine", "guild_hall", "start", "exit"]:
         var room: Dictionary = Contents.generate(SEED, 5, links, kind, 38)
-        check(room["props"].size() <= 13, "%s keeps the safe-room density" % kind)
-    check(Contents.generate(SEED, 5, links, "trap", 38)["props"].size() <= 20, "trap density 20")
-    check(Contents.generate(SEED, 5, links, "elite", 38)["props"].size() <= 30, "elite density 30")
+        check(room["props"].size() <= 14, "%s keeps the safe-room density" % kind)
+    check(Contents.generate(SEED, 5, links, "trap", 38)["props"].size() <= 21, "trap density 21")
+    check(Contents.generate(SEED, 5, links, "elite", 38)["props"].size() <= 32, "elite density 32")
     check(Contents.generate(SEED, 5, links, "boss", 38)["props"].size() == 38, "boss unchanged")
     var normal_a: Dictionary = Contents.generate(SEED, 5, links, "normal", 38)
     check(normal_a["interactables"].is_empty() and normal_a["plates"].is_empty(),

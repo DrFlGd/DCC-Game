@@ -1,7 +1,7 @@
 extends Node
 ## The crawler: movement with obstacle collision, aim, facing and timers.
 ##
-## Plain Node holding world-space state (384x384 room pixels); RoomRenderer
+## Plain Node holding world-space state (544x288 px walkable room, room_layout.gd); RoomRenderer
 ## draws it. Input is read through Input Map actions defined in project.godot
 ## (move_*, fire, melee, dodge). Game decides *when* to call these methods, so
 ## the player never acts while a menu is open or the run has ended.

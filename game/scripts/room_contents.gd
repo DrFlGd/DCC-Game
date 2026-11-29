@@ -1,34 +1,58 @@
 extends RefCounted
-## Deterministic 24x24 obstacle/decoration map. Every linked exit is reachable
-## from the center and from every other exit (flood fill on 4-neighbor cells).
+## Deterministic obstacle/decoration map of the 34x18-tile walkable interior
+## (room_layout.gd, D-16). Every linked exit is reachable from the center and
+## from every other exit (flood fill on 4-neighbor cells).
 const Interactables = preload("res://scripts/interactables.gd")
 const Biomes = preload("res://scripts/biomes.gd")
 const Hazards = preload("res://scripts/hazards.gd")
-const SIZE := 24
+const Layout = preload("res://scripts/room_layout.gd")
+## Walkable grid in cells (x 0..COLUMNS-1, y 0..ROWS-1).
+const COLUMNS := Layout.COLUMNS
+const ROWS := Layout.ROWS
 const TILE := 16.0
 const DIRECTIONS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 ## Obstacle caps per kind (PROCEDURAL_GENERATION §5); prototype_rules.json
 ## `room_obstacle_caps` overrides them. Kinds not listed use the full density.
 ## Boss rooms keep the prototype's full density until the clearance check lands.
-const DEFAULT_CAPS := {"start": 13, "guild_hall": 13, "exit": 13, "treasure": 13,
-    "shrine": 13, "trap": 20, "elite": 30}
+## PR 2 scaled the counts with the walkable area (612 cells, was 576).
+const DEFAULT_CAPS := {"start": 14, "guild_hall": 14, "exit": 14, "treasure": 14,
+    "shrine": 14, "trap": 21, "elite": 32}
+## Obstacles in a normal room when the config gives none (prototype_rules.json
+## `obstacle_count`).
+const DEFAULT_DENSITY := 40
+## The always-open staging area around the room centre (8x6 cells), where the
+## crawler arrives on a floor start and props stand.
+const STAGING := Rect2i(13, 6, 8, 6)
+## The 4x4 spawn centre (plates, patches and dressing stay out).
+const SPAWN_CENTRE := Rect2i(15, 7, 4, 4)
 ## Safe kinds: no enemies, doors never lock (COMBAT_AND_RPG §9).
 const SAFE_KINDS := ["start", "guild_hall", "exit", "treasure", "shrine"]
-## Cells around the staging square where props (chest, shrine, rest station)
-## may stand: inside the always-open 7x7 centre, off the central cross.
-const FEATURE_RING := [Vector2i(9, 9), Vector2i(10, 9), Vector2i(9, 10), Vector2i(14, 9),
-    Vector2i(13, 9), Vector2i(14, 10), Vector2i(9, 14), Vector2i(9, 13), Vector2i(10, 14),
-    Vector2i(14, 14), Vector2i(13, 14), Vector2i(14, 13)]
+## Cells around the staging area where props (chest, shrine, rest station)
+## may stand: its corners, off the central cross.
+const FEATURE_RING := [Vector2i(13, 6), Vector2i(14, 6), Vector2i(13, 7), Vector2i(20, 6),
+    Vector2i(19, 6), Vector2i(20, 7), Vector2i(13, 11), Vector2i(13, 10), Vector2i(14, 11),
+    Vector2i(20, 11), Vector2i(19, 11), Vector2i(20, 10)]
+## Guild hall rest station and shop cells (two staging corners).
+const GUILD_REST_CELL := Vector2i(13, 6)
+const GUILD_SHOP_CELL := Vector2i(20, 6)
 ## Default trap-plate settings (prototype_rules.json `hazards.trap_plates`).
 const DEFAULT_PLATES := {"min": 2, "max": 4, "max_drain": 2}
 
 static func portal_cells(direction: String) -> Array[Vector2i]:
-    match direction:
-        "N": return [Vector2i(11, 0), Vector2i(12, 0)]
-        "S": return [Vector2i(11, 23), Vector2i(12, 23)]
-        "W": return [Vector2i(0, 11), Vector2i(0, 12)]
-        "E": return [Vector2i(23, 11), Vector2i(23, 12)]
-    return []
+    return Layout.door_cells(direction)
+
+
+## True when `cell` lies in the lane in front of a door: within `half` cells
+## of the door's centre line and at most `depth` cells from its wall. Every
+## door counts, linked or not (the rules are the same for every room).
+static func in_door_lane(cell: Vector2i, half: int, depth: int) -> bool:
+    var low_x: int = int(Layout.DOOR_COLUMNS[0]) - half + 1
+    var high_x: int = int(Layout.DOOR_COLUMNS[1]) + half - 1
+    var low_y: int = int(Layout.DOOR_ROWS[0]) - half + 1
+    var high_y: int = int(Layout.DOOR_ROWS[1]) + half - 1
+    if cell.x >= low_x and cell.x <= high_x and (cell.y <= depth or cell.y >= ROWS - 1 - depth):
+        return true
+    return cell.y >= low_y and cell.y <= high_y and (cell.x <= depth or cell.x >= COLUMNS - 1 - depth)
 
 static func cell_of(point: Vector2) -> Vector2i:
     return Vector2i(int(floorf(point.x / TILE)), int(floorf(point.y / TILE)))
@@ -37,7 +61,7 @@ static func cell_center(cell: Vector2i) -> Vector2:
     return Vector2(cell) * TILE + Vector2.ONE * (TILE * 0.5)
 
 static func is_walkable(cell: Vector2i, blocked: Dictionary) -> bool:
-    return cell.x >= 0 and cell.y >= 0 and cell.x < SIZE and cell.y < SIZE and not blocked.has(cell)
+    return cell.x >= 0 and cell.y >= 0 and cell.x < COLUMNS and cell.y < ROWS and not blocked.has(cell)
 
 static func find_path(blocked: Dictionary, start: Vector2i, target: Vector2i) -> Array[Vector2i]:
     var empty: Array[Vector2i] = []
@@ -67,7 +91,7 @@ static func find_path(blocked: Dictionary, start: Vector2i, target: Vector2i) ->
     return path
 
 static func exits_reachable(blocked: Dictionary, links: Dictionary) -> bool:
-    var start := Vector2i(12, 12)
+    var start: Vector2i = Layout.CENTER_CELL
     if not is_walkable(start, blocked):
         return false
     for key in links.keys():
@@ -97,7 +121,7 @@ static func density_for(kind: String, density: int, caps: Dictionary = {}) -> in
 ## patches (Hazards.make_patch shape; [] for biomes without hazards), drawn
 ## from a third RNG stream so obstacles, features and plates never change.
 static func generate(seed_value: int, room_id: int, links: Dictionary, kind: String,
-        density: int = 38, caps: Dictionary = {}, plate_rules: Dictionary = {},
+        density: int = DEFAULT_DENSITY, caps: Dictionary = {}, plate_rules: Dictionary = {},
         biome: String = "") -> Dictionary:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(seed_value) + int(room_id) * 7919 + 39317
@@ -105,16 +129,15 @@ static func generate(seed_value: int, room_id: int, links: Dictionary, kind: Str
     var props: Array[Dictionary] = []
     density = density_for(kind, density, caps)
     var candidates: Array[Vector2i] = []
-    for y in range(2, SIZE - 2):
-        for x in range(2, SIZE - 2):
+    for y in range(2, ROWS - 2):
+        for x in range(2, COLUMNS - 2):
             var cell := Vector2i(x, y)
             # Keep an open center staging area for player and several enemies.
-            if abs(x - 12) <= 3 and abs(y - 12) <= 3:
+            if STAGING.has_point(cell):
                 continue
-            # Door approach lanes must remain clear for both halves of each portal.
-            if (abs(x - 11) <= 2 or abs(x - 12) <= 2) and (y <= 3 or y >= 20):
-                continue
-            if (abs(y - 11) <= 2 or abs(y - 12) <= 2) and (x <= 3 or x >= 20):
+            # Door approach lanes (6 cells wide, 4 deep) stay clear for both
+            # halves of each portal.
+            if in_door_lane(cell, 3, 3):
                 continue
             candidates.append(cell)
     # Deterministic Fisher–Yates shuffle.
@@ -159,7 +182,7 @@ static func biome_patches(seed_value: int, room_id: int, kind: String, biome: St
         var sizes: Array = spec.get("cells", [1, 1])
         for _n in range(rng.randi_range(int(per_room[0]), int(per_room[1]))):
             for _attempt in range(30):
-                var anchor := Vector2i(rng.randi_range(2, SIZE - 3), rng.randi_range(2, SIZE - 3))
+                var anchor := Vector2i(rng.randi_range(2, COLUMNS - 3), rng.randi_range(2, ROWS - 3))
                 if not _patch_cell_ok(anchor, blocked, taken):
                     continue
                 var want: int = rng.randi_range(int(sizes[0]), int(sizes[1]))
@@ -186,17 +209,13 @@ static func _reserve(taken: Dictionary, cell: Vector2i) -> void:
 
 
 static func _patch_cell_ok(cell: Vector2i, blocked: Dictionary, taken: Dictionary) -> bool:
-    if cell.x < 2 or cell.y < 2 or cell.x > SIZE - 3 or cell.y > SIZE - 3:
+    if cell.x < 2 or cell.y < 2 or cell.x > COLUMNS - 3 or cell.y > ROWS - 3:
         return false
     if blocked.has(cell) or taken.has(cell):
         return false
-    if cell.x >= 10 and cell.x <= 13 and cell.y >= 10 and cell.y <= 13:
+    if SPAWN_CENTRE.has_point(cell):
         return false
-    if (cell.x >= 10 and cell.x <= 13) and (cell.y <= 3 or cell.y >= 20):
-        return false
-    if (cell.y >= 10 and cell.y <= 13) and (cell.x <= 3 or cell.x >= 20):
-        return false
-    return true
+    return not in_door_lane(cell, 2, 3)
 
 
 static func _add_features(result: Dictionary, seed_value: int, room_id: int, links: Dictionary,
@@ -214,9 +233,9 @@ static func _add_features(result: Dictionary, seed_value: int, room_id: int, lin
             features.append(Interactables.make("shrine", ring[rng.randi_range(0, ring.size() - 1)],
                 room_id))
         "guild_hall":
-            features.append(Interactables.make("rest", Vector2i(9, 9), room_id))
+            features.append(Interactables.make("rest", GUILD_REST_CELL, room_id))
             # Wave 2B: the guild shop (ItemSystem registers the "shop" kind).
-            features.append(Interactables.make("shop", Vector2i(14, 9), room_id,
+            features.append(Interactables.make("shop", GUILD_SHOP_CELL, room_id,
                 {"once": false}))
         "trap":
             result["plates"] = _trap_plates(rng, room_id, blocked, links, plate_rules)
@@ -237,15 +256,11 @@ static func _trap_plates(rng: RandomNumberGenerator, room_id: int, blocked: Dict
     # 1-2 drain plates (capped by max_drain), always leaving at least one spike.
     var drains: int = mini(mini(int(rules["max_drain"]), rng.randi_range(1, 2)), wanted - 1)
     var candidates: Array[Vector2i] = []
-    for y in range(3, SIZE - 3):
-        for x in range(3, SIZE - 3):
+    for y in range(3, ROWS - 3):
+        for x in range(3, COLUMNS - 3):
             var cell := Vector2i(x, y)
             # Not in the 4x4 centre (start spawn) or right inside a door.
-            if x >= 10 and x <= 13 and y >= 10 and y <= 13:
-                continue
-            if (x == 11 or x == 12) and (y <= 3 or y >= 20):
-                continue
-            if (y == 11 or y == 12) and (x <= 3 or x >= 20):
+            if SPAWN_CENTRE.has_point(cell) or in_door_lane(cell, 1, 3):
                 continue
             if not blocked.has(cell):
                 candidates.append(cell)
@@ -270,7 +285,8 @@ static func _trap_plates(rng: RandomNumberGenerator, room_id: int, blocked: Dict
     return plates
 
 static func can_occupy(point: Vector2, radius: float, blocked: Dictionary) -> bool:
-    if point.x < radius or point.y < radius or point.x > SIZE * TILE - radius             or point.y > SIZE * TILE - radius:
+    if point.x < radius or point.y < radius or point.x > Layout.ARENA.size.x - radius \
+            or point.y > Layout.ARENA.size.y - radius:
         return false
     for delta in [Vector2(-radius, -radius), Vector2(radius, -radius),
             Vector2(-radius, radius), Vector2(radius, radius)]:

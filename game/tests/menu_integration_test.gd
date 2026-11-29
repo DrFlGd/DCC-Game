@@ -179,20 +179,20 @@ func _run() -> void:
     check(game.state == game.State.RUNNING, "Escape returns to RUNNING")
 
     # Resolution selection is available directly in pause; it changes only
-    # screen dimensions, never the fixed 24x24 tile world.
+    # screen dimensions, never the fixed 36x20-tile room (34x18 walkable).
     game._input(escape)
     check(ui.mode == "pause", "pause reopens for display settings")
     check(ui.RESOLUTION_PRESETS.has(Vector2i(1280, 720)) and
         ui.RESOLUTION_PRESETS.has(Vector2i(1920, 1080)),
         "standard resolution presets included")
-    var choice: int = ui.RESOLUTION_PRESETS.find(Vector2i(1280, 720))
+    var choice: int = ui.RESOLUTION_PRESETS.find(Vector2i(1920, 1080))
     ui._select_resolution(choice)
-    check(ui.selected_resolution == Vector2i(1280, 720),
+    check(ui.selected_resolution == Vector2i(1920, 1080),
         "resolution dropdown stages the selected dimensions")
     ui._apply_resolution()
-    check(game.get_window().size == Vector2i(1280, 720),
+    check(game.get_window().size == Vector2i(1920, 1080),
         "Apply changes Godot's actual window size")
-    check(game.ROOM.size == Vector2(384, 384) and game.layout["arena"].size == Vector2(384, 384),
+    check(game.ROOM.size == Vector2(544, 288) and game.layout["arena"].size == Vector2(544, 288),
         "resolution cannot change gameplay room dimensions")
     check(game.renderer.layout == game.layout and game.hud.layout == game.layout,
         "renderer and HUD share the recomputed layout")

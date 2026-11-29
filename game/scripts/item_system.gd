@@ -30,13 +30,14 @@ const StatusSystem = preload("res://scripts/status_system.gd")
 const EffectRunner = preload("res://scripts/effect_runner.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
 const ItemCard = preload("res://scripts/ui/item_card.gd")
+const Layout = preload("res://scripts/room_layout.gd")
 
 const FLOOR_START_TABLE := "floor_start"
 const ROOM_CLEAR_TABLE := "room_normal_clear"
 const BOSS_TABLE := "boss_kill"
 const SHOP_TABLE := "guild_hall_shop"
 ## Where the floor-start package lands: 40 px north of the start-room centre.
-const FLOOR_START_SPOT := Vector2(192, 152)
+const FLOOR_START_SPOT := Layout.MID + Vector2(0, -40)
 
 var game
 ## HUD prompt for the pickup under the crawler ("" when none).
@@ -379,7 +380,7 @@ func _on_room_cleared(room_id: int) -> void:
             and room_clear_roll_passes(room_id):
         var loot: Array[String] = LootRules.roll(ContentDB.default_db(), ROOM_CLEAR_TABLE,
             RunState.floor_seed(), RunState.depth, room_id, 0)
-        var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Vector2(192, 192)
+        var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Layout.MID
         Pickups.spawn_ring(Array(loot), spot, room_id, 0.0 if loot.size() <= 1 else 16.0)
     if game != null and game.combat != null:
         EffectRunner.fire(game.combat, "on_room_clear")
@@ -398,7 +399,7 @@ func room_clear_roll_passes(room_id: int) -> bool:
 
 
 func _on_boss_defeated(_definition_id: String) -> void:
-    var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Vector2(192, 192)
+    var spot: Vector2 = _last_kill_pos if _last_kill_pos != Vector2.INF else Layout.MID
     Pickups.spawn(Pickups.LOOT_BOX, spot, RunState.current_room_id, {"table": BOSS_TABLE})
     Events.announcement_requested.emit("loot_box_dropped", {"text":
         "A sponsor loot box drops from the ceiling. Press E to see what they think you deserve.",
@@ -406,7 +407,7 @@ func _on_boss_defeated(_definition_id: String) -> void:
 
 
 func _on_chest_opened(room_id: int, loot_ids: Array) -> void:
-    var center := Vector2(192, 192)
+    var center := Layout.MID
     for feature in RunState.room_states.get(room_id, {}).get("interactables", []):
         if String(feature["kind"]) == "chest":
             center = feature["pos"]

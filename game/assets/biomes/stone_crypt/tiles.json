@@ -6,7 +6,7 @@
   "rows": 6,
   "generated": true,
   "placeholder": true,
-  "source": "tools/gen_biome_tileset.py (generated placeholder art); rows 0-1 filled slots copied from the free 16x16 sampler (see README rights note)",
+  "source": "tools/gen_biome_tileset.py (generated placeholder art); floors, stairs, barrel, chest and bones from the free 16x16 sampler, palette-remapped (see README rights note)",
   "slots": {
     "floor_a": [
       0,

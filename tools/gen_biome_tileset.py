@@ -32,8 +32,12 @@ import json
 import math
 import os
 import random
+import sys
 
 from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprites"))
+from palette import nearest  # noqa: E402  (the master palette, docs/art/STYLE_GUIDE.md)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIOMES_JSON = os.path.join(ROOT, "game", "data", "biomes.json")
@@ -59,6 +63,9 @@ LAYOUT = [
 ]
 # Sampler slots copied into the crypt "full" atlas: (col, row) of the 12 filled tiles.
 SAMPLER_SLOTS = [(c, 0) for c in range(8)] + [(c, 1) for c in range(4)]
+# Art direction PR: the sampler slots still used (floors, stairs, barrel,
+# chest, bones); its walls and door are replaced by the 3/4 shell.
+SAMPLER_KEPT = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 1), (3, 1)]
 
 # Short description of what each slot shows, per biome (written into tiles.json).
 NOTES = {
@@ -838,6 +845,185 @@ def hazard_edge(R, biome, side):
 
 # --- Atlas assembly ------------------------------------------------------------------
 
+
+# --- 3/4 perspective shell (art direction PR) ----------------------------------------
+# North wall tiles show a 4 px top cap (rows 0-4) and an 11 px brick face that
+# faces the camera (rows 5-15), darkening toward its foot. The south wall shows
+# its cap and its outer face; the renderer lifts the south wall and the side
+# walls by WALL_LIFT px and draws them in front of the actors.
+
+CAP = 5
+
+
+def cap_colours(R):
+    """The wall cap (its top surface, which catches the key light): lighter
+    than the floor so the room's outline reads; soft joints."""
+    mortar, base, top, rim = R["w"]
+    cap = mix(mix(top, rim, 0.45), R["face"][3], 0.55)
+    return cap, mix(cap, mortar, 0.45), rim
+
+
+def wall_cap_rows(t, R, rows):
+    cap, joint_c, rim = cap_colours(R)
+    for y in rows:
+        for x in range(T):
+            joint = (x + (4 if y % 2 else 0)) % 8 == 7
+            t.p(x, y, joint_c if joint and y > rows[0] else cap)
+    for x in range(T):
+        t.p(x, rows[0], R["ol"])
+        t.p(x, rows[-1], rim)
+
+
+def wall_face_rows(t, R, rows, biome):
+    shadow, mortar, base, light = R["face"]
+    first = rows[0]
+    for y in rows:
+        course, row = divmod(y - first, 4)
+        for x in range(T):
+            joint = (x + (4 if course % 2 else 0)) % 8 == 0
+            if row == 3 or joint:
+                c = mortar
+            elif row == 0:
+                c = light
+            else:
+                c = base
+            if y >= rows[-1] - 1:  # ambient occlusion at the wall's foot
+                c = mix(c, shadow, 0.6)
+            t.p(x, y, c)
+    for x in range(T):
+        t.p(x, rows[-1], shadow)
+
+
+def wall_face34(R, biome):
+    t = Tile()
+    wall_cap_rows(t, R, list(range(0, CAP)))
+    wall_face_rows(t, R, list(range(CAP, T)), biome)
+    r = rng(biome, "wall_face34")
+    if biome == "fungal_cavern":
+        for x in (3, 10):
+            length = r.randint(3, 7)
+            for y in range(CAP, CAP + length):
+                t.p(x, y, R["myc"][0] if y < CAP + length - 1 else R["myc"][1])
+    elif biome == "guild_interior":
+        t.rect(0, CAP, 15, CAP, R["wood"][0])
+        for x in (0, 8):
+            t.rect(x, CAP, x, 15, R["wood"][1])
+    return t
+
+
+def wall_face34_lit(R, biome):
+    t = wall_face34(R, biome)
+    if biome == "fungal_cavern":
+        for cx, cy, r in ((6, 10, 2.6), (10, 8, 2.0)):
+            t.disc(cx, cy, r + 0.8, R["ol"], (r + 0.8) * 0.75)
+            t.disc(cx, cy, r, R["glow"], r * 0.7)
+            t.p(int(cx) - 1, int(cy) - 1, hexc("#e6fff4"))
+    elif biome == "guild_interior":
+        t.rect(7, 11, 8, 14, R["wood"][0])
+        t.disc(8, 9, 2.8, R["ol"])
+        t.disc(8, 9, 2.0, R["lamp"])
+        t.p(8, 8, hexc("#fff4d6"))
+    else:  # iron sconce with a flame
+        t.rect(6, 12, 9, 13, R["metal"][0])
+        t.rect(7, 10, 8, 12, R["metal"][1])
+        t.disc(7.5, 8, 2.2, R["acc"][0], 2.8)
+        t.disc(7.5, 8.6, 1.1, R["acc"][1], 1.4)
+        t.p(7, 5, R["acc"][0])
+    return t
+
+
+def wall_side34(R, side):
+    """Side wall seen from above: a cap with a lit rim and an outline on the
+    floor side ('w' wall: floor east; 'e' wall: floor west)."""
+    t = Tile()
+    cap, joint_c, rim = cap_colours(R)
+    for y in range(T):
+        for x in range(T):
+            joint = (y + (4 if x // 8 % 2 else 0)) % 8 == 7
+            t.p(x, y, joint_c if joint else cap)
+    edge, inner = (15, 14) if side == "w" else (0, 1)
+    outer = 0 if side == "w" else 15
+    for y in range(T):
+        t.p(edge, y, R["ol"])
+        t.p(inner, y, rim)
+        t.p(outer, y, mix(cap, R["ol"], 0.45))
+    return t
+
+
+def wall_south34(R, biome):
+    """South wall: rim and cap on top, its outer brick face below."""
+    t = Tile()
+    wall_cap_rows(t, R, list(range(0, 8)))
+    wall_face_rows(t, R, list(range(8, T)), biome)
+    for x in range(T):
+        t.p(x, 15, R["ol"])
+    return t
+
+
+def corner34(R, biome, which):
+    if which in ("nw", "ne"):
+        t = wall_face34(R, biome)
+        x = 15 if which == "nw" else 0
+        for y in range(CAP, T):
+            t.p(x, y, mix(t.px[x, y], R["ol"], 0.5))
+        return t
+    t = wall_south34(R, biome)
+    x = 15 if which == "sw" else 0
+    for y in range(0, 8):
+        t.p(x, y, R["ol"])
+    return t
+
+
+def door34(R, state):
+    """North door leaf: lintel cap on top, the leaf (closed, open or barred)
+    in the face rows."""
+    t = Tile()
+    wall_cap_rows(t, R, list(range(0, CAP)))
+    dark, mid, light = R["wood"]
+    if state == "open":
+        t.rect(0, CAP, 15, 15, mix(R["ol"], R["f"][0], 0.3))
+        for y in range(CAP + 2, 16, 3):
+            t.rect(2, y, 13, y, mix(R["ol"], R["f"][1], 0.35))
+        t.rect(0, CAP, 1, 15, mid)
+        t.rect(0, CAP, 0, 15, dark)
+        return t
+    t.rect(0, CAP, 15, 15, R["ol"])
+    t.rect(1, CAP + 1, 14, 15, mid)
+    for x in (4, 8, 12):
+        t.rect(x, CAP + 1, x, 15, dark)
+    for x in (2, 6, 10):
+        t.rect(x, CAP + 1, x, 15, light)
+    t.rect(1, CAP + 2, 14, CAP + 2, R["metal"][1])
+    t.rect(1, 13, 14, 13, R["metal"][1])
+    t.rect(11, 10, 12, 11, R["acc"][0])
+    if state == "locked":
+        t.rect(0, 9, 15, 12, R["ol"])
+        t.rect(0, 10, 15, 11, R["lock"])
+        for x in (2, 13):
+            t.p(x, 10, R["lock_hi"])
+        t.rect(6, 8, 9, 14, R["ol"])
+        t.rect(7, 9, 8, 13, R["lock_hi"])
+        t.rect(7, 11, 8, 12, R["ol"])
+    return t
+
+
+def remap(img):
+    """Every opaque pixel to the nearest master-palette colour (alpha kept)."""
+    out = img.copy()
+    px = out.load()
+    cache = {}
+    for y in range(out.height):
+        for x in range(out.width):
+            c = px[x, y]
+            if c[3] == 0:
+                continue
+            key = c[:3]
+            if key not in cache:
+                cache[key] = nearest(key)
+            px[x, y] = cache[key] + (c[3],)
+    return out
+
+
 def paint(biome, R):
     tiles = {}
     tiles["floor_a"] = floor_tile(R, biome, "a")
@@ -845,21 +1031,21 @@ def paint(biome, R):
     tiles["floor_c"] = floor_tile(R, biome, "c")
     tiles["floor_d"] = floor_tile(R, biome, "d")
     tiles["wall_top"] = wall_top(R)
-    tiles["wall_edge_e"] = wall_edge(R, "e")
-    tiles["wall_edge_w"] = wall_edge(R, "w")
-    tiles["wall_south"] = wall_edge(R, "s")
-    tiles["wall_face"] = wall_face(R, biome)
-    tiles["wall_face_lit"] = wall_face_lit(R, biome)
-    tiles["door_closed"] = door_closed(R)
-    tiles["door_open"] = door_open(R)
-    tiles["door_locked"] = door_locked(R)
+    tiles["wall_edge_e"] = wall_side34(R, "e")
+    tiles["wall_edge_w"] = wall_side34(R, "w")
+    tiles["wall_south"] = wall_south34(R, biome)
+    tiles["wall_face"] = wall_face34(R, biome)
+    tiles["wall_face_lit"] = wall_face34_lit(R, biome)
+    tiles["door_closed"] = door34(R, "closed")
+    tiles["door_open"] = door34(R, "open")
+    tiles["door_locked"] = door34(R, "locked")
     tiles["threshold"] = threshold(R, biome)
     tiles["stairs_down"] = stairs(R)
     tiles["chest"] = chest(R)
     tiles["obstacle_pillar"] = obstacle(R, biome, "pillar")
     tiles["obstacle_rubble"] = obstacle(R, biome, "rubble")
     for d in ("nw", "ne", "se", "sw"):
-        tiles["corner_out_" + d] = corner_out(R, d)
+        tiles["corner_out_" + d] = corner34(R, biome, d)
         tiles["corner_in_" + d] = corner_in(R, d)
     for k in "abcd":
         tiles["decal_" + k] = decal(R, biome, k)
@@ -883,7 +1069,7 @@ def assemble(tiles):
     for row, names in enumerate(LAYOUT):
         for col, name in enumerate(names):
             atlas.paste(tiles[name].im, (col * T, row * T))
-    return atlas
+    return remap(atlas)
 
 
 def tiles_json(biome, atlas_file, sampler=False):
@@ -901,7 +1087,8 @@ def tiles_json(biome, atlas_file, sampler=False):
         "generated": True,
         "placeholder": True,
         "source": "tools/gen_biome_tileset.py (generated placeholder art)"
-        + ("; rows 0-1 filled slots copied from the free 16x16 sampler (see README rights note)"
+        + ("; floors, stairs, barrel, chest and bones from the free 16x16 sampler, palette-remapped"
+           " (see README rights note)"
            if sampler else ""),
         "slots": slots,
         "fallbacks": {},
@@ -959,8 +1146,7 @@ def mockup(biome, atlas):
     put("stairs_down", 12, 12)
     for x in range(24):
         if x not in (11, 12):
-            put("wall_top", x, -1)
-            put("wall_face_lit" if x in (5, 18) else "wall_face", x, 0)
+            put("wall_face_lit" if x in (5, 18) else "wall_face", x, -1)
             put("wall_south", x, 24)
         else:
             put("threshold", x, -1)
@@ -1019,19 +1205,21 @@ def main():
     crypt_roles = roles("stone_crypt", catalogue["stone_crypt"]["palette"])
     original = assemble(paint("stone_crypt", crypt_roles))
     write(os.path.join(ASSETS, "stone_crypt", "tileset_16x16_original.png"), original)
+    # Art direction PR: the sampler's floors and props (row 0 cols 0-1, row 1
+    # cols 0-3) are kept, palette-remapped; its flat wall and door tiles are
+    # replaced by the generated 3/4 shell.
     sampler = Image.open(os.path.join(ASSETS, "stone_crypt", "tileset_16x16.png")).convert("RGBA")
     full = original.copy()
-    for col, row in SAMPLER_SLOTS:
+    for col, row in SAMPLER_KEPT:
         box = (col * T, row * T, col * T + T, row * T + T)
-        full.paste(sampler.crop(box), box[:2])
+        full.paste(remap(sampler.crop(box)), box[:2])
     atlases["stone_crypt"] = full
     write(os.path.join(ASSETS, "stone_crypt", "tileset_16x16_full.png"), full)
     write(os.path.join(ASSETS, "stone_crypt", "tiles.json"),
           tiles_json("stone_crypt", "tileset_16x16_full.png", sampler=True))
 
     if args.mockups:
-        # Original-art biomes only: the crypt atlas still carries sampler pixels.
-        for biome in ("fungal_cavern", "guild_interior"):
+        for biome in ("stone_crypt", "fungal_cavern", "guild_interior"):
             img = mockup(biome, atlases[biome])
             write(os.path.join(MOCKUPS, biome + ".png"), img)
             write(os.path.join(MOCKUPS, biome + "@3x.png"),

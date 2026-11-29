@@ -64,7 +64,6 @@ var hp := 12
 var max_hp := 12
 var ac := 12
 var proficiency := 2
-var pending_stat_points := 0
 ## Gameplay rework PR 6: level-up perk picks still to make (one per level
 ## gained; Game opens the 1-of-3 card screen while > 0) and the rerolls used
 ## on the current pick.
@@ -188,7 +187,6 @@ func start_run(new_seed: int) -> void:
     clock_rate = 1.0
     show = {}
     xp = 0
-    pending_stat_points = 0
     pending_perk_picks = 0
     perk_rerolls_used = 0
     build = {}
@@ -366,9 +364,9 @@ func count(key: String, amount: int = 1) -> void:
 ## Adds XP; emits `xp_gained`, then `level_up` once per award that crosses one or
 ## more thresholds. Gameplay rework PR 6: each level gained raises two
 ## abilities by 1 at once (auto_stat_growth) and banks one perk pick
-## (pending_perk_picks; level_up's second argument). Stat points
-## (`stat_points_per_level`) and skill points (`skills.points_per_level`) are
-## 0 by default now and stay only as tunables.
+## (pending_perk_picks; level_up's second argument). Skill points
+## (`skills.points_per_level`, 0 by default) stay as a tunable for the Skills
+## page; the Wave 2F free stat points were removed in PR 8.
 func award_xp(amount: int) -> void:
     var gained: int = maxi(0, amount)
     var prior_level: int = level
@@ -379,7 +377,6 @@ func award_xp(amount: int) -> void:
     if level > prior_level:
         hp = mini(max_hp, hp + (max_hp - old_max))
         var earned_levels: int = level - prior_level
-        pending_stat_points += earned_levels * maxi(0, int(config.get("stat_points_per_level", 0)))
         var skill_gain: int = earned_levels * maxi(0, int(config.get("skills", {}).get(
             "points_per_level", 0)))
         skill_points += skill_gain
@@ -437,23 +434,6 @@ func apply_stat_package(package: Dictionary) -> Dictionary:
         hp = mini(max_hp, hp + maxi(0, max_hp - old_max))
         Events.stats_changed.emit(ability_scores.duplicate(true))
     return added
-
-
-## Applies a staged level-up allocation. Returns false (and changes nothing) if
-## RPG.apply_allocation rejects it. Raising CON heals by the max-HP gain.
-func apply_stat_allocation(changes: Dictionary) -> bool:
-    var cap: int = int(config.get("stat_score_cap", 20))
-    var next_scores: Dictionary = RPG.apply_allocation(ability_scores, changes,
-        pending_stat_points, cap)
-    if next_scores.is_empty():
-        return false
-    var old_max: int = max_hp
-    ability_scores = next_scores
-    pending_stat_points = 0
-    sync_progression()
-    hp = mini(max_hp, hp + maxi(0, max_hp - old_max))
-    Events.stats_changed.emit(ability_scores.duplicate(true))
-    return true
 
 
 ## Removes HP (clamped at 0) and emits `player_damaged`; emits `player_died`
@@ -599,6 +579,7 @@ func summary() -> Dictionary:
         "inventory": inventory.duplicate(true), "skills": skills.duplicate(true),
         "skill_points": skill_points, "skill_points_earned": skill_points_earned,
         "skill_slots": skill_slots.duplicate(),
+        "synergies": Array(build.get("synergies", [])).duplicate(),
         "ledger_entries": clock_ledger.size(),
         "show": Dictionary(show.get("run", {})).duplicate(true),
         "grace_triggered": int(grace.get("count", 0)),

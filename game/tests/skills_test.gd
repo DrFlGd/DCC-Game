@@ -124,7 +124,7 @@ func _test_skill_points() -> void:
     rs.award_xp(RPG.next_level_xp(1))
     # PR 6: skill ranks come from level-up cards, not points.
     check(rs.level == 2 and rs.skill_points == 0 and rs.pending_perk_picks == 1
-        and rs.pending_stat_points == 0, "a level-up grants a pick, no skill or stat points")
+        and not ("pending_stat_points" in rs), "a level-up grants a pick, no skill or stat points")
     check(game.state == game.State.LEVEL_UP, "the level-up overlay opens")
     _close_level_up()
     rs.skill_points = 4

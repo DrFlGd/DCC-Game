@@ -338,7 +338,6 @@
     "CHA": 10
   },
   "obstacle_count": 40,
-  "stat_points_per_level": 0,
   "stat_score_cap": 20,
   "items": {
     "consumable_slots": 1,

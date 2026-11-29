@@ -23,7 +23,7 @@ static func info() -> Dictionary:
     return result
 
 
-## "v0.1.0 · dev" or "v0.1.0 · 1a2b3c4".
+## "v0.2.0 · dev" or "v0.2.0 · 1a2b3c4".
 static func label_text() -> String:
     var data := info()
     return "v%s · %s" % [data["version"], data["commit"]]

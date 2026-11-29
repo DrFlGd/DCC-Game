@@ -47,7 +47,7 @@ Frames run left to right: **E, SE, S, SW, W, NW, N, NE**. Player facing follows 
 
 ## World and display scaling
 
-Each room is always **24×24 cells of 16×16 world pixels**, giving a **384×384 world-pixel interior** and a one-tile-thick wall outside. The world geometry, obstacles, and attack hit ranges do not change when the user resizes the window or applies a pause-menu resolution preset. The layout script fits that world into the viewport.
+Each room is always **36×20 tiles of 16×16 world pixels** including a one-tile-thick wall ring, giving a **34×18-cell (544×288 world-pixel) walkable interior** (D-16). The world geometry, obstacles, and attack hit ranges do not change when the user resizes the window or applies a pause-menu resolution preset. The layout script fits that world into the viewport.
 
 ## Follow-up art tasks
 

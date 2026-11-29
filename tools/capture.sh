@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Captures 1x (960x540) screenshots of key moments for one seed, for agents and
-# pull requests (before/after shots). Runs the real game under Xvfb with Godot's
-# OpenGL renderer (Mesa llvmpipe is enough; no GPU needed).
+# Captures 1280x720 screenshots (the 640x360 canvas at 2x) of key moments for
+# one seed, for agents and pull requests (before/after shots). Runs the real
+# game under Xvfb with Godot's OpenGL renderer (llvmpipe is enough; no GPU).
 #
 # Usage (from anywhere):
-#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme] [--clip-frames N] [--web]
+#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens] [--clip-frames N] [--web]
 #
 #   --seed N         run seed (default 5150)
 #   --out DIR        output folder (default captures/seed-<N>/ in the repository;
 #                    captures/ is git-ignored)
 #   --set NAME       moments (default): 01-title, 02-first-room, 03-combat,
-#                    04-pause, 05-level-up; readme: the four README shots
+#                    04-pause, 05-level-up; readme: the four README shots;
+#                    screens: every menu and overlay, plus 150 % text
 #   --clip-frames N  also save N frames of the fight (every second frame) to
 #                    DIR/clip/ and, when ffmpeg is installed, DIR/combat.mp4
 #   --web            also boot the browser build in headless Chromium and save

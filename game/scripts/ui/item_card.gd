@@ -7,7 +7,7 @@ extends CanvasLayer
 const Inventory = preload("res://scripts/inventory.gd")
 
 const CARD_SECONDS := 2.8
-const WIDTH := 290.0
+const WIDTH := 180.0
 const MAX_QUEUE := 4
 
 var queue: Array[Dictionary] = []
@@ -70,20 +70,21 @@ func _draw_card() -> void:
     var color: Color = current.get("color", Color.WHITE)
     var slide: float = clampf((CARD_SECONDS - remaining) / 0.18, 0.0, 1.0)
     var fade: float = clampf(remaining / 0.3, 0.0, 1.0)
-    var origin := Vector2(view.x - (WIDTH + 14.0) * slide, 112.0)
+    # D-16: slides in on the right below the announcer's toast band.
+    var origin := Vector2(view.x - (WIDTH + 4.0) * slide, 108.0)
     var description: String = String(current.get("description", ""))
     var text_height: float = font.get_multiline_string_size(description,
-        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 20.0, 12).y
-    var height: float = 54.0 + text_height
+        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 14.0, 8).y
+    var height: float = 34.0 + text_height
     canvas.draw_rect(Rect2(origin, Vector2(WIDTH, height)), Color(0.06, 0.08, 0.12, 0.93 * fade))
-    canvas.draw_rect(Rect2(origin, Vector2(4, height)), Color(color, fade))
-    canvas.draw_rect(Rect2(origin, Vector2(WIDTH, height)), Color(color, 0.8 * fade), false, 1.5)
-    canvas.draw_string(font, origin + Vector2(12, 14), "NEW ITEM", HORIZONTAL_ALIGNMENT_LEFT,
-        -1.0, 10, Color(0.75, 0.8, 0.9, fade))
-    canvas.draw_string(font, origin + Vector2(12, 32), String(current.get("name", "")),
-        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 20.0, 16, Color(color, fade))
-    canvas.draw_string(font, origin + Vector2(12, 47), "%s %s" % [
+    canvas.draw_rect(Rect2(origin, Vector2(3, height)), Color(color, fade))
+    canvas.draw_rect(Rect2(origin, Vector2(WIDTH, height)), Color(color, 0.8 * fade), false, 1.0)
+    canvas.draw_string(font, origin + Vector2(8, 9), "NEW ITEM", HORIZONTAL_ALIGNMENT_LEFT,
+        -1.0, 7, Color(0.75, 0.8, 0.9, fade))
+    canvas.draw_string(font, origin + Vector2(8, 20), String(current.get("name", "")),
+        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 14.0, 10, Color(color, fade))
+    canvas.draw_string(font, origin + Vector2(8, 29), "%s %s" % [
         String(current.get("rarity", "")).to_upper(), String(current.get("kind", ""))],
-        HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, Color(color.lightened(0.3), fade))
-    canvas.draw_multiline_string(font, origin + Vector2(12, 62), description,
-        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 20.0, 12, -1, Color(0.9, 0.92, 0.95, fade))
+        HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7, Color(color.lightened(0.3), fade))
+    canvas.draw_multiline_string(font, origin + Vector2(8, 39), description,
+        HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 14.0, 8, -1, Color(0.9, 0.92, 0.95, fade))

@@ -20,13 +20,21 @@ const SEED := 424242
 ## elite and trap rooms get their own threat budgets (1.5x / 0.5x), and depth
 ## scales every budget. Pre-merge 2E values: 3f1f9724997b9976972a33c98ccfc35a /
 ## 71d3ba0cf8e273eb0b078683661aba0f / 99d79a3e32f45741df61183da0b74fbd.
+## Gameplay rework PR 2 (D-16) regenerated OBSTACLES/ENCOUNTERS/TRACE on
+## purpose: rooms became 34x18 walkable tiles (36x20 with walls), so obstacle
+## candidates, the staging area, door lanes, densities (38 -> 40) and spawn
+## cells all moved, and the crawler now enters room 10 at (272, 267) instead
+## of (192, 363). The floor graph is untouched: SIGNATURE and GEOMETRY keep
+## their values, and the d20 rolls of the trace are unchanged. Pre-PR 2:
+## 1b3d7b6829448de54ed77743ccc0ec5f / ecdbbdeabb4ccd583c478e9e49912475 /
+## 3a5207df4159cc2358f737b5684bbcd2.
 const SIGNATURE_MD5 := "1b0ee58c39bb5fb500913cf4125d7d4a"
 const GEOMETRY_MD5 := "1f25c833199dc62df2768615b93107fe"
-const OBSTACLES_MD5 := "1b3d7b6829448de54ed77743ccc0ec5f"
-const ENCOUNTERS_MD5 := "ecdbbdeabb4ccd583c478e9e49912475"
-const TRACE_MD5 := "3a5207df4159cc2358f737b5684bbcd2"
+const OBSTACLES_MD5 := "af51196f2ab0ae9ff4fe15284cd720d8"
+const ENCOUNTERS_MD5 := "508c33eb40d7e52a89145add4117e7ad"
+const TRACE_MD5 := "d1712f76814096bbf53bf6b147655bd2"
 ## First lines of the captured trace, kept readable for debugging diffs.
-const TRACE_HEAD := ["10 24 (192.0, 363.0)", "3 7 0 Missed Rat Scavenger (d20: 2)",
+const TRACE_HEAD := ["10 24 (272.0, 267.0)", "3 7 0 Missed Rat Scavenger (d20: 2)",
     "2 17 25 Hit Rat Scavenger for 7 damage"]
 var failures := 0
 var last_message := ""

@@ -209,7 +209,7 @@ Start 26 → rooms 1–3 (−6) = 20 → two side rooms (−4) = 16 → guild ha
 
 **Example 3: over-explored before the boss.** Ticks 2, boss behind the next door (cost 3). *Prototype:* the transition is refused and the run soft-locks. *v1:* the player can (a) use the Borrowed Time Pouch (+2) → 4, then boss (−3) → 1, kill it, then exit (−1) → 0, a success; or (b) walk in with 2 → 0, which starts grace inside the boss room. Without a fast kill or a grant, the collapse follows in 10 s. The preview's red `!` warned about this before the door.
 
-**Example 4: the grace dash.** Boss dead, 1 tick, the exit two rooms away through an unvisited normal room. Entering it costs 2 → clamp to 0 → grace 10 s. Doors unlock, and crossing 384 px at 105 px/s takes about 3.7 s. Entering the exit at about 4.5 s gives **success**.
+**Example 4: the grace dash.** Boss dead, 1 tick, the exit two rooms away through an unvisited normal room. Entering it costs 2 → clamp to 0 → grace 10 s. Doors unlock, and crossing the room west to east (about 518 px door to door) at 105 px/s takes about 4.9 s. Entering the exit at about 5.8 s gives **success**.
 
 **Example 5: floor 6.** 44 rooms, spine 15, mandatory = 13×2 + 3 + 1 = **30**, slack 20, start **50**. Grant cap 25. An elite room costs 3 and refunds 1, so its net cost is 2, the same as a normal room, but with a guaranteed drop ([ENCOUNTER_RULES.md §7](ENCOUNTER_RULES.md#7-rewards)).
 

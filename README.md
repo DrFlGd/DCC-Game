@@ -11,7 +11,7 @@ It is built in **Godot 4.7.2 (GDScript)** for desktop PC. The game is playable f
 | ![A fungal cavern room on floor 3 with spore patches and a charger's lane telegraph](docs/art/screenshots/03-fungal-cavern.png) | ![The level-up overlay: ability points and the skill list](docs/art/screenshots/04-level-up-skills.png) |
 | Fungal cavern, floor 3 | Level-up: stats and skills |
 
-*Screenshots are real 1× (960×540) captures from the game, made with [`tools/screenshot.gd`](tools/screenshot.gd) on seed 5150.*
+*Screenshots are real 1280×720 captures (the 640×360 canvas at 2×) from the game, made with [`tools/screenshot.gd`](tools/screenshot.gd) on seed 5150.*
 
 ## Features
 
@@ -59,13 +59,13 @@ All of these can be rebound under **Settings → Remap controls…** (saved to `
 GODOT=/path/to/godot bash game/tests/run_all.sh --clean
 ```
 
-This runs the import step, a compile check of every script, 23 test suites and a short launch of the main scene. `--clean` deletes `game/.godot` first. Use it if a step crashes with exit code 139 (a stale import cache after new audio assets).
+This runs the import step, a compile check of every script, 24 test suites and a short launch of the main scene. `--clean` deletes `game/.godot` first. Use it if a step crashes with exit code 139 (a stale import cache after new audio assets).
 
 **CI.** [`.github/workflows/godot-ci.yml`](.github/workflows/godot-ci.yml) runs the same script (with `--clean`) on pull requests and on pushes to `main` that touch `game/` or `tools/`.
 
 **Play in the browser.** Every push to `main` is published at **https://drflgd.github.io/DCC-Game/**, and every pull request at `https://drflgd.github.io/DCC-Game/pr-<number>/` (a bot comment on the pull request links it). [`.github/workflows/web-preview.yml`](.github/workflows/web-preview.yml) builds and deploys them to the `gh-pages` branch. GitHub Pages must be switched on once by a repository admin: **Settings → Pages → Deploy from a branch → `gh-pages` / (root)**. Details: [Browser build](game/README.md#browser-build).
 
-**Screenshots for pull requests.** `tools/capture.sh --seed N --out DIR` saves 1× shots of the title, the first room, a fight, the pause menu and the level-up overlay (Godot under Xvfb). See [Capture screenshots](game/README.md#capture-screenshots).
+**Screenshots for pull requests.** `tools/capture.sh --seed N --out DIR` saves 1280×720 shots of the title, the first room, a fight, the pause menu and the level-up overlay (Godot under Xvfb). See [Capture screenshots](game/README.md#capture-screenshots).
 
 **Builds.** [`game/export_presets.cfg`](game/export_presets.cfg) defines **Linux x86_64**, **Windows x86_64** and an **unsigned universal macOS** zip, each with the game data packed into the binary, plus a single-threaded **Web** build. You need the 4.7.2 export templates installed. Then:
 
@@ -136,7 +136,7 @@ data/canon/                schema for the research catalogue (empty apart from a
 | [Procedural generation](docs/design/PROCEDURAL_GENERATION.md) | Floor graph, depth scaling, special rooms, feasibility, map, biome assignment |
 | [Enemy tiers](docs/design/ENEMY_TIERS.md) and [encounter rules](docs/design/ENCOUNTER_RULES.md) | Roles, bands, guardrails, roster, elites, bosses, threat budgets, spawns |
 | [Biomes and tilesets](docs/design/BIOMES_AND_TILESETS.md) | Six-biome catalogue, the 16×16 atlas standard, mock-ups |
-| [Room, enemy and RPG prototype spec](docs/design/ROOM_ENEMY_RPG_PROTOTYPE.md) | Fixed 24×24 rooms, obstacles, enemy JSON, d20 rules |
+| [Room, enemy and RPG prototype spec](docs/design/ROOM_ENEMY_RPG_PROTOTYPE.md) | Original fixed-room prototype (rooms are now 36×20, D-16), obstacles, enemy JSON, d20 rules |
 | [ADR-001](docs/decisions/ADR-001-engine-and-platform.md) | Engine and platform decision (Godot 4.7.2, GDScript) |
 | [Full-game plan](docs/plans/2026-10-25-full-game-plan.md) | The three waves of pull requests that built the current game, with outcomes |
 | [Gameplay rework plan](docs/plans/2026-11-29-gameplay-rework-plan.md) | The approved eight-PR rework: browser build, 640×360 playfield, combat feel, rooms, the show layer, builds, bosses, balance |

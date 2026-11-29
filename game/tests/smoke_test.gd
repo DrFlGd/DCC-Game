@@ -38,26 +38,32 @@ func run_tests() -> void:
         and int(overspend["charged"]) == 1 and bool(overspend["reaches_zero"]),
         "overspending is allowed, clamps at 0 and reaches zero (D-03)")
 
-    # The interior always contains exactly 24x24 logical 16px tiles.
+    # D-16: the room is 36x20 tiles with walls (34x18 walkable) on the 640x360
+    # canvas; larger canvases only raise the whole-number scale.
     var last_scale := 0.0
-    for dimensions in [Vector2(720, 480), Vector2(960, 540),
-            Vector2(1280, 720), Vector2(1920, 1080)]:
+    for dimensions in [Vector2(640, 360), Vector2(1280, 720), Vector2(1920, 1080),
+            Vector2(2560, 1440)]:
         var l: Dictionary = Layout.compute(dimensions)
         var arena: Rect2 = l["arena"]
-        check(int(l["columns"]) == 24 and int(l["rows"]) == 24, "fixed tile count")
-        check(arena == Rect2(0, 0, 384, 384), "world bounds never change")
-        check(float(l["scale"]) >= last_scale, "larger window yields same or larger scale")
+        check(int(l["columns"]) == 34 and int(l["rows"]) == 18, "fixed tile count")
+        check(arena == Rect2(0, 0, 544, 288), "world bounds never change")
+        check(float(l["scale"]) >= last_scale and float(l["scale"]) == floorf(float(l["scale"])),
+            "larger window yields same or larger whole-number scale")
         last_scale = float(l["scale"])
         var upper_left: Vector2 = Layout.world_to_screen(Vector2(-16, -16), l)
-        var lower_right: Vector2 = Layout.world_to_screen(Vector2(400, 400), l)
-        check(upper_left.x >= 0 and upper_left.y >= 98, "room ring inside upper margins")
-        check(lower_right.x <= dimensions.x and lower_right.y <= dimensions.y - 55,
-            "room ring fits under HUD")
+        var lower_right: Vector2 = Layout.world_to_screen(Vector2(560, 304), l)
+        check(upper_left.x >= 0 and upper_left.y >= 40.0 * float(l["scale"]) - 0.01,
+            "room ring below the HUD strip")
+        check(lower_right.x <= dimensions.x and lower_right.y <= dimensions.y,
+            "room ring fits the canvas")
         var sample := Vector2(108.0, 267.0)
         check(Layout.screen_to_world(Layout.world_to_screen(sample, l), l).distance_to(sample) < 0.01,
             "mouse screen/world mapping invertible")
+    var canvas: Dictionary = Layout.compute(Vector2(640, 360))
+    check(Vector2(canvas["offset"]) == Vector2(48, 56) and float(canvas["scale"]) == 1.0,
+        "640x360 canvas: room walls at x 32..608, y 40..360 (floor from 48, 56)")
     check(Layout.compute(Vector2(1920, 1080))["scale"] >
-        Layout.compute(Vector2(720, 480))["scale"], "render scale changes with window")
+        Layout.compute(Vector2(640, 360))["scale"], "render scale changes with window")
 
     # Existing art uses separate files. Rat has 8 directional images.
     var crypt: Texture2D = load("res://assets/biomes/stone_crypt/tileset_16x16.png") as Texture2D
@@ -77,10 +83,10 @@ func run_tests() -> void:
         var angle: float = float(i) * PI / 4.0
         check(Player.facing_from_vector(Vector2.RIGHT.rotated(angle)) == i,
             "eight-way direction %d" % i)
-    check(Player.door_crossed(Vector2(192, 2)) == "N" and Player.door_crossed(Vector2(382, 192)) == "E"
-        and Player.door_crossed(Vector2(192, 382)) == "S" and Player.door_crossed(Vector2(2, 192)) == "W",
+    check(Player.door_crossed(Vector2(272, 2)) == "N" and Player.door_crossed(Vector2(542, 144)) == "E"
+        and Player.door_crossed(Vector2(272, 286)) == "S" and Player.door_crossed(Vector2(2, 144)) == "W",
         "door openings detected on all four sides")
-    check(Player.door_crossed(Vector2(40, 2)) == "" and Player.door_crossed(Vector2(192, 192)) == "",
+    check(Player.door_crossed(Vector2(40, 2)) == "" and Player.door_crossed(Vector2(272, 144)) == "",
         "walls and interior are not doorways")
 
     # Every gameplay action used by Player/Game exists in the Input Map.
@@ -177,7 +183,7 @@ func run_tests() -> void:
             check(obstacle_map["props"] == repeats["props"], "deterministic obstacles")
             check(Contents.exits_reachable(obstacle_map["blocked"], room["neighbors"]),
                 "every generated doorway reachable")
-            check(Contents.is_walkable(Vector2i(12, 12), obstacle_map["blocked"]),
+            check(Contents.is_walkable(Layout.CENTER_CELL, obstacle_map["blocked"]),
                 "player start unobstructed")
             var encounter: Array[Dictionary] = Enemies.generate_encounter(catalog,
                 String(room["kind"]), 1100+offset_seed, room_id, obstacle_map["blocked"])
@@ -191,7 +197,7 @@ func run_tests() -> void:
                 check(Contents.can_occupy(foe["pos"], float(foe["radius"]), obstacle_map["blocked"]),
                     "enemy spawns on a walkable tile")
                 check(not Contents.find_path(obstacle_map["blocked"],
-                    Contents.cell_of(foe["pos"]), Vector2i(12, 12)).is_empty(),
+                    Contents.cell_of(foe["pos"]), Layout.CENTER_CELL).is_empty(),
                     "enemy spawn reachable via navigation graph")
     check(Enemies.has_line_of_sight(Vector2(32, 32), Vector2(80, 32), {}),
         "line of sight over open tiles")

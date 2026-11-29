@@ -236,8 +236,7 @@ func _test_patches() -> void:
             for cell in patch["cells"]:
                 var c: Vector2i = cell
                 check(Contents.is_walkable(c, fungal["blocked"]), "patch cells are walkable")
-                check(not (c.x >= 10 and c.x <= 13 and c.y >= 10 and c.y <= 13),
-                    "patches avoid the spawn centre")
+                check(not Contents.SPAWN_CENTRE.has_point(c), "patches avoid the spawn centre")
             var entry: Dictionary = Hazards.patch_hazard(patch)
             Hazards.normalize(entry)
             check(String(entry["kind"]) == String(patch["kind"]) and float(entry["radius"]) > 0.0
@@ -258,12 +257,12 @@ func _test_patches() -> void:
         return
     var patch: Dictionary = patches[0]
     var on_cell: Vector2i = patch["cells"][0]
-    var fired: Array[Dictionary] = Hazards.step_patches(patches, 0.016, Vector2i(12, 12))
+    var fired: Array[Dictionary] = Hazards.step_patches(patches, 0.016, Vector2i(17, 9))
     check(fired.is_empty(), "nothing fires away from the patch")
     fired = Hazards.step_patches(patches, 0.016, on_cell)
     check(fired.size() == 1 and not bool(patch["armed"]), "standing on the patch fires it once")
     check(Hazards.step_patches(patches, 0.016, on_cell).is_empty(), "a fired patch stays quiet")
-    Hazards.step_patches(patches, float(patch["rearm_time"]) + 0.1, Vector2i(12, 12))
+    Hazards.step_patches(patches, float(patch["rearm_time"]) + 0.1, Vector2i(17, 9))
     check(bool(patch["armed"]), "the patch re-arms after rearm_time")
     # Status-only hazards hit the crawler (so the status applies).
     var entries: Array = [fired[0]]

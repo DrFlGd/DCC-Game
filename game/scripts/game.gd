@@ -75,7 +75,8 @@ const Audio = preload("res://scripts/audio.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
 const Companion = preload("res://scripts/companion.gd")
 
-## World room bounds; never changes with window size.
+## World room bounds (the 34x18-tile walkable interior); never changes with
+## window size.
 const ROOM := Layout.ARENA
 
 var state: State = State.TITLE
@@ -147,6 +148,9 @@ func _ready() -> void:
     services.modal_closed.connect(_on_modal_closed)
     settings = Settings.shared()
     settings.apply_window(get_window())
+    # Browser build: the page size picks whole-number or fractional scaling.
+    if OS.has_feature("web"):
+        get_window().size_changed.connect(func(): Settings.apply_web_stretch(get_window()))
     # Wave 3C: remapped controls apply before anything reads input.
     settings.apply_bindings()
     announcer = _ensure_child("Announcer", Announcer) as Announcer
@@ -282,7 +286,7 @@ func _load_room(id: int) -> void:
     var floor_seed: int = RunState.floor_seed()
     var kind: String = String(room["kind"])
     var contents: Dictionary = Contents.generate(floor_seed, id, room["neighbors"],
-        kind, int(RunState.config.get("obstacle_count", 38)),
+        kind, int(RunState.config.get("obstacle_count", Contents.DEFAULT_DENSITY)),
         RunState.config.get("room_obstacle_caps", {}),
         RunState.config.get("hazards", {}).get("trap_plates", {}),
         String(room.get("biome", "")))

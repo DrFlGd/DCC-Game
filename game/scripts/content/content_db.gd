@@ -369,7 +369,7 @@ static func _validate_effect(entry: Dictionary, db: Dictionary, status_ids: Dict
     if trigger == "periodic":
         _check_range(entry, "interval", 0.1, 600.0, label, problems)
     if target == "enemies_in_radius":
-        _check_range(entry, "radius", 8.0, 384.0, label, problems)
+        _check_range(entry, "radius", 8.0, 544.0, label, problems)
     if entry.has("die"):
         if not ["heal", "damage"].has(operation):
             problems.append("%s: die is only allowed on heal/damage" % label)

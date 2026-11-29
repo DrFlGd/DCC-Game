@@ -13,7 +13,7 @@ The game is a playable six-floor slice built in Waves 1–3 of the [full-game pl
 1. Install Godot 4.7.2 standard.
 2. Open Godot Project Manager and **Import** `game/project.godot` from this repository.
 3. Press **F6** while `scenes/Main.tscn` is open, or **F5** to play the project. The game opens on the **title screen**: choose **New run** (random seed), type a whole number and choose **Seeded run**, open **Settings**, or **Quit**. Every menu works with the keyboard alone (arrows / Tab, Enter, Esc) or a gamepad alone (D-pad or left stick, A to choose, B to go back); see [Input and accessibility](#input-and-accessibility).
-4. Resize the game window by dragging an edge; the room remains **24×24 tiles** and scales to fit. Walk toward decorated door openings to enter the next room. Door labels show the *net tick change* (a negative value means ticks spent; a positive value means granted). Door artwork appears closed even though connected doors are traversable; doors **sealed** by a fight (D-07) get a red tint, an iron bar and a gold lock, and fade open when the room is cleared.
+4. The game draws a 640×360 canvas scaled by whole numbers (2× in the default 1280×720 window); resizing changes only that scale, and the room always stays **36×20 tiles**. Walk toward decorated door openings to enter the next room. Door labels show the *net tick change* (a negative value means ticks spent; a positive value means granted). Door artwork appears closed even though connected doors are traversable; doors **sealed** by a fight (D-07) get a red tint, an iron bar and a gold lock, and fade open when the room is cleared.
 
 | Input (keyboard / mouse) | Gamepad default | Input Map action | Effect |
 | --- | --- | --- | --- |
@@ -43,9 +43,9 @@ The game is a playable six-floor slice built in Waves 1–3 of the [full-game pl
 | 1 / 2, mouse | D-pad / A | — | Pick a shrine option; Esc or B walks away without using it |
 | Hold E 0.4 s (no prompt showing) | Hold A | `interact` | Companion prototype only: toggle the hound between **stay** and **follow** |
 
-Gameplay code reads **Input Map actions** (Project → Project Settings → Input Map), never raw keycodes, so bindings can be changed without touching scripts. Movement uses physical key positions (WASD works on any layout). `dodge` is live (Wave 2D). `use_item`, `use_consumable` and `next_consumable` are live (Wave 2B). `use_skill_1` and `use_skill_2` are live (Wave 2F; polled with a press-edge latch so the LT axis fires once per pull). Reserved action with default bindings: `swap_weapon` (Tab / Y); `interact` and `map` are live (Wave 2E); `aim_*` is live (Wave 3C, right stick). Free gamepad inputs: R3, D-pad up / left. `tests/inventory_test.gd` and `tests/skills_test.gd` fail if two gameplay actions share a key, button or axis direction; the controls screen keeps that rule at runtime. The table shows the defaults: the HUD hint lines, menus and prompts show the *live* bindings of the device you used last.
+Gameplay code reads **Input Map actions** (Project → Project Settings → Input Map), never raw keycodes, so bindings can be changed without touching scripts. Movement uses physical key positions (WASD works on any layout). `dodge` is live (Wave 2D). `use_item`, `use_consumable` and `next_consumable` are live (Wave 2B). `use_skill_1` and `use_skill_2` are live (Wave 2F; polled with a press-edge latch so the LT axis fires once per pull). Reserved action with default bindings: `swap_weapon` (Tab / Y); `interact` and `map` are live (Wave 2E); `aim_*` is live (Wave 3C, right stick). Free gamepad inputs: R3, D-pad up / left. `tests/inventory_test.gd` and `tests/skills_test.gd` fail if two gameplay actions share a key, button or axis direction; the controls screen keeps that rule at runtime. The table shows the defaults: the HUD slot keys, menus and prompts show the *live* bindings of the device you used last.
 
-**Goal:** on each floor, defeat the boss (red/pink room), then enter the exit (gold room) before the clock hits zero. Taking the exit opens the **intermission** (floor recap, a heal of half your missing HP, **Descend**), and the next, larger floor starts with a fresh clock. Clearing the exit of floor **6** (`run.target_depth`) wins the run. Death, collapse, abandoning or winning opens the **run summary** (outcome, cause, depth, rooms, ticks spent/granted, kills, damage, level/XP, time, copyable seed) with **Retry seed**, **New run** and **Title**. Guild halls grant sample bonus ticks. Normal rooms spend a **threat budget that grows with depth** (2–4 enemies on floors 1–2, up to 6 by floor 5); every enemy attack has a visible **wind-up telegraph** you can dodge, and enemies wait 0.6 s when you enter. Boss rooms hold the depth's boss (Armored Brute on floors 1–2, Sump Warden from floor 3) plus an escort; bosses change phase at HP thresholds and show an HP bar at the top. Killing enemies earns XP and levels. The minimap shows visited rooms and the exit location.
+**Goal:** on each floor, defeat the boss (red/pink room), then enter the exit (gold room) before the clock hits zero. Taking the exit opens the **intermission** (floor recap, a heal of half your missing HP, **Descend**), and the next, larger floor starts with a fresh clock. Clearing the exit of floor **6** (`run.target_depth`) wins the run. Death, collapse, abandoning or winning opens the **run summary** (outcome, cause, depth, rooms, ticks spent/granted, kills, damage, level/XP, time, copyable seed) with **Retry seed**, **New run** and **Title**. Guild halls grant sample bonus ticks. Normal rooms spend a **threat budget that grows with depth** (2–4 enemies on floors 1–2, up to 6 by floor 5); every enemy attack has a visible **wind-up telegraph** you can dodge, and enemies wait 0.6 s when you enter. Boss rooms hold the depth's boss (Armored Brute on floors 1–2, Sump Warden from floor 3) plus an escort; bosses change phase at HP thresholds and show an HP bar at the top. Killing enemies earns XP and levels. The minimap (top right) shows the rooms around you that you have visited, plus the exit location.
 
 ## What works
 
@@ -58,13 +58,13 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 - Visible tick/health HUD (`FLOOR d/6`), door preview of net tick effects, and restart handling.
 - **Six-floor run loop:** title screen (random or typed seed), per-depth room counts and fresh collapse budgets, between-floor intermission, victory on floor 6, run summary for every outcome, abandon from pause, and persisted settings.
 - Omnidirectional aim (mouse or right stick); weapon-pattern melee and ranged attacks; data-driven enemy AI; enemy health/state maintained across revisits.
-- 23 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
+- 24 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
 - **Release pipeline (Wave 3D):** Linux / Windows / macOS export presets, `config/version` plus a build stamp shown on the title screen, a tag-driven export workflow. See [Builds and versions](#builds-and-versions).
 - **16×16 dungeon sampler stone floors, masonry, torches, side edges, double-leaf doors and prop sprites**, completed by generated placeholder south walls, corners, thresholds and door states (Wave 3B).
 - **Biomes by depth (Wave 3B):** stone crypt (floors 1–2), fungal cavern (3–4, spore clouds and luminous puddles), guild interiors for every guild hall; flooded catacombs, maintenance tunnels and bone foundry render as tinted crypt art until their art lands. See [Biomes](#biomes).
 - **Eight-way facing sprites** for the player (mouse aim) and every enemy (AI facing); see [`assets/enemies/README.md`](assets/enemies/README.md).
 - **Separate per-biome and per-character/enemy assets** rather than a master atlas. See [asset conventions](assets/README.md).
-- **Fixed 24×24 interior tiles (384×384 world pixels)**; resize changes only rendering scale and screen-space HUD. Minimum window 720×480, with selectable common window resolutions from the pause menu.
+- **Fixed 36×20-tile rooms (D-16)**: a 1-tile wall ring around a 34×18-tile (544×288 world px) walkable interior, on a 640×360 canvas with integer scaling and an overlay HUD. Window size and the 1280×720 / 1920×1080 / 2560×1440 presets (or fullscreen) change only the whole-number scale. Minimum window 640×360.
 - **Deterministic rubble and pillar obstacles**, tested for walkable routes from room center to every connected exit.
 - **Data-driven enemy roster** (12 enemies: 9 pool archetypes and the summoned rat pup across 7 roles, plus 2 phased bosses; 2 elite modifiers), depth-scaled threat budgets, telegraphed attacks, hazards and summons, and a six-ability d20-inspired XP/level system.
 - **Automatic level-up menu** when XP crosses a threshold. Combat freezes while you allocate ability points; the menu shows live previews and protects against overspending.
@@ -75,7 +75,7 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 
 Wave 2B wires the content layer (`data/content/*.json`, Wave 1B) into play. Design: [CONTENT_RULES.md §10](../docs/design/CONTENT_RULES.md) and [COMBAT_AND_RPG.md §5, §7, §12](../docs/design/COMBAT_AND_RPG.md#12-d-09--inventory-and-resources).
 
-- **Loadout.** You hold 1 melee weapon, 1 ranged weapon, 1 active item, any number of passives (stacked up to `stack_max`) and a 6-slot consumable belt. A run starts with the crowbar and the nail pistol (`run.starting_loadout`), which reproduce the prototype attacks exactly. The HUD's loadout panel (bottom right) shows weapons, the active item's recharge, the belt with the selected slot, credits and your statuses. **Esc → Inventory** lists everything with descriptions.
+- **Loadout.** You hold 1 melee weapon, 1 ranged weapon, 1 active item, any number of passives (stacked up to `stack_max`) and a 6-slot consumable belt. A run starts with the crowbar and the nail pistol (`run.starting_loadout`), which reproduce the prototype attacks exactly. The HUD's slot column (left room margin) shows each weapon, the active item with its recharge, the skills and the selected belt slot as a two-letter tag under its key; credits sit in the top strip and statuses under the room title. **Esc → Inventory** lists everything with descriptions.
 - **Weapons.** Each weapon's `attack_pattern` decides the attack: melee `arc`, `thrust` (a lane, nearest first, through `pierce`) or `spin`; ranged `single`, `spread`, `burst` or `beam` (hitscan). Damage, cooldown, reach, knockback and pierce come from the weapon record, plus passives and statuses (`Loadout.attack_profile`).
 - **Pickups.** Loot lies on the floor as a rarity-coloured diamond; standing on it shows its card as a tooltip. Passives and consumables are picked up on contact. Weapons, active items and loot boxes need **E**; the replaced weapon or active drops where you stand. With a full belt, **E** swaps the selected slot for the new consumable. A **NEW ITEM** card slides in at the right for every pickup.
 - **Where loot comes from.** A `floor_start` package at the start of every floor; `room_normal_clear` when a normal, elite or trap room is cleared (80 % on floors 1–2, 90 % on 3–4, always from 5); chests drop their roll as pickups around the chest; a boss leaves a **loot box** (one more roll at CHA modifier +3 or higher). Loot rolls use their own seeded RNG (seed, depth, room, salt), never `RunState.rng`, so loot never changes the combat dice.
@@ -92,7 +92,7 @@ Wave 2F puts `data/content/skills.json` (Wave 1B) into play. Design: [COMBAT_AND
 - **Learning rules** (`scripts/skill_system.gd`, `SkillSystem.can_learn(id)` / `learn(id)`): `unlock_level` (rank 1 only), every prerequisite's skill *and* rank, `max_rank`, `cost` against the banked points. A rank **replaces** the previous rank's effects. Learning a skill emits `Events.skill_learned(id, rank)` and recomputes passive stats at once.
 - **Active skills.** A newly learned active (`Sidestep Protocol`, `Mandatory Hype`) takes the first free slot: **Z** (LT) for slot 1, **X** (gamepad X) for slot 2. Using one needs the stamina (`stamina_cost`), no `stunned`, and an elapsed cooldown (a rank may shorten the cooldown); it runs the rank's `on_use` effects, emits `Events.skill_used(id, rank)` and starts the cooldown, which ticks only while playing and clears at each floor start. Sidestep is also a 40 px dash (`skills.dashes`) that fires `on_dodge`, so dodge items work with it. `cooldown_reduction` effects with `stat: skills` (Panic Mode's kill refund) and `stat: dodge` now have consumers.
 - **INT** raises every skill effect's magnitude by 10 % per positive modifier (`skills.int_magnitude_per_mod`); items are unaffected.
-- **HUD.** The SKILLS panel under the loadout shows both slots with a cooldown sweep and the seconds left, greys a slot you cannot afford, and flags banked points.
+- **HUD.** The Z and X slots in the slot column (left room margin) shade while cooling down and show the seconds left, grey out a skill you cannot afford, and a green `+N` above the column flags banked points.
 - **Config keys** (`data/prototype_rules.json` `skills`): `points_per_level` (1), `slots` (2), `int_magnitude_per_mod` (0.1), `dashes` (skill id → `{distance, duration, recovery}`).
 - **For other systems.** `SkillSystem.describe()` is the menu / HUD view model; `SkillSystem.rank_of(id)`, `cooldown_left(id)`, `reduce_cooldowns(seconds)`; `EffectRunner.fire_skill(combat, id, rank, trigger)` runs one skill's effects; `Loadout.skill_magnitude_mult()` is the INT factor.
 
@@ -113,7 +113,7 @@ Wave 3E adds one follower, the **Scrap Hound** (`cmp_scrap_hound` in `data/compa
 
 Wave 3C (D-02, [COMBAT_AND_RPG §2](../docs/design/COMBAT_AND_RPG.md#2-input--d-02)).
 
-**Device switching.** Any key, mouse click or mouse movement (2 px or more) makes keyboard/mouse the current device; any gamepad button or a stick / trigger pushed past half-way makes it the gamepad. Game tracks it in `InputBindings.device` and emits `Events.input_device_changed(device)` (`"keyboard"` or `"gamepad"`); the HUD hint lines, the pause menu, the title / settings / controls / summary hints, the floor map header, shrine dialog and interaction prompts (`[E]` becomes `[A]`) switch wording at once.
+**Device switching.** Any key, mouse click or mouse movement (2 px or more) makes keyboard/mouse the current device; any gamepad button or a stick / trigger pushed past half-way makes it the gamepad. Game tracks it in `InputBindings.device` and emits `Events.input_device_changed(device)` (`"keyboard"` or `"gamepad"`); the HUD slot keys, the pause menu, the title / settings / controls / summary hints, the floor map header, shrine dialog and interaction prompts (`[E]` becomes `[A]`) switch wording at once.
 
 **Aiming** (`Player.update_aim`, every simulated frame):
 
@@ -147,7 +147,7 @@ A file that binds one input to two gameplay actions (hand-edited) falls back to 
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `text_scale` | `1.0` | 1.0 / 1.25 / 1.5: font sizes on the HUD (status block, hint lines that re-wrap to the window, panels, tooltip, prompt), toasts and the system log, every menu, the shrine dialog and the floor map (`Accessibility.px(base)`) |
+| `text_scale` | `1.0` | 1.0 / 1.25 / 1.5: font sizes on the HUD (top strip, slot keys and tags, clock, tooltip, prompt), toasts and the system log, every menu, the shrine dialog and the floor map (`Accessibility.px(base)`) |
 | `high_contrast` | `false` | Opaque black HUD / menu / toast panels with white edges, outlined text, and a saturated telegraph palette (`Accessibility.telegraph_color`) |
 | `reduced_flash` | `false` | Hit flashes become a short subtle tint (≤ 0.05 s, ≤ 30 %, no overbright white), hit-stop is capped at 0.03 s, shake (hits and grace debris) at 25 % of the slider, and the i-frame blink, wind-up pulse and ROOM CLEAR border pulse hold steady |
 | `colorblind_telegraphs` | `false` | Enemy wind-ups add a pattern (arc spokes, lane rungs, circle hatching, line ticks) and a letter for the attack type (M, A, D, R, P, S, +) |
@@ -176,7 +176,9 @@ Combat feel lives in Wave 2D. Design: [COMBAT_AND_RPG.md §3, §8, §9](../docs/
 
 **D-13 revised:** Standard environment tile dimensions are **16×16 native pixels**. The stone-crypt floor uses the provided [`tileset_16x16.png`](assets/biomes/stone_crypt/tileset_16x16.png), an 8-column/2-row sampler atlas with 12 supplied sprites: two floors, wall top and edges, wall face/torch, wood door, stairs, barrel, chest and bones. Each connected side has a **two-tile-wide (32px) opening**, decorated with two native 16px door leaves.
 
-**Every room remains exactly 24×24 tiles = 384×384 world pixels**, independently of display resolution. Game movement speeds, combat ranges, collision footprints and enemy AI spacings were halved relative to the previous 32px prototype to keep approximately the same gameplay-to-tile proportions. The window can still scale the room up or down. Use **Esc → Display resolution → Apply resolution** or drag the window border; neither changes the dungeon tile count.
+**Every room is exactly 36×20 tiles of 16 px (D-16)**: a 1-tile wall ring (576×320 px drawn) around a 34×18-tile (544×288 world px) walkable interior, with doors at each wall's midpoint. The game renders on a **640×360 canvas** (`project.godot`: `canvas_items` stretch, `keep` aspect, integer scale mode, nearest texture filter, `gui/theme/default_theme_scale` 0.625 so default Control sizes suit the small canvas). On that canvas the room fills everything below a 40 px HUD strip, with 32 px side margins (walls x 32–608, y 40–360; `room_layout.gd`). The window size changes only the whole-number scale: 2× at 1280×720, 3× at 1920×1080, 4× at 2560×1440, letterboxed in between. The browser build uses whole numbers too unless they would leave over 20 % of the page empty, then falls back to fractional scaling (`Settings.stretch_for`). Speeds are unchanged in px/s, so crossing the wider room takes longer: about 4.9 s door to door west to east and 2.5 s north to south at the crawler's 105 px/s (the 24×24 prototype took about 3.4 s either way).
+
+**HUD (overlay).** Top strip: HP and stamina bars, then level, XP, AC and credits (left); floor, room kind and foes, the newest message and your statuses (centre); the collapse clock and a local minimap (right). A compact column of ability and item slots (melee, ranged, active item, Z / X skills, belt) sits over the left room margin; full names are in **Esc → Inventory**. Toasts stack under the HUD strip and never cover the middle of the room. There are no side panels and no controls hint line (**Settings → Remap controls** lists every binding).
 
 This is the **free sampler**, not the complete tile pack. Its README mentions dedicated bottom corners and a south-wall edge that are **not included in the supplied 12-tile assets**. Since Wave 3B the renderer draws by **slot name** from a per-biome 128×96 atlas: the crypt's rows 0–1 are the sampler, and its south wall, corners, thresholds, door states, decals and props in rows 2–5 are generated placeholders (`tileset_16x16_full.png`).
 
@@ -204,7 +206,7 @@ When XP crosses a level threshold, combat stops and a **Level Up** overlay appea
 
 New scores immediately update AC (DEX), max HP (CON), STR-based melee and DEX-based ranged attack bonuses, and any relevant damage modifiers on new attacks. Raising CON grants the corresponding max-HP increase to current HP. All points are lost on starting a new run.
 
-Press **Esc** to open the pause menu. Choose **View character stats** to see your build, **Skills** to spend banked skill points and rebind the Z / X slots, select one of the built-in **windowed resolution presets** (800×600, 960×540, 1024×768, 1280×720, 1280×800, 1366×768, 1440×900, 1600×900, 1920×1080, 2560×1440, 3840×2160) and click **Apply resolution**, or select **Resume game** to return. Large options may be limited by your monitor/window manager; resizing affects the viewport, not the fixed 24×24 room. Esc resumes from either pause page. Pausing and leveling both freeze player movement, enemy AI, cooldowns, and projectiles; the collapse clock does not change. **The level-up screen cannot be skipped**; this is intentional for the current prototype.
+Press **Esc** to open the pause menu. Choose **View character stats** to see your build, **Skills** to spend banked skill points and rebind the Z / X slots, select one of the **windowed resolution presets** (1280×720, 1920×1080, 2560×1440: whole multiples of the 640×360 canvas) and click **Apply resolution**, or select **Resume game** to return. Fullscreen is on the Settings page. Large options may be limited by your monitor/window manager; resizing changes the canvas scale, never the 36×20 room. Esc resumes from either pause page. Pausing and leveling both freeze player movement, enemy AI, cooldowns, and projectiles; the collapse clock does not change. **The level-up screen cannot be skipped**; this is intentional for the current prototype.
 
 Player stat allocation is validated by [`scripts/rpg_rules.gd`](scripts/rpg_rules.gd), and menu rendering/input live separately in [`scripts/character_menu.gd`](scripts/character_menu.gd). Every page works with the keyboard alone or a gamepad alone (see [Input and accessibility](#input-and-accessibility)).
 
@@ -220,9 +222,9 @@ Open `data/prototype_rules.json`. Restart the game after editing it.
 
 - `seed`: default seed (424242) used by tests and CI; the title screen picks a random seed for **New run** or takes one for **Seeded run**. Use **R** to reproduce a run, **N** for a new seed.
 - `run.target_depth`: the floor whose exit wins the run (default 6).
-- `run.rooms_by_depth`: number of **rooms per floor** for depths 1–6 (22, 26, 30, 34, 40, 44), unrelated to the fixed 24×24 **tiles per room**. Deeper floors add `run.rooms_per_extra_depth` (6) per floor, capped at `run.max_rooms` (80). Floor *d* is generated from `RunState.floor_seed(d)`; floor 1 uses the run seed unchanged.
+- `run.rooms_by_depth`: number of **rooms per floor** for depths 1–6 (22, 26, 30, 34, 40, 44), unrelated to the fixed 36×20 **tiles per room**. Deeper floors add `run.rooms_per_extra_depth` (6) per floor, capped at `run.max_rooms` (80). Floor *d* is generated from `RunState.floor_seed(d)`; floor 1 uses the run seed unchanged.
 - `run.intermission_heal_ratio`: share of *missing* HP restored at the intermission (0.5, rounded up).
-- `obstacle_count`: target blocking prop count for normal rooms; safe rooms use fewer.
+- `obstacle_count`: target blocking prop count for normal rooms (40); `room_obstacle_caps` caps the other kinds (safe rooms 14, trap 21, elite 32, boss 26). Both scale with the room's 612 walkable cells.
 - `player_ability_scores`: six editable starting attributes (STR/DEX/CON/INT/WIS/CHA); HP, AC, attack bonuses, and progression derive from these.
 - `stat_points_per_level`: points earned for each new level (default 2).
 - `stat_score_cap`: upper limit for each ability score (default 20).
@@ -257,7 +259,7 @@ Open `data/prototype_rules.json`. Restart the game after editing it.
 
 The dungeon is narrated by an indifferent, game-show-flavoured **system** (design: [GAME_DESIGN.md §8](../docs/design/GAME_DESIGN.md#8-the-dungeon-system-announcer-presentation-layer)). It is presentation only: it listens to `Events`, never changes the run, and never writes the HUD message line, which stays terse gameplay status.
 
-- **Toasts.** Up to two at the top centre, above the room. Each line has a priority from 1 to 5. Toasts are spaced at least 2.5 s apart, except priority ≥ 4 (boss room, grace, level-up, achievements, outcome), which also replaces a weaker toast after it has been up for 1 s. While the pause or level-up menu is open, toasts wait: low-priority ones are dropped and priority ≥ 4 shows when the menu closes.
+- **Toasts.** Up to two at the top centre, just under the HUD strip, over the room's north wall; on the title, summary and intermission screens they stack from the bottom edge, under the centred panel, so they never hide a button. Each line has a priority from 1 to 5. Toasts are spaced at least 2.5 s apart, except priority ≥ 4 (boss room, grace, level-up, achievements, outcome), which also replaces a weaker toast after it has been up for 1 s. While the pause or level-up menu is open, toasts wait: low-priority ones are dropped and priority ≥ 4 shows when the menu closes.
 - **System log.** Press **L** (gamepad **L3**, action `toggle_log`) for the last 50 lines, during play or over the pause menu. Tab / Y were taken by `swap_weapon`.
 - **Achievements.** 23 in [`data/achievements.json`](data/achievements.json). When one unlocks, a toast appears and the profile is saved. **Esc → Achievements** lists them all (secret ones show as ??? until earned).
 - **Profile.** `user://profile.json` keeps unlocks (with timestamp and seed) and lifetime stats: runs, best depth, total kills and floors, victories, collapses, deaths by cause, last seed. It is saved on every unlock and at the end of every run. A missing file starts blank; an unreadable one is renamed to `profile.json.corrupt`. Read it anywhere with `const Profile = preload("res://scripts/core/profile.gd")` and `Profile.best_depth()`, `total_runs()`, `total_kills()`, `total_floors()`, `victories()`, `deaths_by_cause()`, `last_seed()`, `is_unlocked(id)`, `unlocked()` or `stats()`.
@@ -303,9 +305,10 @@ It runs, failing fast with a summary: the import step, `tests/scripts_parse_test
 
 | Test | Covers |
 | --- | --- |
+| `playfield_test.gd` | D-16: 36×20 rooms (34×18 walkable, 16 px), the 640×360 canvas, integer scaling and presets, the web stretch rule, door cells and centres, and for every room of 12 seeds the full obstacle count, open centre and door-to-door reachability |
 | `smoke_test.gd` | Pure logic: layout, assets, RPG math, allocation, catalogue, generation, obstacles, encounters, facing, Input Map |
 | `biomes_test.gd` | `biomes.json` validation and depth bands, biome on every room (depths 1–8, guild halls → guild_interior), atlases 128×96 with complete `tiles.json`, renderer slot lookup and fallback tint, fungal patches as valid hazard entries, affinity weights (depth 1–2 unchanged), a live fungal floor |
-| `determinism_test.gd` | Seed 424242 floor signature, kind-masked geometry, obstacle maps, encounters and a scripted combat trace equal captured constants (regenerated in Wave 2E for the special rooms; the geometry and combat trace are unchanged since the pre-refactor `main.gd`) |
+| `determinism_test.gd` | Seed 424242 floor signature, kind-masked geometry, obstacle maps, encounters and a scripted combat trace equal captured constants (regenerated in Wave 2E for the special rooms, and in gameplay rework PR 2 for the 36×20 rooms: obstacle maps, encounters and the combat trace changed, the floor signature and geometry did not) |
 | `run_state_test.gd` | `RunState`: start_run, multi-level XP, allocation, damage/heal clamps, ticks, telemetry, summary |
 | `enemies_test.gd` | Enemy schema v2 (shipped and broken records), roster, budgets within 10 % and composition rules over 20 seeds × depths 1–6, boss/elite rooms, spawn constraints, veteran/elite scaling, phases, twin_shot geometry, dormancy and wind-up state machine |
 | `enemy_combat_test.gd` | Live `Combat`: wind-up timing and dodging, dormancy on entry, twin_shot hits a still crawler, boss phase roars, bulwark/volatile elites, summon caps, hazards, support wards, knockback, `boss_defeated` for both bosses |
@@ -351,7 +354,7 @@ Browser-only behaviour is guarded with `OS.has_feature("web")`: the title screen
 
 ## Capture screenshots
 
-[`tools/capture.sh`](../tools/capture.sh) takes 1× (960×540) screenshots of key moments of one seed from the real game, so a pull request can show before/after shots. It runs Godot under Xvfb with the OpenGL renderer (Mesa's llvmpipe is enough; no GPU) and drives [`tools/screenshot.gd`](../tools/screenshot.gd).
+[`tools/capture.sh`](../tools/capture.sh) takes 1280×720 screenshots (the 640×360 canvas at 2×) of key moments of one seed from the real game, so a pull request can show before/after shots. It runs Godot under Xvfb with the OpenGL renderer (Mesa's llvmpipe is enough; no GPU) and drives [`tools/screenshot.gd`](../tools/screenshot.gd).
 
 ```sh
 tools/capture.sh                                  # seed 5150 -> captures/seed-5150/
@@ -359,6 +362,7 @@ tools/capture.sh --seed 424242 --out /tmp/before  # any seed, any folder
 tools/capture.sh --clip-frames 90                 # also clip/frame-*.png and combat.mp4 (ffmpeg)
 tools/capture.sh --web                            # also web-01..04 from builds/web in headless Chromium
 tools/capture.sh --set readme --out docs/art/screenshots   # regenerate the README screenshots
+tools/capture.sh --set screens --out /tmp/screens          # every menu and overlay, plus 150 % text
 ```
 
 | File | Moment |
@@ -369,7 +373,9 @@ tools/capture.sh --set readme --out docs/art/screenshots   # regenerate the READ
 | `04-pause.png` | The pause menu, opened with the real `pause` action |
 | `05-level-up.png` | The level-up overlay, opened with the `debug_level_up` (F9) action |
 | `clip/`, `combat.mp4` | With `--clip-frames N`: N frames of that fight from the door (every second frame), and an MP4 at 30 fps when `ffmpeg` is installed |
-| `web-01-title.png` … `web-04-level-up.png`, `web-console.log` | With `--web`: the browser build booted in headless Chromium, a seeded run typed on the title screen, Esc, F9; the engine's console output |
+| `web-01-title.png` … `web-04-level-up.png`, `web-console.log` | With `--web`: the browser build booted in headless Chromium at a 1280×720 page (`--size` on `web_capture.js` picks another), a seeded run typed on the title screen, Esc, F9; the engine's console output |
+
+`--set screens` saves `01-title` … `15-summary` (title, settings, controls, the HUD with a stocked loadout and a pickup tooltip, the floor map, a shrine dialog, every pause page, level-up, intermission, summary) and `16`–`22`, the same screens at 150 % text with high contrast. Use it to check that every screen fits the 640×360 canvas.
 
 Requirements: Godot 4.7.2 on `PATH` (or `GODOT=...`), `xvfb-run` (package `xvfb`) unless a `DISPLAY` is set; for `--web`, Node with Playwright's Chromium and an exported `builds/web/`. `captures/` is git-ignored. Each capture uses a fresh temporary `user://` (through `XDG_DATA_HOME`), so saved settings, the profile and old telemetry do not leak into the shots. The crawler's HP is topped up during the fight so a shot never lands on the death screen; nothing else is staged. The same seed gives the same rooms, enemies and menus, but the shots are not pixel-identical between runs (frame timing and announcer lines vary), so compare them by eye. The script fails (exit 1) when the game logs `SCRIPT ERROR` or a file cannot be written. [`tools/web_capture.js`](../tools/web_capture.js) also runs on its own against any deployed build: `node tools/web_capture.js --url https://drflgd.github.io/DCC-Game/pr-N/ --out DIR`.
 
@@ -428,7 +434,7 @@ game/
 │   ├── item_system.gd          # node: pickups, loot sources, active / consumables, shop, credits
 │   ├── ui/item_card.gd         # NEW ITEM reward card
 │   ├── room_renderer.gd        # immediate-mode drawing by biome atlas slot: room, doors (tick previews), actors
-│   ├── ui/hud.gd               # status lines (FLOOR d/target), clock / grace countdown, prompt, minimap
+│   ├── ui/hud.gd               # overlay HUD: top strip, clock / grace countdown, minimap, slot column, prompt
 │   ├── ui/floor_map.gd         # full floor map overlay (M); build_model() is pure
 │   ├── ui/choice_dialog.gd     # small modal choice prompt (shrine)
 │   ├── ui/announcer.gd         # "The System": toasts, system log, achievements, profile, telemetry
@@ -440,7 +446,7 @@ game/
 │   ├── ui/screen_base.gd       # shared panel/button helpers for the screens above
 │   ├── character_menu.gd       # level-up allocation, pause and stat screens
 │   ├── floor_generator.gd      # deterministic graph, special rooms, feasibility re-roll
-│   ├── room_layout.gd          # fixed 24x24 world, fit-to-window scale
+│   ├── room_layout.gd          # 36x20-tile room geometry, doors, room-to-canvas mapping
 │   ├── room_contents.gd        # obstacles, chests/shrines/rest, trap plates, biome patches, reachability
 │   ├── enemy_system.gd         # catalogue v2 + validator, threat budgets, spawns, enemy AI state machine
 │   ├── rpg_rules.gd            # six stats, d20 attack and XP progression
@@ -470,7 +476,7 @@ This is a **vertical slice**, not a finished game. It supports a six-floor desce
 
 - If Godot cannot locate the main scene, make sure you imported/opened the **game/** directory, not the repository root.
 - If controls do not respond, click inside the running game window.
-- Resize the window by dragging its border, or choose **Esc → Display resolution → Apply resolution**. The **24×24 room never changes**; only its visual scale/centering and screen-space HUD change.
+- Resize the window by dragging its border, or choose **Esc → Display resolution → Apply resolution**. The **36×20 room never changes**; only the whole-number scale of the 640×360 canvas does.
 - Replaying with **R** repeats the graph exactly but moment-to-moment mouse and keyboard inputs are not recorded.
 - If an edited JSON file is invalid, the game reports an error and exits; use the headless smoke-test command after making rule changes.
 - If the import step or a test crashes with exit code 139 after pulling new audio, delete `game/.godot` (or run `tests/run_all.sh --clean`).

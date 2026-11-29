@@ -15,7 +15,7 @@
 
 New features hook into those signals or into `apply_damage`. They do not edit `game.gd`.
 
-Units: world pixels (px), where 16 px is one tile, and seconds (s). The room interior is 384×384 px.
+Units: world pixels (px), where 16 px is one tile, and seconds (s). The walkable room interior is 544×288 px (34×18 tiles, D-16).
 
 ## 1. Current prototype behaviour
 
@@ -319,7 +319,7 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 - The belt holds 6 slots. `C` (D-pad down) uses the selected slot, and `V` (D-pad right) moves to the next one. When the belt is full, a new id waits on the floor until `interact` swaps it for the selected slot.
 - Passives and consumables are collected on contact. Weapons, actives and loot boxes need `interact`.
 - **Credits** are the run currency: they come from kills (XP × 0.1, minimum 1) and room clears, and are spent at the guild-hall `shop`.
-- The HUD has a loadout panel (weapons, active, belt, credits, statuses) and the 1.5× floor tooltip. The pause menu has an Inventory page.
+- The HUD shows weapons, the active item and the selected belt slot as compact slots in the left room margin, credits and statuses in the top strip (D-16), and a floor tooltip for pickups. The pause menu has an Inventory page.
 - Stamina is Wave 2D's pool (§3). A dodge also applies the `evasive` status for its i-frame window and fires loadout `on_dodge` effects.
 - **Deviation:** `swap_weapon` stays unused.
 - **Deviation:** a passive already at `stack_max` stays on the floor instead of being picked up.

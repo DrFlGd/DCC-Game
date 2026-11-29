@@ -26,12 +26,13 @@ extends RefCounted
 ##   companion  target ("player" or "companion"), retarget_timer, retarget_serial
 ##              (Wave 3E; only written while the companion prototype is on)
 const Room = preload("res://scripts/room_contents.gd")
+const Layout = preload("res://scripts/room_layout.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
 
 const SCHEMA_VERSION := 2
 const CATALOGUE_PATH := "res://data/enemies.json"
-## True room midpoint (cell (12, 12)'s centre is (200, 200)).
-const MID := Vector2(192, 192)
+## True room midpoint (Layout.CENTER_CELL (17, 9)'s centre is (280, 152)).
+const MID := Layout.MID
 const PLAYER_SPEED := 105.0
 const PLAYER_RADIUS := 5.5
 const ROLES := ["chaser", "ranged", "charger", "zoner", "summoner", "tank", "support",
@@ -62,14 +63,13 @@ const MAX_CHARGE_SPEED := 2.5 * PLAYER_SPEED
 const ENRAGE_COOLDOWN := 0.8
 const ENRAGE_SPEED := 1.2
 const PHASE_ROAR := 1.0
-const PORTAL_CENTERS := {"N": Vector2(192, 0), "S": Vector2(192, 384),
-    "W": Vector2(0, 192), "E": Vector2(384, 192)}
+const PORTAL_CENTERS := Layout.DOOR_CENTERS
 ## Cells two tiles inside each doorway; large actors path to these.
-const PORTAL_APPROACH := {"N": [Vector2i(11, 2), Vector2i(12, 2)],
-    "S": [Vector2i(11, 21), Vector2i(12, 21)], "W": [Vector2i(2, 11), Vector2i(2, 12)],
-    "E": [Vector2i(21, 11), Vector2i(21, 12)]}
+const PORTAL_APPROACH := {"N": [Vector2i(16, 2), Vector2i(17, 2)],
+    "S": [Vector2i(16, 15), Vector2i(17, 15)], "W": [Vector2i(2, 8), Vector2i(2, 9)],
+    "E": [Vector2i(31, 8), Vector2i(31, 9)]}
 ## Fixed summon points used by `at_edges` summons (the drains in the corners).
-const EDGE_POINTS := [Vector2(40, 40), Vector2(344, 40), Vector2(344, 344), Vector2(40, 344)]
+const EDGE_POINTS := [Vector2(40, 40), Vector2(504, 40), Vector2(504, 248), Vector2(40, 248)]
 
 
 # --- Catalogue -----------------------------------------------------------------
@@ -541,7 +541,7 @@ static func _find_spawn(catalogue: Dictionary, rng: RandomNumberGenerator, templ
         # Second pass: large actors may spawn where only the plain grid reaches
         # the portals (they path with clearance where possible, else slide).
         var strict: bool = attempt < attempts
-        var cell := Vector2i(rng.randi_range(2, 21), rng.randi_range(2, 21))
+        var cell := Vector2i(rng.randi_range(2, Room.COLUMNS - 3), rng.randi_range(2, Room.ROWS - 3))
         var point: Vector2 = Room.cell_center(cell)
         if not Room.is_walkable(cell, blocked) or not Room.can_occupy(point, radius, blocked):
             continue
@@ -578,7 +578,7 @@ static func _reachable_everywhere(cell: Vector2i, radius: float, blocked: Dictio
     for direction in directions:
         var key := "%s:%d" % [String(direction), 1 if radius >= 8.0 else 0]
         if not floods.has(key):
-            var sources: Array = [Vector2i(12, 12)] if String(direction) == "_mid" \
+            var sources: Array = [Layout.CENTER_CELL] if String(direction) == "_mid" \
                 else portal_targets(String(direction), radius)
             floods[key] = flood(blocked, sources, radius)
         if not floods[key].has(cell):
@@ -589,9 +589,10 @@ static func _reachable_everywhere(cell: Vector2i, radius: float, blocked: Dictio
 static func _boss_spot(radius: float, blocked: Dictionary) -> Vector2:
     if Room.can_occupy(MID, radius, blocked):
         return MID
+    var centre: Vector2i = Layout.CENTER_CELL
     for ring in range(1, 8):
-        for y in range(12 - ring, 12 + ring + 1):
-            for x in range(12 - ring, 12 + ring + 1):
+        for y in range(centre.y - ring, centre.y + ring + 1):
+            for x in range(centre.x - ring, centre.x + ring + 1):
                 var point: Vector2 = Room.cell_center(Vector2i(x, y))
                 if Room.can_occupy(point, radius, blocked):
                     return point
@@ -1163,8 +1164,8 @@ static func advance(enemy: Dictionary, definition: Dictionary, delta: float,
 
 static func _flee_point(position: Vector2, to_player: Vector2) -> Vector2:
     var target: Vector2 = position - to_player.normalized() * 70.0
-    target.x = clampf(target.x, 9.0, Room.SIZE * Room.TILE - 9.0)
-    target.y = clampf(target.y, 9.0, Room.SIZE * Room.TILE - 9.0)
+    target.x = clampf(target.x, 9.0, Layout.ARENA.size.x - 9.0)
+    target.y = clampf(target.y, 9.0, Layout.ARENA.size.y - 9.0)
     return target
 
 

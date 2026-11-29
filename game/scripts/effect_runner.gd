@@ -13,8 +13,8 @@ extends RefCounted
 ## enemies_in_radius; default the crawler), slot, weapon_id, damage, source.
 ## Operations: heal (x heal_mult), damage (auto-hit, through
 ## combat.apply_damage with source "effect:<id>"), apply_status / set-status
-## (StatusSystem), grant_ticks (RunState.add_ticks(n, "item:<id>" or
-## "skill:<id>")), cooldown_reduction (melee, ranged, items, skills, dodge,
+## (StatusSystem), grant_time (RunState.add_time(seconds, "item:<id>" or
+## "skill:<id>"); gameplay rework PR 5), cooldown_reduction (melee, ranged, items, skills, dodge,
 ## all; 2F added skills = every active-skill cooldown in
 ## RunState.skill_cooldowns and dodge = the player's dodge_cooldown gap).
 ## Stat operations on non-passive triggers are
@@ -42,7 +42,7 @@ static func context(combat, extra: Dictionary = {}) -> Dictionary:
                 nearby += 1
     var ctx := {"db": ContentDB.default_db(), "rng": rs.rng, "now": StatusSystem.now(),
         "cooldowns": inv["effect_cooldowns"], "hp": rs.hp, "max_hp": rs.max_hp,
-        "ticks": rs.ticks, "depth": rs.depth, "room_kind": rs.current_room_kind(),
+        "clock": rs.clock, "depth": rs.depth, "room_kind": rs.current_room_kind(),
         "nearby_enemies": nearby, "slot": String(extra.get("slot", ""))}
     var target = extra.get("target")
     if target is Dictionary:
@@ -130,9 +130,9 @@ static func execute(combat, modifiers: Array, extra: Dictionary = {}) -> void:
                     if String(modifier["status"]) == "concealed" and combat != null:
                         instance_extra["decoy_pos"] = combat.player.world_position
                     StatusSystem.apply(target, modifier, source, instance_extra)
-            "grant_ticks":
+            "grant_time":
                 var prefix: String = "skill:" if source.begins_with("skl_") else "item:"
-                rs.add_ticks(maxi(0, roundi(float(modifier.get("magnitude", 0)))), prefix + source)
+                rs.add_time(maxf(0.0, float(modifier.get("magnitude", 0))), prefix + source)
             "cooldown_reduction":
                 _reduce_cooldowns(combat, String(modifier.get("stat", "all")),
                     float(modifier.get("magnitude", 0.0)))

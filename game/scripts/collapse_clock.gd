@@ -1,19 +1,25 @@
 extends Node
-## CollapseClock: drives the zero-clock outcome (COLLAPSE_SYSTEM §6, D-05).
+## CollapseClock: the real-time collapse clock and its zero-clock outcome
+## (COLLAPSE_SYSTEM.md clock v2, gameplay rework PR 5; D-03, D-04, D-05).
 ##
-## Child of Game (created by Game._ready). It listens to `Events.ticks_changed`
-## so every way of reaching 0 is covered: door transitions
-## (RunState.apply_tick_entry) and everything else (RunState.add_ticks:
-## hazards, items, skills). The rules themselves are the pure grace_* functions
-## in collapse_policy.gd; this node owns the timer, the debris spawns and the
-## hard collapse.
+## Child of Game (created by Game._ready). Game calls update(step) only while
+## RUNNING and outside hit-stop, so pause, level-up, the map, choice dialogs,
+## the intermission and every other screen freeze the clock with the world.
 ##
-## - Reaching 0 (not via the exit) starts grace: 10 s, then 5 s for the second
-##   on a floor; a third zero collapses at once (`collapse.grace.*`).
-## - Any tick gain during grace stabilises the floor.
-## - The timer reaching 0 is a hard collapse: Game ends the run "collapsed".
-## - update() is only called while Game is RUNNING, so modals (pause, level-up,
-##   map, shrine) freeze the timer and the debris with the rest of the world.
+## - Drain: RunState.clock loses `step x room rate` seconds per frame. The rate
+##   comes from the room kind (CollapsePolicy.room_rate): 0 in the start room
+##   and the guild hall (shop), 0.5 in a shrine, 1 elsewhere.
+## - Time bought back: a room clear (`gains.room_clear` by kind), every wave
+##   but a room's last (`gains.wave_clear`) and an opened secret wall
+##   (`gains.secret_found`), through RunState.add_time. Ratings add their own
+##   seconds on room clears (ShowDirector).
+## - Low time: Events.clock_low(threshold) when the drain crosses 30 s / 10 s.
+## - Reaching 0 starts grace: 10 s, then 5 s for the second on a floor; a third
+##   zero collapses at once (`collapse.grace.*`). The clock does not drain
+##   during grace. Any time gained during grace stabilises the floor (the
+##   clock restarts from the gain). The grace timer reaching 0 is a hard
+##   collapse: Game ends the run "collapsed". The exit resolves first.
+## The rules themselves are pure functions in collapse_policy.gd.
 const Collapse = preload("res://scripts/collapse_policy.gd")
 const Hazards = preload("res://scripts/hazards.gd")
 const Contents = preload("res://scripts/room_contents.gd")
@@ -28,19 +34,15 @@ var config: Dictionary = Collapse.grace_config({})
 var rng := RandomNumberGenerator.new()
 ## Shake amplitude (px) of the current wave, for the renderer. 0 outside grace.
 var shake := 0.0
-var _in_transition := false
-var _exit_transition := false
-var _zero_pending := false
 
 
 func setup(game_node) -> void:
     game = game_node
-    if not Events.ticks_changed.is_connected(_on_ticks_changed):
-        Events.ticks_changed.connect(_on_ticks_changed)
-    if not Events.player_died.is_connected(_on_player_died):
-        Events.player_died.connect(_on_player_died)
-    if not Events.room_cleared.is_connected(_on_room_cleared):
-        Events.room_cleared.connect(_on_room_cleared)
+    _connect(Events.clock_changed, _on_clock_changed)
+    _connect(Events.player_died, _on_player_died)
+    _connect(Events.room_cleared, _on_room_cleared)
+    _connect(Events.wave_cleared, _on_wave_cleared)
+    _connect(Events.secret_revealed, _on_secret_revealed)
 
 
 ## Called by Game at every floor start (after RunState.reset_for_floor()).
@@ -48,25 +50,6 @@ func reset_floor() -> void:
     config = Collapse.grace_config(RunState.config.get("collapse", {}))
     RunState.grace = Collapse.grace_initial()
     shake = 0.0
-    _in_transition = false
-    _exit_transition = false
-    _zero_pending = false
-
-
-## Brackets a door transition so a zero reached on entry is resolved after the
-## room swap (and never for the exit, which resolves before collapse).
-func begin_transition(to_exit: bool) -> void:
-    _in_transition = true
-    _exit_transition = to_exit
-    _zero_pending = false
-
-
-func end_transition() -> void:
-    _in_transition = false
-    _exit_transition = false
-    if _zero_pending:
-        _zero_pending = false
-        _on_zero()
 
 
 ## The exit was reached: an active grace ends without stabilising.
@@ -80,11 +63,39 @@ func doors_unlocked() -> bool:
     return RunState.grace_active()
 
 
-## Advances the grace timer and spawns debris waves. Game calls this from
-## _physics_process only while RUNNING.
+## The drain multiplier of the current room (CollapsePolicy.room_rate).
+func current_rate() -> float:
+    if policy() == null or RunState.floor.is_empty():
+        return 1.0
+    return policy().room_rate(RunState.current_room_kind())
+
+
+func policy():
+    return game.rules if game != null else null
+
+
+## One RUNNING frame: drains the clock (or advances grace), fires low-time and
+## zero-clock events, spawns debris waves.
 func update(delta: float) -> void:
-    if not RunState.grace_active() or RunState.outcome != "running":
+    if RunState.outcome != "running":
         return
+    if RunState.grace_active():
+        _update_grace(delta)
+        return
+    var rate: float = current_rate()
+    RunState.clock_rate = rate
+    if rate <= 0.0 or RunState.clock <= 0.0:
+        return
+    var before: float = RunState.clock
+    var after: float = RunState.drain_clock(delta * rate)
+    if policy() != null:
+        for threshold in policy().crossed_low(before, after):
+            Events.clock_low.emit(float(threshold))
+    if before > 0.0 and after <= 0.0:
+        _on_zero()
+
+
+func _update_grace(delta: float) -> void:
     var remaining_before: float = float(RunState.grace["remaining"])
     var step: Dictionary = Collapse.grace_advance(RunState.grace, delta, config)
     var wave: Dictionary = step["wave"]
@@ -99,23 +110,21 @@ func update(delta: float) -> void:
         _hard_collapse()
 
 
-func _on_ticks_changed(before: int, after: int, _reason: String) -> void:
+## A one-step change (add_time): a drain that hits 0 starts grace; a gain
+## during grace stabilises the floor.
+func _on_clock_changed(before: float, after: float, _reason: String) -> void:
     if RunState.outcome != "running":
         return
-    if before > 0 and after == 0:
-        if _exit_transition:
-            return
-        if _in_transition:
-            _zero_pending = true
-            return
+    if before > 0.0 and after <= 0.0:
         _on_zero()
     elif after > before and RunState.grace_active():
         _finish("stabilised", true)
-        Events.say("Clock stabilised: %d ticks. The ceiling reconsiders." % after, "collapse")
+        Events.say("Clock stabilised: %s. The ceiling reconsiders." % Collapse.format(after),
+            "collapse")
 
 
 func _on_zero() -> void:
-    if RunState.outcome != "running":
+    if RunState.outcome != "running" or RunState.grace_active():
         return
     if Collapse.grace_on_zero(RunState.grace, config) == "collapse":
         _hard_collapse()
@@ -144,16 +153,32 @@ func _on_player_died(_cause: String) -> void:
         _finish("death", false)
 
 
-## Elite rooms (and `default.clear_refund`) give ticks back on clear.
+## A cleared combat room buys time back (`gains.room_clear` by kind).
 func _on_room_cleared(room_id: int) -> void:
-    if game == null or game.rules == null or RunState.floor.is_empty():
+    if policy() == null or RunState.floor.is_empty() or RunState.outcome != "running":
         return
     var kind: String = String(RunState.floor["rooms"][room_id]["kind"])
-    var amount: int = game.rules.clear_grant(kind)
-    if amount > 0:
-        RunState.add_ticks(amount, "room_clear")
-        Events.say("%s room cleared: +%d tick%s." % [kind.capitalize(), amount,
-            "" if amount == 1 else "s"], "collapse")
+    var amount: float = policy().clear_seconds(kind)
+    if amount > 0.0:
+        RunState.add_time(amount, "room_clear")
+
+
+## Every wave but the room's last buys `gains.wave_clear` seconds (the last is
+## paid by the room clear).
+func _on_wave_cleared(_room_id: int, wave: int, total: int) -> void:
+    if policy() == null or wave >= total or RunState.outcome != "running":
+        return
+    var amount: float = policy().wave_seconds()
+    if amount > 0.0:
+        RunState.add_time(amount, "wave_clear")
+
+
+func _on_secret_revealed(_room_id: int, _secret_id: int) -> void:
+    if policy() == null or RunState.outcome != "running":
+        return
+    var amount: float = policy().secret_seconds()
+    if amount > 0.0:
+        RunState.add_time(amount, "secret_found")
 
 
 ## One debris marker: the first of a wave lands on the crawler, the rest on
@@ -183,3 +208,8 @@ func _spawn_debris(on_player: bool, extra: Dictionary) -> void:
         float(settings.get("radius", 14.0)), float(settings.get("telegraph", 0.8)),
         int(settings.get("damage", 2)), float(settings.get("duration", 0.15)),
         "hazard:debris", extra))
+
+
+func _connect(event: Signal, handler: Callable) -> void:
+    if not event.is_connected(handler):
+        event.connect(handler)

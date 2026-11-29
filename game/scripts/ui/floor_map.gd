@@ -12,6 +12,8 @@ extends CanvasLayer
 ## inputs (Back / B on a gamepad).
 const Accessibility = preload("res://scripts/core/accessibility.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
+const Waves = preload("res://scripts/waves.gd")
+const Collapse = preload("res://scripts/collapse_policy.gd")
 
 ## Fill colours by room kind (shared with the HUD minimap).
 const KIND_COLORS := {
@@ -64,10 +66,11 @@ func close() -> void:
 ## Pure map model. `policy` is a CollapsePolicy (door previews), `room_states`
 ## RunState.room_states (cleared markers). Returns
 ## {rooms: [{id, grid, kind, state ("visited"|"scouted"), icon, current,
-##   cleared}], edges: [{a, b, label}], current_id, ticks, bounds: Rect2i}.
-## Edge `label` is the net tick change for entering the far room through a
-## door of the current room ("" for other edges).
-static func build_model(floor: Dictionary, visited: Dictionary, current_id: int, ticks: int,
+##   cleared}], edges: [{a, b, label}], current_id, clock, bounds: Rect2i}.
+## Edge `label` is the door preview of the far room through a door of the
+## current room (PR 5: CollapsePolicy.door_label, "+8s" / "II" / "1/2";
+## "sealed" for the exit before the boss dies; "" for other edges).
+static func build_model(floor: Dictionary, visited: Dictionary, current_id: int, clock: float,
         policy, room_states: Dictionary = {}, boss_defeated: bool = false) -> Dictionary:
     var rooms: Array = floor.get("rooms", [])
     var known: Dictionary = {}
@@ -112,12 +115,11 @@ static func build_model(floor: Dictionary, visited: Dictionary, current_id: int,
                 if kind == "exit" and not boss_defeated:
                     label = "sealed"
                 elif policy != null:
-                    var preview: Dictionary = policy.evaluate(ticks, kind, not visited.has(far), far)
-                    var net: int = int(preview["after"]) - ticks if ticks <= 0 \
-                        else int(preview["grant"]) - int(preview["cost"])
-                    label = "%+d" % net
+                    var far_state: Dictionary = room_states.get(far, {})
+                    label = policy.door_label(kind, not far_state.is_empty()
+                        and not Waves.hostiles_remaining(far_state) and Waves.pending(far_state) == 0)
             edges.append({"a": a, "b": b, "label": label})
-    return {"rooms": entries, "edges": edges, "current_id": current_id, "ticks": ticks,
+    return {"rooms": entries, "edges": edges, "current_id": current_id, "clock": clock,
         "bounds": bounds}
 
 
@@ -137,8 +139,8 @@ func _draw_map() -> void:
     var font: Font = ThemeDB.fallback_font
     var close_hint: String = "%s / B: close" % InputBindings.hint("map") if InputBindings.is_gamepad() \
         else "%s / Esc: close" % InputBindings.hint("map")
-    canvas.draw_string(font, Vector2(12, 8 + Accessibility.px(10)), "FLOOR MAP  |  TICKS %d  |  %s"
-        % [int(model["ticks"]), close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
+    canvas.draw_string(font, Vector2(12, 8 + Accessibility.px(10)), "FLOOR MAP  |  CLOCK %s  |  %s"
+        % [Collapse.format(float(model["clock"])), close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
         Color("#f2da99"))
     var bounds: Rect2i = model["bounds"]
     var span := Vector2(maxi(1, bounds.size.x), maxi(1, bounds.size.y))

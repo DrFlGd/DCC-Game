@@ -169,8 +169,8 @@ func open_chest(entry: Dictionary) -> void:
 ## SHRINE_OFFERS (seeded per shrine; tithe only with enough credits), each a
 ## boon with a price:
 ##   blood_pact     +2 weapon damage, -3 max HP (hidden passive itm_pact_blood)
-##   borrowed_time  +3 ticks now, pay 30 % of current HP
-##   tithe          half your credits for a full heal and +1 tick
+##   borrowed_time  +30 s on the clock now, pay 30 % of current HP
+##   tithe          half your credits for a full heal and +10 s
 ##   cursed_gift    a treasure_room item now, damage taken x1.2 (itm_pact_curse)
 func use_shrine(entry: Dictionary) -> void:
     var options: Array = []
@@ -212,11 +212,11 @@ func shrine_label(offer: String) -> String:
             return "Blood Pact: +2 damage, -3 max HP"
         "borrowed_time":
             var spec: Dictionary = rules.get("borrowed_time", {})
-            return "Borrowed Time: +%d ticks, lose %d%% of your HP" % [int(spec.get("ticks", 3)),
+            return "Borrowed Time: +%ds on the clock, lose %d%% of your HP" % [int(spec.get("seconds", 30)),
                 int(round(float(spec.get("hp_cost_ratio", 0.3)) * 100.0))]
         "tithe":
             var spec: Dictionary = rules.get("tithe", {})
-            return "Tithe: pay %d credits, full heal, +%d tick" % [_tithe_price(), int(spec.get("ticks", 1))]
+            return "Tithe: pay %d credits, full heal, +%ds" % [_tithe_price(), int(spec.get("seconds", 10))]
         "cursed_gift":
             return "Cursed Gift: a treasure now, take +20% damage"
     return offer
@@ -241,7 +241,7 @@ func apply_shrine(entry: Dictionary, choice: String) -> void:
             Events.say("Blood Pact signed. Your swings bite harder; your veins feel smaller.", "progression")
         "borrowed_time":
             var spec: Dictionary = rules.get("borrowed_time", {})
-            RunState.add_ticks(int(spec.get("ticks", 3)), "shrine")
+            RunState.add_time(float(spec.get("seconds", 30)), "shrine")
             var cost: int = mini(RunState.hp - 1, int(ceil(float(RunState.hp) * float(spec.get("hp_cost_ratio", 0.3)))))
             if cost > 0:
                 RunState.apply_damage_to_player(cost, "shrine")
@@ -251,7 +251,7 @@ func apply_shrine(entry: Dictionary, choice: String) -> void:
             var spec: Dictionary = rules.get("tithe", {})
             Inventory.add_credits(-_tithe_price())
             RunState.heal_player(RunState.max_hp - RunState.hp)
-            RunState.add_ticks(int(spec.get("ticks", 1)), "shrine")
+            RunState.add_time(float(spec.get("seconds", 10)), "shrine")
             Events.say("Tithe accepted. Fully mended. The shrine pockets the change.", "progression")
         "cursed_gift":
             var spec: Dictionary = rules.get("cursed_gift", {})
@@ -315,7 +315,7 @@ func read_sign(_entry: Dictionary) -> void:
 
 ## Arms, rearms and fires the current room's pressure plates. A spike plate
 ## spawns a telegraphed spike hazard and rearms after `hazards.spike_plate.rearm`
-## seconds; a drain plate is one-shot and drains `ticks` if the crawler is
+## seconds; a drain plate is one-shot and drains `seconds` of clock if the crawler is
 ## still on it when the telegraph ends.
 func _update_plates(delta: float) -> void:
     var list: Array = plates()
@@ -336,12 +336,12 @@ func _update_plates(delta: float) -> void:
         var center: Vector2 = Contents.cell_center(plate["cell"])
         if String(plate["kind"]) == "drain":
             var drain: Dictionary = hazard_rules.get("drain_plate", {})
-            var ticks: int = int(drain.get("ticks", 1))
+            var seconds: float = float(drain.get("seconds", 8))
             plate["rearm"] = 0.0
             game.combat.spawn_hazard(Hazards.make("drain", center,
                 float(drain.get("radius", 9.0)), float(drain.get("telegraph", 0.6)), 0,
                 float(drain.get("duration", 0.2)), "hazard:drain_plate",
-                {"ticks": ticks, "label": "-%d" % ticks, "color": Color("#c46bff"),
+                {"seconds": seconds, "label": "-%ds" % int(seconds), "color": Color("#c46bff"),
                     "plate": String(plate["id"])}))
         else:
             var spike: Dictionary = hazard_rules.get("spike_plate", {})

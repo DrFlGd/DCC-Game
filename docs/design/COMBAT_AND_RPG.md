@@ -356,7 +356,7 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
   | Scorched Earth | dodge + fire | every dodge ignites enemies within 40 px |
   | Blender | orbital + melee | +1 orbiting blade, blades cut 2 harder |
   | Storm Front | crit + chain | chain lightning jumps 2 more times |
-  | Prime Time | crit + show | crits feed the ratings meter |
+  | Highlight Reel | crit + show | crits feed the ratings meter |
   | Bloodbath | kill + defense | every kill grants a 3-point shield for 6 s |
   | Fragmentation | kill + explosive | every kill throws 4 shrapnel shards |
   | Mirror Ball | melee + defense | melee swings bat enemy bullets back (twice as hard with Return Policy) |

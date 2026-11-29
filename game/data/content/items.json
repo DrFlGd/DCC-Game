@@ -864,7 +864,7 @@
       "sprite": "res://assets/items/hype_glasses/sprite.png",
       "description": "Novelty sunglasses that display the audience count on the inside of the lenses. The bigger the crowd, the better you aim.",
       "adaptation_type": "original",
-      "synergy_notes": "+1 crit face per ratings tier (max +3). Prime Time (crit + show).",
+      "synergy_notes": "+1 crit face per ratings tier (max +3). Highlight Reel (crit + show).",
       "value": 65
     },
     {

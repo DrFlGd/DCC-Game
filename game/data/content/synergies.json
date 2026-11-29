@@ -70,8 +70,8 @@
       "adaptation_type": "original"
     },
     {
-      "id": "syn_prime_time",
-      "name": "Prime Time",
+      "id": "syn_highlight_reel",
+      "name": "Highlight Reel",
       "requires": [
         "crit",
         "show"

@@ -124,6 +124,19 @@ func _build_page(focus_name: String) -> void:
     grid.add_child(_toggle("colorblind_telegraphs"))
     grid.add_child(_label("Gamepad aim assist"))
     grid.add_child(_toggle("aim_assist"))
+    # Art direction PR: lighting quality and the broadcast filter.
+    grid.add_child(_label("Lighting"))
+    var lighting := OptionButton.new()
+    lighting.name = "lighting"
+    for mode in Settings.LIGHTING_MODES:
+        lighting.add_item(String(mode).capitalize())
+    lighting.select(maxi(0, Settings.LIGHTING_MODES.find(settings.lighting)))
+    lighting.item_selected.connect(func(index: int):
+        change("lighting", Settings.LIGHTING_MODES[index]))
+    _style_control(lighting)
+    grid.add_child(lighting)
+    grid.add_child(_label("Broadcast filter"))
+    grid.add_child(_toggle("broadcast_filter"))
     # Last row of the grid so D-pad down reaches it before Back.
     grid.add_child(_label("Controls"))
     controls_button = _button("Remap controls…", open_controls)
@@ -132,7 +145,7 @@ func _build_page(focus_name: String) -> void:
     _update_labels()
 
     var note := _text("Music also sets the ambience; effects also set menu sounds. Reduced flashing"
-        + " also caps hit-stop and screen shake. Saved to user://settings.cfg.", 8, MUTED)
+        + " also caps hit-stop and screen shake; high contrast hides the broadcast filter. Saved to user://settings.cfg.", 8, MUTED)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.custom_minimum_size.x = 370
     content.add_child(note)

@@ -1,10 +1,13 @@
-// Art direction PR: the dynamic light map, multiplied over the room (floor,
-// north wall, ground decals). Compatibility renderer and WebGL 2 safe: one
-// full-room quad, a bounded uniform array, no screen reads.
+// Art direction PR: the dynamic light map. RoomRenderer renders it at world
+// resolution (one fragment per world pixel) into a small SubViewport, then
+// the LightLayer multiplies that texture over the room (floor, north wall,
+// ground decals) with a CanvasItemMaterial in MUL blend mode, so the cost
+// does not grow with the window's scale. Compatibility renderer and WebGL 2
+// safe: one quad, a bounded uniform array, no screen reads.
 // lights[i] = (x, y, radius, energy) in canvas px; colors[i] = (r, g, b, squash)
 // where squash > 1 flattens the pool vertically (3/4 perspective).
 shader_type canvas_item;
-render_mode blend_mul, unshaded;
+render_mode unshaded;
 
 uniform vec4 ambient : source_color = vec4(1.0);
 uniform int light_count = 0;

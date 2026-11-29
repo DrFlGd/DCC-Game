@@ -337,8 +337,10 @@ func _test_renderer() -> void:
     shared.set_value("lighting", "off")
     renderer.sync_lighting_settings()
     renderer.lighting.build({"crawler": Vector2.ZERO})
-    check(not renderer.light_layer.visible and not renderer.glow_layer.visible and renderer.lighting.lights.is_empty(),
-        "Lighting off hides the light map and glow layers and removes every light")
+    check(not renderer.light_layer.visible and not renderer.glow_layer.visible and renderer.lighting.lights.is_empty()
+        and renderer.light_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+        "Lighting off hides the light map and glow layers, stops the light map viewport and removes every light")
+    check(renderer.light_viewport.size == Vector2i(576, 320), "the light map renders at world resolution (walls included)")
     shared.set_value("lighting", "full")
     renderer.sync_lighting_settings()
     check(renderer.light_layer.visible and renderer.glow_layer.visible, "Lighting full shows the light layers")

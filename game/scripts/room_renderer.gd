@@ -191,6 +191,9 @@ var lighting = Lighting.new()
 var floor_layer: Layer
 var _floor_signature := 0
 var light_layer: Layer
+## The world-resolution light map (LIGHT_SHADER on a quad) and its material.
+var light_viewport: SubViewport
+var light_material: ShaderMaterial
 var glow_layer: Layer
 var top_layer: Layer
 ## instance id / "player" -> {anim, t, pos, hp, facing, definition, phase}.
@@ -231,9 +234,25 @@ func _ensure_layers() -> void:
     floor_layer = _make_layer("FloorLayer", "floor")
     floor_layer.show_behind_parent = true
     light_layer = _make_layer("LightLayer", "light")
+    var multiply := CanvasItemMaterial.new()
+    multiply.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
+    light_layer.material = multiply
+    # The light map renders at world resolution (walls included) in its own
+    # viewport; LightLayer stretches it over the room.
+    light_viewport = SubViewport.new()
+    light_viewport.name = "LightMap"
+    light_viewport.size = Vector2i(int(ROOM.size.x + TILE * 2.0), int(ROOM.size.y + TILE * 2.0))
+    light_viewport.disable_3d = true
+    light_viewport.transparent_bg = false
+    light_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    var quad := ColorRect.new()
+    quad.size = Vector2(light_viewport.size)
     var mat := ShaderMaterial.new()
     mat.shader = LIGHT_SHADER
-    light_layer.material = mat
+    quad.material = mat
+    light_viewport.add_child(quad)
+    light_material = mat
+    add_child(light_viewport)
     glow_layer = _make_layer("GlowLayer", "glow")
     var add := CanvasItemMaterial.new()
     add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -2052,6 +2071,9 @@ func sync_lighting_settings() -> void:
     for layer in [light_layer, glow_layer]:
         if layer != null:
             layer.visible = lighting.enabled()
+    if light_viewport != null:
+        light_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if lighting.enabled() \
+            else SubViewport.UPDATE_DISABLED
 
 
 ## Gathers this frame's light sources and hands them to `lighting`, then the
@@ -2139,13 +2161,11 @@ func build_lights() -> void:
     ctx["features"] = _feature_lights(state, biome)
     ctx["feature_color"] = Biomes.light(biome)["color"]
     lighting.build(ctx)
-    var scale: float = float(layout.get("scale", 1.0))
-    var params: Dictionary = lighting.shader_params({"offset": Vector2(layout.get("offset", Vector2.ZERO))
-        + _frame_shake * scale, "scale": scale})
-    if light_layer != null and light_layer.material is ShaderMaterial:
-        var mat: ShaderMaterial = light_layer.material
+    # Light map texel (0, 0) is world (-16, -16): the wall ring's corner.
+    var params: Dictionary = lighting.shader_params({"offset": Vector2(TILE, TILE), "scale": 1.0})
+    if light_material != null:
         for key in params.keys():
-            mat.set_shader_parameter(key, params[key])
+            light_material.set_shader_parameter(key, params[key])
 
 
 ## Glowing dressing features of the room (cached per room).
@@ -2165,12 +2185,13 @@ func _feature_lights(state: Dictionary, biome: String) -> Array:
 
 ## The light map: one quad over the room, multiplied (LightLayer's shader).
 func _draw_light_map() -> void:
-    if not lighting.enabled():
+    if not lighting.enabled() or light_viewport == null:
         return
-    var offset: Vector2 = layout.get("offset", Vector2.ZERO)
     var scale: float = float(layout.get("scale", 1.0))
+    var offset: Vector2 = Vector2(layout.get("offset", Vector2.ZERO)) + _frame_shake * scale
     var top_left: Vector2 = offset + Vector2(-TILE, -TILE) * scale
-    _c.draw_rect(Rect2(top_left, Vector2(ROOM.size.x + TILE * 2.0, ROOM.size.y + TILE * 2.0) * scale), Color.WHITE)
+    _c.draw_texture_rect(light_viewport.get_texture(), Rect2(top_left,
+        Vector2(light_viewport.size) * scale), false)
 
 
 ## Additive glows (GlowLayer): stepped halos around light sources and the

@@ -5,6 +5,9 @@ extends RefCounted
 ## multipliers (only rarities that still have an eligible record) -> pick a record of
 ## that rarity weighted by its source weight x optional loot_weight.
 ## Records tagged NO_LOOT_TAG (shrine pacts, PR 4) are never candidates.
+## PR 6: a table's optional `rarity_flat` adds a flat weight per rarity on top
+## of curve x multiplier. The depth curve gives `sponsored` no weight, so only
+## tables with a flat sponsored weight (sponsor crates, the boss box) roll it.
 
 const NO_LOOT_TAG := "no_loot"
 
@@ -85,6 +88,7 @@ static func roll(db: Dictionary, table_id: String, seed_value: int, depth: int,
         int(rolls_value.get("min", 0)), int(rolls_value.get("max", 0)))
     var curve: Dictionary = rarity_weights(db, depth)
     var multipliers: Dictionary = table.get("rarity_multipliers", {})
+    var flat: Dictionary = table.get("rarity_flat", {})
     var order: Array = loot.get("rarity_order", [])
     var unique: bool = bool(table.get("unique", true))
     for _roll in range(rolls):
@@ -98,7 +102,8 @@ static func roll(db: Dictionary, table_id: String, seed_value: int, depth: int,
         var rarity_weight: Dictionary = {}
         for candidate in candidates:
             var rarity: String = String(candidate["rarity"])
-            rarity_weight[rarity] = float(curve.get(rarity, 0.0)) * float(multipliers.get(rarity, 1.0))
+            rarity_weight[rarity] = float(curve.get(rarity, 0.0)) * float(multipliers.get(rarity, 1.0)) \
+                + float(flat.get(rarity, 0.0))
         var rarity_options: Array = []
         var rarity_weights_list: Array = []
         for rarity in order:

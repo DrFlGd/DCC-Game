@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "_doc": "Gameplay rework PR 6: named synergies. One switches on while the crawler holds perks (passive items) that cover every tag in `requires`, each tag by a different perk; its `effects` then join the loadout like an owned record (CONTENT_RULES §9).",
+  "synergies": [
+    {
+      "id": "syn_powder_keg",
+      "name": "Powder Keg",
+      "requires": [
+        "projectile",
+        "explosive"
+      ],
+      "effects": [
+        "fx_syn_shot_blast"
+      ],
+      "description": "Explosive rounds: 35% of your shots burst for 2 damage around the target.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_pinball_wizard",
+      "name": "Pinball Wizard",
+      "requires": [
+        "ricochet",
+        "crit"
+      ],
+      "effects": [
+        "fx_syn_bounce_plus_1",
+        "fx_syn_bounce_crit"
+      ],
+      "description": "One more wall bounce and +1 crit face: angles are a skill.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_scorched_earth",
+      "name": "Scorched Earth",
+      "requires": [
+        "dodge",
+        "fire"
+      ],
+      "effects": [
+        "fx_syn_dodge_ignite"
+      ],
+      "description": "Every dodge sets enemies within 40px on fire.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_blender",
+      "name": "Blender",
+      "requires": [
+        "orbital",
+        "melee"
+      ],
+      "effects": [
+        "fx_syn_orbital_plus_1",
+        "fx_syn_orbital_damage_2"
+      ],
+      "description": "One more orbiting blade, and every blade cuts 2 harder.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_storm_front",
+      "name": "Storm Front",
+      "requires": [
+        "crit",
+        "chain"
+      ],
+      "effects": [
+        "fx_syn_chain_jumps_2"
+      ],
+      "description": "Chain lightning jumps 2 more times.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_prime_time",
+      "name": "Prime Time",
+      "requires": [
+        "crit",
+        "show"
+      ],
+      "effects": [
+        "fx_syn_crit_ratings"
+      ],
+      "description": "Critical hits feed the ratings meter directly.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_bloodbath",
+      "name": "Bloodbath",
+      "requires": [
+        "kill",
+        "defense"
+      ],
+      "effects": [
+        "fx_syn_kill_shield"
+      ],
+      "description": "Every kill grants a 3-point shield for 6s.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_fragmentation",
+      "name": "Fragmentation",
+      "requires": [
+        "kill",
+        "explosive"
+      ],
+      "effects": [
+        "fx_syn_blast_shards"
+      ],
+      "description": "Every kill throws 4 shrapnel shards.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_mirror_ball",
+      "name": "Mirror Ball",
+      "requires": [
+        "melee",
+        "defense"
+      ],
+      "effects": [
+        "fx_syn_reflect_double"
+      ],
+      "description": "Your melee swings bat enemy bullets back; with Return Policy too they hit twice as hard.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_golden_parachute",
+      "name": "Golden Parachute",
+      "requires": [
+        "show",
+        "economy"
+      ],
+      "effects": [
+        "fx_syn_kill_cash"
+      ],
+      "description": "Kills have a 25% chance to pay 2 credits.",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_fireworks_finale",
+      "name": "Fireworks Finale",
+      "requires": [
+        "projectile",
+        "explosive",
+        "show"
+      ],
+      "effects": [
+        "fx_syn_kill_time"
+      ],
+      "description": "The show runs long: kills add a second to the clock (4s internal cooldown).",
+      "adaptation_type": "original"
+    },
+    {
+      "id": "syn_hit_and_run",
+      "name": "Hit and Run",
+      "requires": [
+        "dodge",
+        "projectile"
+      ],
+      "effects": [
+        "fx_syn_dodge_rapid"
+      ],
+      "description": "After every dodge you fire twice as fast for 1.5s.",
+      "adaptation_type": "original"
+    }
+  ]
+}

@@ -180,7 +180,9 @@ signal doors_unlocked(room_id: int, reason: String)
 
 ## The player gained `amount` XP; `total` is the new cumulative XP.
 signal xp_gained(amount: int, total: int)
-## The player reached `level`; `pending_points` ability points are unspent.
+## The player reached `level`. Gameplay rework PR 6: `pending_points` is the
+## number of perk picks waiting (one per level gained); the abilities already
+## rose under the hood (RunState.auto_stat_growth).
 signal level_up(level: int, pending_points: int)
 ## Ability scores changed (level-up allocation, future items/curses).
 signal stats_changed(scores: Dictionary)
@@ -217,6 +219,18 @@ signal skill_learned(skill_id: String, rank: int)
 ## The crawler used active skill `skill_id` at `rank`: stamina was spent, its
 ## on_use effects already ran and its cooldown started (2F, SkillSystem).
 signal skill_used(skill_id: String, rank: int)
+
+# --- Builds (gameplay rework PR 6) ---------------------------------------------
+
+## Synergy `synergy_id` (data/content/synergies.json) switched on: the perks
+## the crawler holds now cover every tag it requires. ItemSystem emits it
+## after recomputing passives; the HUD shows a banner.
+signal synergy_activated(synergy_id: String)
+## Synergy `synergy_id` switched off (a perk that covered one of its tags left).
+signal synergy_deactivated(synergy_id: String)
+## A level-up card was taken: `kind` is "perk", "stats" or "skill", `id` the
+## perk or skill id ("" for a stat package). Emitted by Game.
+signal perk_chosen(kind: String, id: String)
 
 # --- Companion prototype (Wave 3E, companion.gd) -------------------------------
 

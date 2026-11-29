@@ -462,7 +462,9 @@ func _draw_stamina_bar(origin: Vector2) -> void:
 
 
 ## Wave 3E: a small companion HP pip right of the stamina bar (amber bar,
-## STAY marker, DOWN with the revive progress while downed).
+## STAY marker, DOWN with the revive progress while downed). Royal cat
+## rework: an untargetable companion has no HP to show, so its pip is a
+## violet charge bar (the next missile) labelled CAT.
 func _draw_companion_pip(origin: Vector2) -> void:
     if companion == null:
         return
@@ -471,6 +473,12 @@ func _draw_companion_pip(origin: Vector2) -> void:
         return
     var width := 24.0
     canvas.draw_rect(Rect2(origin - Vector2(1, 1), Vector2(width + 2, 5)), Color("#0b0f16"))
+    if not bool(info.get("targetable", true)):
+        var charge: float = clampf(float(info.get("charge", 1.0)), 0.0, 1.0)
+        canvas.draw_rect(Rect2(origin, Vector2(width * charge, 3)),
+            Color("#d23b9a") if charge >= 1.0 else Color("#7a2a8c"))
+        _text("CAT", origin + Vector2(width + 3, 4), 6, Color("#ff86c8"))
+        return
     if String(info["state"]) == "downed":
         canvas.draw_rect(Rect2(origin, Vector2(width * float(info["revive"]), 3)), Color("#ffe08a"))
         _text("DOWN", origin + Vector2(width + 3, 4), 6, Color("#ff8a7a"))

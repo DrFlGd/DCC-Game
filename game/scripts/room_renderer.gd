@@ -145,6 +145,11 @@ const PLAYER_SHOT_TRAIL := Color(1.0, 0.55, 0.15, 0.55)
 const ENEMY_SHOT_RIM := Color("#16040f")
 const ENEMY_SHOT_BODY := Color("#ff3fa0")
 const ENEMY_SHOT_CORE := Color("#ffd2ec")
+## Royal cat magic missiles: smaller than enemy shots, no dark rim, a violet
+## streak, a pink glow and a pale core, so they never read as incoming fire.
+const MISSILE_TRAIL := Color(0.48, 0.16, 0.55, 0.75)
+const MISSILE_GLOW := Color(1.0, 0.53, 0.78, 0.6)
+const MISSILE_CORE := Color("#f6f2ea")
 const LOW_HP_COLOR := Color(0.85, 0.05, 0.08)
 ## PR 6 perk visuals.
 const SHARD_CORE := Color("#8ff7ff")
@@ -892,7 +897,9 @@ func _draw_actors() -> void:
     for foe in state.get("enemies", []):
         sorted.append([_ground_of(foe).y, _draw_enemy_body.bind(foe)])
     if combat.get("companion") != null and combat.companion.is_spawned():
-        sorted.append([combat.companion.position().y + 4.0, _draw_companion])
+        var companion_y: float = combat.companion.sort_y() if combat.companion.has_method("sort_y") \
+            else combat.companion.position().y + 4.0
+        sorted.append([companion_y, _draw_companion])
     sorted.append([player.world_position.y + 24.0 * FOOT, _draw_crawler])
     for piece in wall_pieces(links):
         sorted.append([float(piece["key"]), _draw_wall_piece.bind(piece, links)])
@@ -1784,6 +1791,15 @@ func _draw_projectiles() -> void:
             _c.draw_circle(point, 1.8 * size, PLAYER_SHOT_CORE)
             if int(projectile.get("bounces", 0)) > 0 or float(projectile.get("homing", 0.0)) > 0.0:
                 _c.draw_arc(point, 3.0 * size + 1.5, 0.0, TAU, 10, RICOCHET_RIM, 1.0)
+        elif projectile["owner"] == "companion":
+            # Royal cat: a small homing magic missile with a fading streak.
+            if velocity.length_squared() > 1.0:
+                var back: Vector2 = velocity.normalized()
+                for k in range(3):
+                    _c.draw_circle(point - back * (3.0 + 2.5 * k), 1.6 - 0.4 * k,
+                        Color(MISSILE_TRAIL, MISSILE_TRAIL.a * (1.0 - 0.3 * k)))
+            _c.draw_circle(point, 2.6, MISSILE_GLOW)
+            _c.draw_circle(point, 1.2, MISSILE_CORE)
         elif projectile.has("style"):
             # PR 7: boss bullets (bosses.json styles) and copycat shots.
             BossRender.draw_bullet(_c, projectile, BossBrain.defaults(catalogue).get("styles", {}))
@@ -1833,6 +1849,15 @@ func _draw_perk_fx() -> void:
                 _c.draw_line(mid, to, Color(1, 1, 1, (1.0 - t) * strength), 1.0)
             "reflect":
                 _c.draw_arc(at, 4.0 + 6.0 * t, 0.0, TAU, 16, Color(1.0, 0.5, 0.85, (1.0 - t) * strength), 1.5)
+            "cast":
+                # Royal cat cast flash: a pink ring and a four-point twinkle.
+                _c.draw_arc(at, 2.0 + radius * t, 0.0, TAU, 12, Color(MISSILE_GLOW, (1.0 - t) * strength), 1.0)
+                var arm: float = (1.0 - t) * 4.0
+                _c.draw_line(at - Vector2(arm, 0), at + Vector2(arm, 0), Color(MISSILE_CORE, (1.0 - t) * strength), 1.0)
+                _c.draw_line(at - Vector2(0, arm), at + Vector2(0, arm), Color(MISSILE_CORE, (1.0 - t) * strength), 1.0)
+            "missile_hit":
+                _c.draw_circle(at, radius * (0.5 + 0.5 * t), Color(MISSILE_TRAIL, 0.5 * (1.0 - t) * strength))
+                _c.draw_arc(at, radius * (0.6 + 0.6 * t), 0.0, TAU, 12, Color(MISSILE_GLOW, (1.0 - t) * strength), 1.0)
 
 
 ## PR 3: hit sparks (short streaks) and spent casings (small brass bits).

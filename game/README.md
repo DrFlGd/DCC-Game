@@ -28,7 +28,7 @@ The game is a playable six-floor slice built in Waves 1–3 of the [full-game pl
 | Arrows / Tab, Enter, Esc on menus | D-pad or left stick, A, B | `ui_*` (A / B added in `project.godot`) | Move between and press buttons on every screen; B backs out (settings, controls, pause pages, map, shrine dialog) |
 | Settings → Remap controls… | — | — | Rebind any gameplay action per device; **Reset to defaults** restores `project.godot` |
 | F9 (prototype debug) | — | `debug_level_up` | Award XP up to the next level (auto stat growth and one card pick) so you can test the level-up cards immediately |
-| F8 (prototype debug) | — | `debug_toggle_companion` | Turn the companion prototype on / off for this session (spawns it beside you mid-run; see [Companion](#companion-prototype)) |
+| F8 (prototype debug) | — | `debug_toggle_companion` | Turn the companion on / off for this session (spawns it beside you mid-run; see [Companions](#companions)) |
 | Arrows / mouse in the level-up cards | D-pad or left stick, A | — | Move between the three cards and pick one; the **Reroll** button under them redraws once per level for credits |
 | R | — | `restart_seed` | Restart using same seed (during a run or on the run summary) |
 | N | — | `new_seed` | Restart using a new seed (during a run or on the run summary) |
@@ -39,7 +39,7 @@ The game is a playable six-floor slice built in Waves 1–3 of the [full-game pl
 | C | X | `use_consumable` | Use the consumable slot |
 | M | Back / Select | `map` | Open / close the full floor map (the world freezes; Esc or B also closes it) |
 | 1 / 2, mouse | D-pad / A | — | Pick a shrine option; Esc or B walks away without using it |
-| Hold E 0.4 s (no prompt showing) | Hold A | `interact` | Companion prototype only: toggle the hound between **stay** and **follow** |
+| Hold E 0.4 s (no prompt showing) | Hold A | `interact` | Companion: Hound only: toggle the hound between **stay** and **follow** |
 
 Gameplay code reads **Input Map actions** (Project → Project Settings → Input Map), never raw keycodes, so bindings can be changed without touching scripts. Movement uses physical key positions (WASD works on any layout). Gameplay rework PR 6 trimmed the gameplay set to these eleven: move, aim, `fire`, `melee`, `dodge`, `ability_1`, `ability_2`, `interact`, `use_consumable`, `pause` and `map` (the ability actions are polled with a press-edge latch so the LT axis fires once per pull). `use_item`, `swap_weapon` and `next_consumable` were removed and `use_skill_1/2` became `ability_1/2`; saved bindings from older versions are migrated (see [Remapping](#input-and-accessibility)). Free gamepad inputs: Y, L3, R3 and the D-pad (menus only). `tests/inventory_test.gd` and `tests/skills_test.gd` fail if two gameplay actions share a key, button or axis direction; the controls screen keeps that rule at runtime. The table shows the defaults: the HUD slot keys, menus and prompts show the *live* bindings of the device you used last.
 
@@ -59,7 +59,7 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 - HUD with HP, the m:ss clock, the ratings row and the challenge strip (`FLOOR d/6`), door labels for clear bonuses and paused rooms, and restart handling.
 - **Six-floor run loop:** title screen (random or typed seed), per-depth room counts and fresh clock starting times, between-floor intermission, victory on floor 6, run summary for every outcome, abandon from pause, and persisted settings.
 - Omnidirectional aim (mouse or right stick); weapon-pattern melee and ranged attacks; data-driven enemy AI; enemy health/state maintained across revisits.
-- 29 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
+- 34 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
 - **Release pipeline (Wave 3D):** Linux / Windows / macOS export presets, `config/version` plus a build stamp shown on the title screen, a tag-driven export workflow. See [Builds and versions](#builds-and-versions).
 - **16×16 dungeon sampler stone floors, masonry, torches, side edges, double-leaf doors and prop sprites**, completed by generated placeholder south walls, corners, thresholds and door states (Wave 3B).
 - **Biomes by depth (Wave 3B):** stone crypt (floors 1–2), fungal cavern (3–4, spore clouds and luminous puddles), guild interiors for every guild hall; flooded catacombs, maintenance tunnels and bone foundry render as tinted crypt art until their art lands. See [Biomes](#biomes).
@@ -99,18 +99,39 @@ Wave 2F puts `data/content/skills.json` (Wave 1B) into play. Design: [COMBAT_AND
 - **Config keys** (`data/prototype_rules.json` `skills`): `points_per_level` (0 since PR 6), `slots` (2), `int_magnitude_per_mod` (0.1), `dashes` (skill id → `{distance, duration, recovery}`).
 - **For other systems.** `SkillSystem.describe()` is the menu / HUD view model; `SkillSystem.rank_of(id)`, `cooldown_left(id)`, `reduce_cooldowns(seconds)`; `EffectRunner.fire_skill(combat, id, rank, trigger)` runs one skill's effects; `Loadout.skill_magnitude_mult()` is the INT factor.
 
-## Companion (prototype)
+## Companions
 
-Wave 3E adds one follower, the **Scrap Hound** (`cmp_scrap_hound` in `data/companions.json`), behind a flag. Design: [COMBAT_AND_RPG.md §13](../docs/design/COMBAT_AND_RPG.md#13-companions--d-10). It is **off by default**: `companion.enabled` in `data/prototype_rules.json` is `false`, so the default game and the determinism fixtures never see it.
+<a id="companion-prototype"></a>Every run has a follower, chosen with the **Companion** setting (Settings, from the title screen or the pause menu): **Cat** (the default), **Off** or **Hound**. Like the floor clock, the choice is read at each run start (`Settings.companion` → `RunState.start_run` → `RunState.companion_mode` / `companion_id`), so a change made mid-run applies from the next run. Design background: [COMBAT_AND_RPG.md §13](../docs/design/COMBAT_AND_RPG.md#13-companions--d-10).
 
-- **Turning it on.** Set `companion.enabled` to `true`, or press **F8** (`debug_toggle_companion`, a keyboard-only developer action) during a run: the hound appears beside you, and the choice holds for the rest of the session (F8 again removes it).
+### Her Royal Purrness (the royal cat, default)
+
+`cmp_royal_cat` in `data/companions.json` (`behaviour: "caster"`), sprite `assets/characters/royal_cat/` ([STYLE_GUIDE](../docs/art/STYLE_GUIDE.md#the-crawler-and-the-cat)).
+
+- **Follow and perch.** She trots after you and settles within 18 px (`follow_distance`), at 1.4 x speed when she has fallen behind; beyond 150 px (`leash_distance`) or stuck for 1 s she reappears beside you, and she appears beside you on every room entry. After you stand still for 0.8 s (`perch.delay`) she hops onto your right shoulder (drawn just in front of you, `perch.height` 9 px up) and hops down the moment you move.
+- **Magic missile.** Every **2.0 s** (`attacks[0].cooldown`, counted from the start of a cast) she casts at the **nearest visible enemy**: alive, awake (not in its room-entry pause), not roaring, within **150 px** (`range`) of her and in line of sight; ties go to room order. The cast pose lasts 0.25 s (`wind_up`), then the missile leaves from her head (her shoulder while perched) with a pink cast flash. It flies at 170 px/s (`missile_speed`), homes at 7 rad/s (`turn_rate`), lives 1.6 s (`missile_ttl`), re-homes on the nearest enemy if its target dies, and fizzles on an obstacle. A hit deals **1–2** (`damage_min`..`damage_max`) **+ floor(0.5 x (depth − 1))** (`damage_per_depth`): 1–2 on floors 1–2, 2–3 on 3–4, 3–4 on 5–6, as `arcane` damage, with a magenta hit spark. `max_targets` (1) is how many enemies one volley hits (one missile each, nearest first). After a room entry she waits `first_delay` (1.0 s) before her first cast. No enemy in sight: no cast.
+- **Damage path.** Missiles are Combat projectiles with owner `"companion"` (`Combat.spawn_companion_missile`); a hit calls `Companion.missile_hit()`, which rolls the damage with the companion's own RNG and deals it through `Combat.apply_damage()` with source `"companion"`: XP and credits go to you, your item `on_hit` / `on_kill` effects do not fire, there is no hit-stop. Her damage is counted in the `companion_damage` telemetry key (and in `damage_dealt`), her kills in `companion_kills`. Orbiting blades and reflect swings ignore her missiles; enemy bullets are unaffected by them.
+- **Safety: not targetable** (`targetable: false`). Of the two options (enemies never target her, or she cannot be downed) the framework made "not targetable" the simpler one and it gives both: `Companion.add_to_world()` reports no targetable companion, so enemies never retarget to her; `is_hittable()` is false, so bullets pass through her and `Combat.hit_companion()` does nothing; `take_damage()` ignores every hit, so she is never downed. No HP bar, no revive. The HUD pip right of the stamina bar is a violet **CAT** charge bar (bright magenta when the next missile is ready).
+- **Not commandable** (`commandable: false`): holding E never toggles stay.
+- **Announcer.** Original lines in `lines`: `spawned` (run start), `floor` (floors 2+), `kill` (her first kill of each floor).
+- **Balance.** Her numbers are deliberately low: at full uptime (every volley landing) she deals about 7 % of a normal room's HP at the bot's pace on floors 1–2 and up to 15 % on floors 5–6. `tests/balance_test.gd` keeps that under 20 % (`CAT_ROOM_SHARE_MAX`); the existing bands are unchanged.
+- **Determinism.** Her damage rolls and announcer picks use the companion RNG (seeded `seed ^ depth` at each floor start); she never draws from `RunState.rng`. Target choice and homing use no RNG. `tests/determinism_test.gd` pins its seed 424242 fixtures with the companion **off**, checks that a cat-on run start gives the same floor and scripted trace, and replays a cat-on fight twice to the same frame-by-frame trace.
+
+### Scrap Hound (prototype, Companion: Hound)
+
+Wave 3E's follower (`cmp_scrap_hound`, `behaviour: "melee"`, the default behaviour), kept as data and picked with **Hound**.
+
 - **Behaviour.** It follows within 28 px, picks the enemy you hit last (else the enemy nearest to it) within 160 px of you, and bites on its own 0.9 s cooldown after a 0.15 s wind-up. Kills give you the XP and credits. Your item `on_hit` / `on_kill` effects do **not** fire on its kills. It teleports beside you on every room entry, when more than 170 px away, or when stuck for 1.5 s.
 - **Danger.** Non-boss melee, dash and area enemies may switch to it when it is within 64 px of them and closer than you (30 %, re-checked each second). Enemy bullets hit it too. At 0 HP it is **downed**: stand within 24 px of it for 2 s to revive it at 50 % HP. It also gets up on its own after 25 s, and at full HP at each floor start.
 - **Command.** Hold **E** for 0.4 s with no interaction prompt showing to make it **stay**: it holds its spot and only bites what is in reach. Hold E again to make it follow. Entering a room resets it to follow.
 - **Buff.** While it is up, your pickup radius is +1 px (`crawler_buffs`).
 - **HUD.** An amber HP pip right of the stamina bar, labelled PAL (or STAY, or DOWN with the revive progress).
-- **Config keys** (`data/prototype_rules.json` `companion`): `enabled` (false), `id`, `retarget_chance` (0.3), `retarget_radius` (64), `retarget_interval` (1.0 s), `command_hold_seconds` (0.4). Per-companion stats, the bite, revive rules and announcer lines live in `data/companions.json`.
-- **Code.** `scripts/companion.gd` (the node: rolls, damage, revive, signals, drawing), `scripts/companion_ai.gd` (pure AI), `scripts/companions.gd` (loader and validator). Enemies retarget in `enemy_system.gd` (`update_companion_target`), and `Combat.hit_companion()` handles hits on it. The companion has its own RNG, seeded from `seed ^ depth`, so it never changes the run's dice. It sends `Events.companion_spawned`, `companion_downed`, `companion_revived` and `companion_killed_enemy`, and counts kills in the `companion_kills` telemetry key.
+
+### Shared
+
+- **F8** (`debug_toggle_companion`, a keyboard-only developer action) flips the companion for the session: with Cat or Hound it removes it, with Off it brings the cat. The choice holds into later runs of the session.
+- **Config keys** (`data/prototype_rules.json` `companion`): `enabled` (true; a master switch: false hides every companion whatever the setting), `default_mode` ("cat", used when no mode is passed), `modes` (setting → companions.json id: `cat` → `cmp_royal_cat`, `hound` → `cmp_scrap_hound`), `retarget_chance` (0.3), `retarget_radius` (64), `retarget_interval` (1.0 s), `command_hold_seconds` (0.4). Per-companion stats, attacks, perch, revive rules and announcer lines live in `data/companions.json` (every key is documented in `scripts/companions.gd`; `_doc` strings in the JSON explain the cat's numbers).
+- **Code.** `scripts/companion.gd` (the node: rolls, damage, missiles, revive, signals, drawing), `scripts/companion_ai.gd` (pure AI: `step()` for biters, `step_caster()` / `missile_targets()` for the cat), `scripts/companions.gd` (loader and validator). Enemies retarget in `enemy_system.gd` (`update_companion_target`), `Combat.hit_companion()` handles hits on a targetable companion, `Combat.spawn_companion_missile()` and `_step_companion_missile()` fly the cat's missiles. The companion has its own RNG, seeded from `seed ^ depth`, so it never changes the run's dice. It sends `Events.companion_spawned`, `companion_downed`, `companion_revived` and `companion_killed_enemy`.
+- **Tests.** `tests/royal_cat_test.gd` (the cat: data, setting and off switch, sheets, follow and perch, cooldown, nearest target, hits, kills, never targeted or downed) and `tests/companion_test.gd` (the hound).
 
 ## Input and accessibility
 
@@ -248,7 +269,7 @@ Offers are built by the pure module [`scripts/content/perk_offers.gd`](scripts/c
 
 `Game` (`scripts/game.gd`) is a state machine: `TITLE → RUNNING ⇄ PAUSED / LEVEL_UP → INTERMISSION → RUNNING (next floor) … → SUMMARY → TITLE or RUNNING`. Every change emits `Events.game_state_changed(previous, current)` with the state names. The screens are code-built `CanvasLayer`s in `scripts/ui/` (`title_screen.gd`, `intermission_screen.gd`, `summary_screen.gd`, `settings_screen.gd`, sharing `screen_base.gd`); they only emit requests, and `Game` acts on them. Simulation and the run clock (`run_time_seconds`) only advance in `RUNNING`.
 
-**Settings** (`scripts/core/settings.gd`, a plain `RefCounted` with one shared instance, `Settings.shared()`) hold the window resolution preset, fullscreen, master, music and effects volumes (applied to the audio buses by `scripts/audio.gd`), damage numbers on/off, screen-shake intensity, the Wave 3C accessibility keys, the floor clock mode (`clock_mode`: `realtime` or `per_room`, read at each run start) and remapped controls (see [Input and accessibility](#input-and-accessibility)). They are loaded and the window settings applied at startup, saved to `user://settings.cfg` on every change, and announced with `Events.settings_changed(values)`. `--script` test runs use `user://settings_test.cfg` instead.
+**Settings** (`scripts/core/settings.gd`, a plain `RefCounted` with one shared instance, `Settings.shared()`) hold the window resolution preset, fullscreen, master, music and effects volumes (applied to the audio buses by `scripts/audio.gd`), damage numbers on/off, screen-shake intensity, the Wave 3C accessibility keys, the floor clock mode (`clock_mode`: `realtime` or `per_room`, read at each run start), the run companion (`companion`: `cat`, `off` or `hound`, read at each run start; see [Companions](#companions)) and remapped controls (see [Input and accessibility](#input-and-accessibility)). They are loaded and the window settings applied at startup, saved to `user://settings.cfg` on every change, and announced with `Events.settings_changed(values)`. `--script` test runs use `user://settings_test.cfg` instead.
 
 ## Editing the clock and floor
 

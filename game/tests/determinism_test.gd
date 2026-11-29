@@ -75,6 +75,14 @@ const SEED := 424242
 ## The second PR 8 tuning pass (the Armored Brute at 520 HP) changed the boss
 ## room's entry, so ENCOUNTERS moved once more (first pass:
 ## 5d933eb871ffdf22ca529bd49a27a978); everything else is byte-identical.
+## Royal cat rework: the cat is on by default (Companion setting "cat"), so
+## every fixture probe here pins the companion OFF (start_run(SEED, "", "off"))
+## and stays independent of the cat's tuning. No fixture changed: the cat
+## never draws from RunState.rng (her missiles roll with her own RNG, seeded
+## seed ^ depth), and a cat-on run start gives the same floor and the same
+## scripted trace (checked below). Her own behaviour is pinned by a separate
+## probe: the same seed and inputs played twice with the cat on give the same
+## frame-by-frame trace (missiles, enemy HP, crawler HP).
 const SIGNATURE_MD5 := "9e39cf68170c76fa58a8e6cfadb21eb6"
 const GEOMETRY_MD5 := "8bb43307fddc691e01240be6c8b92b91"
 const OBSTACLES_MD5 := "9d67b6af26d1bdff69fe234de0d7fb08"
@@ -106,7 +114,7 @@ func _run() -> void:
     get_root().get_node("Events").message.connect(_on_message)
     var game = load("res://scenes/Main.tscn").instantiate()
     get_root().add_child(game)
-    game.start_run(SEED)
+    game.start_run(SEED, "", "off")
     var rooms: Array = run_state.floor["rooms"]
     var signature: String = Generator.signature(rooms)
     check(signature.md5_text() == SIGNATURE_MD5, "floor signature matches the fixture: "
@@ -158,18 +166,36 @@ func _run() -> void:
         % "\n".join(first).md5_text() + "\n".join(first))
     var second: PackedStringArray = _combat_trace(game, run_state)
     check(first == second, "restarting the same seed replays the identical trace")
+    # The cat on: same floor, same scripted trace (she never touches RunState.rng).
+    var with_cat: PackedStringArray = _combat_trace(game, run_state, "cat")
+    check(game.companion != null and game.companion.companion_id == "cmp_royal_cat",
+        "the cat probe runs with the royal cat")
+    check(Generator.signature(run_state.floor["rooms"]).md5_text() == SIGNATURE_MD5,
+        "a cat-on run start lays out the same floor")
+    check(with_cat == first, "a cat-on run replays the fixture trace")
+    var cat_a: PackedStringArray = _cat_trace(game, run_state)
+    var cat_b: PackedStringArray = _cat_trace(game, run_state)
+    var differs: int = -1
+    for i in range(mini(cat_a.size(), cat_b.size())):
+        if cat_a[i] != cat_b[i]:
+            differs = i
+            break
+    check(cat_a.size() > 0 and cat_a == cat_b, "the same seed and inputs with the cat give the same cat trace"
+        + ("" if differs < 0 else " (first difference, line %d:\n%s\n%s)" % [differs, cat_a[differs], cat_b[differs]]))
+    check(cat_a.size() > 0 and cat_a[-1].begins_with("missiles ") and not cat_a[-1].begins_with("missiles 0 "),
+        "the cat trace includes missiles (%s)" % (cat_a[-1] if cat_a.size() > 0 else "<empty>"))
 
     game.queue_free()
     if failures == 0:
-        print("PASS: seed 424242 floor, geometry, obstacles, encounters and combat trace match fixtures")
+        print("PASS: seed 424242 floor, geometry, obstacles, encounters and combat trace match fixtures; cat trace replays")
     quit(1 if failures > 0 else 0)
 
 
 ## Same probe as the capture script run against main.gd: enter the first
 ## normal neighbour of the start room, kill everything with fixed attack
 ## numbers, then take enemy hits until death.
-func _combat_trace(game, run_state: Node) -> PackedStringArray:
-    game.start_run(SEED)
+func _combat_trace(game, run_state: Node, companion: String = "off") -> PackedStringArray:
+    game.start_run(SEED, "", companion)
     var rooms: Array = run_state.floor["rooms"]
     var trace: PackedStringArray = []
     var start: Dictionary = rooms[0]
@@ -193,4 +219,36 @@ func _combat_trace(game, run_state: Node) -> PackedStringArray:
         game.player.invulnerability = 0.0
         game.combat.hit_player(4, 6, 1)
         trace.append("%d %s %s" % [run_state.hp, run_state.outcome, last_message])
+    return trace
+
+
+## Royal cat probe: seed 424242 with the cat, the crawler steps into the first
+## normal neighbour and stands still (i-frames held) while the room plays for
+## 8 s of whole Game frames. One line per 0.25 s: the cat's position, missiles
+## fired, damage dealt, each enemy's HP, the crawler's HP; the last line sums
+## up the missiles and companion_damage.
+func _cat_trace(game, run_state: Node) -> PackedStringArray:
+    game.start_run(SEED, "", "cat")
+    # Hit-stop deliberately survives room changes (fx.gd), so a freeze left by
+    # the previous probe's death would shift these frames: start from none.
+    game.combat.hitstop = 0.0
+    var rooms: Array = run_state.floor["rooms"]
+    var start: Dictionary = rooms[0]
+    for direction in ["N", "E", "S", "W"]:
+        if start["neighbors"].has(direction) and \
+                rooms[int(start["neighbors"][direction])]["kind"] == "normal":
+            game._enter_neighbor(direction)
+            break
+    var trace: PackedStringArray = []
+    for frame in range(480):
+        game.player.invulnerability = 1.0
+        game._physics_process(1.0 / 60.0)
+        if frame % 15 == 14:
+            var hps: PackedStringArray = []
+            for foe in run_state.current_room().get("enemies", []):
+                hps.append("%s:%d" % [foe["instance_id"], int(foe["hp"])])
+            trace.append("%s %d %d | %s | %d" % [str(game.companion.position()),
+                game.companion.missiles_fired, game.companion.damage_dealt, ",".join(hps), run_state.hp])
+    trace.append("missiles %d damage %d" % [game.companion.missiles_fired,
+        int(run_state.telemetry.get("companion_damage", 0))])
     return trace

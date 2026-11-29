@@ -36,6 +36,11 @@ extends Node
 ## by `bosses` (boss_runtime.gd over boss_brain.gd) instead of
 ## Enemies.step(); elite behaviour modifiers run in `elites`
 ## (elite_behaviours.gd): both hook into the damage pipeline here.
+## Royal cat rework: the caster companion's magic missiles are projectiles
+## with owner "companion" (spawn_companion_missile): they home on their
+## target, never touch RunState.rng (the Companion node rolls their damage
+## with its own RNG in missile_hit()), never hit the crawler and fizzle on
+## obstacles without breaking props.
 const Contents = preload("res://scripts/room_contents.gd")
 const Enemies = preload("res://scripts/enemy_system.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
@@ -76,7 +81,11 @@ const ENVIRONMENT_SOURCES := ["env:", "trap:", "hazard:"]
 ## target, how long perk effects stay drawn, shard and reflect numbers.
 const HOMING_DELAY := 0.2
 const HOMING_RANGE := 200.0
-const PERK_FX_SECONDS := {"blast": 0.3, "bolt": 0.18, "fire": 0.35, "reflect": 0.2}
+const PERK_FX_SECONDS := {"blast": 0.3, "bolt": 0.18, "fire": 0.35, "reflect": 0.2,
+    "cast": 0.22, "missile_hit": 0.2}
+## Royal cat missiles: seconds before they start to home, hit radius slack.
+const MISSILE_HOMING_DELAY := 0.05
+const MISSILE_HIT_SLOP := 3.0
 const SHARD_RADIUS := 1.6
 const REFLECT_SPEED := 340.0
 ## Single shots per Closing Argument crit (every Nth single shot).
@@ -85,8 +94,10 @@ const SINGLE_SHOT_CRIT_EVERY := 3
 const PUDDLE_COLORS := {"poisoned": Color("#9bd34a"), "burning": Color("#ff7a2e"),
     "slowed": Color("#4fa3ff")}
 
-## Live projectiles: {pos, velocity, ttl, owner ("player"/"enemy"), die, bonus,
-## attack_bonus, source, mult}. Cleared on every room transition.
+## Live projectiles: {pos, velocity, ttl, owner ("player"/"enemy"/"companion"),
+## die, bonus, attack_bonus, source, mult}; companion missiles carry
+## {target_id, speed, turn_rate, attack} instead of dice. Cleared on every
+## room transition.
 var projectiles: Array[Dictionary] = []
 ## Live ground hazards of the current room (hazards.gd entry shape: pos, radius,
 ## telegraph_remaining, damage, duration, source, kind, ...). Shared by grace
@@ -852,6 +863,11 @@ func update_projectiles(delta: float) -> void:
         if i >= projectiles.size():
             continue
         var bullet: Dictionary = projectiles[i]
+        if String(bullet["owner"]) == "companion":
+            if _step_companion_missile(bullet, delta, obstacles) and i < projectiles.size() \
+                    and is_same(projectiles[i], bullet):
+                projectiles.remove_at(i)
+            continue
         var previous: Vector2 = bullet["pos"]
         if String(bullet["owner"]) == "player":
             _steer(bullet, delta)
@@ -923,6 +939,72 @@ func update_projectiles(delta: float) -> void:
             collided = true
         if collided and i < projectiles.size() and is_same(projectiles[i], bullet):
             projectiles.remove_at(i)
+
+
+# --- Royal cat: companion magic missiles ------------------------------------------
+
+## A homing magic missile from the caster companion at `origin` toward the
+## enemy dictionary `target`, with the companions.json missile `attack`
+## (missile_speed, turn_rate, missile_ttl). Returns the projectile.
+func spawn_companion_missile(origin: Vector2, target: Dictionary, attack: Dictionary) -> Dictionary:
+    var aim: Vector2 = Vector2(target["pos"]) - origin
+    aim = aim.normalized() if aim.length_squared() > 0.0001 else Vector2.RIGHT
+    var speed: float = float(attack.get("missile_speed", 170.0))
+    var missile := {"pos": origin, "velocity": aim * speed, "ttl": float(attack.get("missile_ttl", 1.6)),
+        "owner": "companion", "source": "companion", "target_id": String(target["instance_id"]),
+        "speed": speed, "turn_rate": float(attack.get("turn_rate", 7.0)), "attack": attack,
+        "age": 0.0, "travelled": 0.0, "hit": {}}
+    projectiles.append(missile)
+    Events.projectile_fired.emit("companion", missile)
+    return missile
+
+
+## One step of a companion missile; true when it is spent. It homes on its
+## target (or, once that is gone, the nearest live awake enemy), fizzles on
+## an obstacle or when its ttl runs out, and hands a hit to
+## Companion.missile_hit(), which rolls the damage with its own RNG.
+func _step_companion_missile(missile: Dictionary, delta: float, obstacles: Dictionary) -> bool:
+    missile["age"] = float(missile["age"]) + delta
+    missile["ttl"] = float(missile["ttl"]) - delta
+    var at: Vector2 = missile["pos"]
+    var target: Dictionary = {}
+    for foe in enemies():
+        if String(foe["instance_id"]) == String(missile["target_id"]) and int(foe["hp"]) > 0:
+            target = foe
+            break
+    if target.is_empty():
+        var best := INF
+        for foe in enemies():
+            if int(foe["hp"]) <= 0 or float(foe.get("dormant", 0.0)) > 0.0:
+                continue
+            var distance: float = at.distance_to(Vector2(foe["pos"]))
+            if distance < best and distance <= HOMING_RANGE:
+                best = distance
+                target = foe
+        if not target.is_empty():
+            missile["target_id"] = String(target["instance_id"])
+    var velocity: Vector2 = missile["velocity"]
+    if not target.is_empty() and float(missile["age"]) >= MISSILE_HOMING_DELAY:
+        var wanted: float = velocity.angle_to(Vector2(target["pos"]) - at)
+        var turn: float = float(missile["turn_rate"]) * delta
+        velocity = velocity.rotated(clampf(wanted, -turn, turn))
+        missile["velocity"] = velocity
+    var next: Vector2 = at + velocity * delta
+    missile["pos"] = next
+    missile["travelled"] = float(missile["travelled"]) + velocity.length() * delta
+    if float(missile["ttl"]) <= 0.0:
+        return true
+    if not Contents.can_occupy(next, PROJECTILE_RADIUS, obstacles):
+        fx.sparks(at, -velocity.normalized(), Color("#d23b9a"), 3, int(at.x * 5.0 + at.y * 11.0))
+        return true
+    for foe in enemies():
+        if int(foe["hp"]) <= 0:
+            continue
+        if next.distance_to(Vector2(foe["pos"])) < float(foe.get("radius", 6.0)) + MISSILE_HIT_SLOP:
+            if companion != null and companion.has_method("missile_hit"):
+                companion.missile_hit(missile, foe)
+            return true
+    return false
 
 
 # --- PR 6: projectile perks, shards, chains and perk presentation ---------------

@@ -4,6 +4,9 @@ extends SceneTree
 ## later data edits inside the bands that tuning measured, so a change that
 ## moves the clock, the bosses or the encounter budgets far enough to need a
 ## new bot sweep fails here first. Pure data and formulas: no Game scene.
+## Royal cat rework: the companion on by default adds damage, so her missile
+## numbers are guarded too (CAT_ROOM_SHARE_MAX); the bands themselves are
+## unchanged.
 ## Run: godot --headless --path game --script res://tests/balance_test.gd
 ## Set BALANCE_PRINT=1 to print the measured values.
 const Collapse = preload("res://scripts/collapse_policy.gd")
@@ -25,7 +28,14 @@ const BOSS_HIT_BANDS := [[0.12, 0.3], [0.1, 0.3], [0.12, 0.3], [0.12, 0.3], [0.1
 ## over ENCOUNTER_SAMPLES seeded plans.
 const ROOM_HP_BANDS := [[150, 230], [200, 300], [220, 335], [255, 385], [305, 460], [350, 525]]
 const ENCOUNTER_SAMPLES := 60
+## Royal cat (companion on by default): the most her missiles may deal in a
+## normal room at the bot's pace (full uptime, every volley landing), as a
+## share of that depth's mean room HP. She helps; the crawler does the work.
+const CAT_ROOM_SHARE_MAX := 0.2
+const COMPANIONS_PATH := "res://data/companions.json"
 var failures := 0
+## Mean normal-room HP per depth, filled by _test_encounters().
+var room_hp: Array = []
 var verbose := false
 
 
@@ -37,6 +47,7 @@ func _initialize() -> void:
     _test_clock(rules, show, catalogue)
     _test_bosses(catalogue)
     _test_encounters(catalogue)
+    _test_royal_cat(rules)
     if failures == 0:
         print("BALANCE TEST PASSED")
         quit(0)
@@ -174,3 +185,23 @@ func _test_encounters(catalogue: Dictionary) -> void:
             ROOM_HP_BANDS[depth - 1]])
         check(mean >= previous * 0.95, "room HP does not drop with depth (%d: %.0f after %.0f)" % [depth, mean, previous])
         previous = mean
+        room_hp.append(mean)
+
+
+# --- Royal cat (companions.json cmp_royal_cat) ----------------------------------------
+
+## Upper bound of the cat's damage in a normal room: mean missile damage x
+## max_targets / cooldown x the room's pace seconds, at most
+## CAT_ROOM_SHARE_MAX of the mean room HP at every depth. Pure data.
+func _test_royal_cat(rules: Dictionary) -> void:
+    var policy = Collapse.new(rules["collapse"])
+    var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(COMPANIONS_PATH))
+    var attack: Dictionary = data["companions"]["cmp_royal_cat"]["attacks"][0]
+    for depth in range(1, 7):
+        var mean_hit: float = (float(attack["damage_min"]) + float(attack["damage_max"])) * 0.5 \
+            + floorf(float(attack["damage_per_depth"]) * float(depth - 1))
+        var dps: float = mean_hit * float(attack.get("max_targets", 1)) / float(attack["cooldown"])
+        var share: float = dps * policy.pace_seconds("normal", depth) / float(room_hp[depth - 1])
+        note("depth %d cat %.2f dps, %.0f %% of a normal room at pace" % [depth, dps, share * 100.0])
+        check(share <= CAT_ROOM_SHARE_MAX, "depth %d: the cat deals at most %.0f %% of a room (%.0f %%)"
+            % [depth, CAT_ROOM_SHARE_MAX * 100.0, share * 100.0])

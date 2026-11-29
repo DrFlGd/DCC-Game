@@ -1,6 +1,8 @@
 extends SceneTree
 ## Wave 3E companion prototype (D-10): companions.json validation, the
-## companion.enabled flag (off = nothing created, RunState.rng untouched),
+## Companion setting's "hound" / "off" (off = nothing created, RunState.rng
+## untouched; royal cat rework: the hound is picked by the setting, the cat
+## has its own suite, royal_cat_test.gd),
 ## spawning, following, target selection, bites through apply_damage with
 ## source "companion" (XP and credits yes, on_kill no), enemy retargeting,
 ## strikes and bullets on the companion, downed / revive, room-entry and
@@ -87,10 +89,13 @@ func _run() -> void:
     quit(1 if failures > 0 else 0)
 
 
+## Royal cat rework: the hound is the Companion setting's "hound"; "off" is
+## the old flag-off game. Every run start in this suite passes the mode.
+var mode := "off"
+
+
 func _enable(on: bool) -> void:
-    var block: Dictionary = rs.config.get("companion", {})
-    block["enabled"] = on
-    rs.config["companion"] = block
+    mode = "hound" if on else "off"
 
 
 func _definition() -> Dictionary:
@@ -168,14 +173,15 @@ func _test_data() -> void:
     broken["companions"]["bad_id"] = {"name": "x"}
     check(Companions.validate(broken).size() >= 3, "the validator rejects bad types, leash and ids")
     var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/prototype_rules.json"))
-    check(rules.has("companion") and not bool(rules["companion"]["enabled"]),
-        "prototype_rules.json ships companion.enabled = false")
+    check(rules.has("companion") and bool(rules["companion"]["enabled"])
+        and String(rules["companion"]["modes"]["hound"]) == "cmp_scrap_hound",
+        "prototype_rules.json ships companions enabled, with the hound as the \"hound\" mode")
 
 
 # --- Flag off ----------------------------------------------------------------------
 
 func _test_flag_off() -> void:
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(not rs.companion_enabled and game.companion == null and game.get_node_or_null("Companion") == null,
         "flag off: no Companion node is created")
     check(game.combat.companion == null and game.hud.companion == null, "flag off: combat and HUD hold no companion")
@@ -188,13 +194,13 @@ func _test_flag_off() -> void:
     check(not foes[0].has("target") and not foes[0].has("retarget_timer"),
         "flag off: enemies never gain companion targeting keys")
     # The companion never touches RunState.rng: run start leaves it where the flag-off run does.
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     var off_state: int = rs.rng.state
     _enable(true)
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(rs.rng.state == off_state, "flag on: run start consumes no RunState.rng rolls")
     _enable(false)
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(game.companion == null, "turning the flag off removes the companion on the next run")
 
 
@@ -202,7 +208,7 @@ func _test_flag_off() -> void:
 
 func _test_spawn() -> void:
     seen.erase("spawned")
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(rs.companion_enabled and game.companion != null and game.companion.is_up(),
         "flag on: the companion exists and is up after start_run")
     check(game.combat.companion == game.companion and game.hud.companion == game.companion,
@@ -488,7 +494,7 @@ func _test_downed_and_revive() -> void:
 
 
 func _test_room_entry_teleport() -> void:
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     var rooms: Array = rs.floor["rooms"]
     var here: Dictionary = rooms[rs.current_room_id]
     var direction := ""
@@ -552,7 +558,7 @@ func _test_determinism() -> void:
 
 
 func _companion_trace() -> PackedStringArray:
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     var rooms: Array = rs.floor["rooms"]
     var start: Dictionary = rooms[rs.current_room_id]
     for direction in ["N", "E", "S", "W"]:
@@ -576,7 +582,7 @@ func _companion_trace() -> PackedStringArray:
 
 
 func _test_f8_toggle() -> void:
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(game.companion == null, "flag off again: no companion")
     seen.erase("spawned")
     var press := InputEventAction.new()
@@ -597,6 +603,6 @@ func _test_f8_toggle() -> void:
         "F8 again removes it")
     check(float(Loadout.player_stats()["pickup_radius"]) == 0.0, "removing it clears the buff")
     game._unhandled_input(press)
-    game.start_run(SEED)
+    game.start_run(SEED, "", mode)
     check(game.companion != null, "the F8 choice persists into the next run of the session")
     game._unhandled_input(press)

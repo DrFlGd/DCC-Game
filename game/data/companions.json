@@ -1,6 +1,87 @@
 {
   "schema_version": 1,
+  "_doc": "Companion catalogue (scripts/companions.gd documents every key; defaults live in code). cmp_royal_cat is the default follower (the Companion setting: Cat / Off / Hound); cmp_scrap_hound is the Wave 3E prototype, kept as data and picked with the setting's Hound option. Units: px, px/s, seconds, radians/s.",
   "companions": {
+    "cmp_royal_cat": {
+      "_doc": "Her Royal Purrness: a caster (behaviour) that follows at follow_distance, perches on the crawler's shoulder after perch.delay s standing still, and every attacks[0].cooldown s fires a homing magic missile at the nearest visible enemy. targetable false: enemies never target her and nothing damages her, so she is never downed (no HP bar, no revive). hp and ac are required by the schema but unused while targetable is false.",
+      "name": "Her Royal Purrness",
+      "description": "A fluffy orange tabby in sunglasses and a small purple crown. She outranks you, she has decided to keep you, and she fires magic missiles at anything that looks at you funny.",
+      "adaptation_type": "original",
+      "behaviour": "caster",
+      "sheet": "res://assets/characters/royal_cat",
+      "sprite": "res://assets/characters/royal_cat/sheet.png",
+      "render": [12, 12],
+      "radius": 4.0,
+      "hp": 1,
+      "hp_per_level": 0,
+      "ac": 10,
+      "targetable": false,
+      "commandable": false,
+      "speed": 190,
+      "return_speed_mult": 1.4,
+      "follow_distance": 18,
+      "leash_distance": 150,
+      "engage_radius": 170,
+      "stuck_seconds": 1.0,
+      "hit_iframes": 0.0,
+      "perch": {
+        "_doc": "Shoulder perch: after `delay` s with the crawler standing still she hops up; she hops down as soon as it moves. height: px above the crawler's feet; side: px toward its right shoulder.",
+        "enabled": true,
+        "delay": 0.8,
+        "height": 9,
+        "side": 5
+      },
+      "scores": {"STR": 6, "DEX": 16, "CON": 10, "INT": 14, "WIS": 12, "CHA": 18},
+      "attacks": [
+        {
+          "_doc": "Magic missile. cooldown: s between volleys (it starts with the cast); wind_up: the cast pose before the release; first_delay: s after a room entry before the first cast; range: px from her to the target (nearest visible = line of sight, awake, not invulnerable); damage: damage_min..damage_max rolled with her own RNG, plus floor(damage_per_depth x (depth - 1)); missile_speed px/s; turn_rate: homing radians/s; missile_ttl s; max_targets: missiles per volley (one per target, nearest first). Damage goes through Combat.apply_damage with source \"companion\" (telemetry companion_damage; XP and credits to the crawler; item triggers do not fire).",
+          "id": "magic_missile",
+          "type": "missile",
+          "telegraph": "none",
+          "ability": "CHA",
+          "damage_type": "arcane",
+          "cooldown": 2.0,
+          "wind_up": 0.25,
+          "recovery": 0.1,
+          "first_delay": 1.0,
+          "range": 150,
+          "damage_min": 1,
+          "damage_max": 2,
+          "damage_per_depth": 0.5,
+          "missile_speed": 170,
+          "turn_rate": 7.0,
+          "missile_ttl": 1.6,
+          "max_targets": 1,
+          "knockback": 0
+        }
+      ],
+      "revive": {
+        "radius": 24,
+        "channel_seconds": 2.0,
+        "hp_ratio": 1.0,
+        "auto_seconds": 0.0,
+        "on_floor_start": true
+      },
+      "crawler_buffs": {"pickup_radius": 0},
+      "lines": {
+        "_doc": "Original announcer text. spawned: run start; floor: floors 2 and up; kill: her first missile kill on each floor.",
+        "spawned": [
+          "COMPANION ASSIGNED: Her Royal Purrness. She did not apply for this position. She has accepted it anyway.",
+          "A crowned tabby has joined your crawl. Please do not make eye contact through the sunglasses.",
+          "Royal escort online. Her Royal Purrness will provide fire support and judgement, in that order."
+        ],
+        "floor": [
+          "Her Royal Purrness descends with you. She would like it noted that she is carried, not dragged.",
+          "New floor. The cat has inspected it and found it beneath her. Literally."
+        ],
+        "kill": [
+          "Her Royal Purrness has removed an obstacle. She expects no thanks and will accept tuna.",
+          "Confirmed kill for the cat. Your share of the credit has been reduced accordingly.",
+          "The crown glows, the missile flies, the problem stops. Viewers are already clipping it.",
+          "Royal decree enforced. The defendant has been dissolved."
+        ]
+      }
+    },
     "cmp_scrap_hound": {
       "name": "Scrap Hound",
       "description": "A dungeon-bred mongrel stitched together from three other dogs and most of a toaster. Loyal to whoever fed it last, which, regrettably, was you.",

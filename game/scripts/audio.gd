@@ -55,7 +55,8 @@ const SIMPLE_SIGNALS := ["player_healed", "dodged", "player_died", "item_picked_
 ## Every cue the code can ask for (the shipped data must define each one).
 const CODE_CUES := ["ui.move", "ui.confirm", "ui.back", "ui.open",
     "melee_swung.player", "melee_swung.enemy", "projectile_fired.player",
-    "projectile_fired.enemy", "enemy_damaged", "enemy_damaged.melee", "enemy_damaged.ranged",
+    "projectile_fired.enemy", "projectile_fired.companion", "enemy_damaged", "enemy_damaged.melee",
+    "enemy_damaged.ranged",
     "enemy_damaged.critical", "enemy_killed", "boss_defeated", "player_damaged",
     "player_damaged.hazard", "credits_changed.gain", "credits_changed.spend",
     "clock_changed.gain", "clock_changed.loss", "run_ended.victory", "run_ended.defeat",

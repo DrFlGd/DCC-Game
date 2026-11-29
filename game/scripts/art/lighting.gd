@@ -24,7 +24,7 @@ const MAX_SHADER_LIGHTS := 32
 ## Light priority: lower is kept first when the budget is short.
 const PRIORITY := {"crawler": 0, "spotlight": 1, "explosion": 1, "torch": 2, "stairs": 2,
     "muzzle": 3, "sconce": 4, "hazard": 4, "sponsor_crate": 4, "boss_eyes": 4, "feature": 5,
-    "kill": 5, "pickup": 6, "enemy_shot": 6, "player_shot": 7}
+    "kill": 5, "pickup": 6, "enemy_shot": 6, "player_shot": 7, "companion_shot": 7}
 
 static var _config: Dictionary = {}
 
@@ -151,7 +151,9 @@ func build(ctx: Dictionary) -> void:
         _add("pickup", pickup["pos"], pickup.get("color", Color.WHITE))
     if bool(cfg.get("projectiles", true)):
         for shot in ctx.get("shots", []):
-            var kind: String = "player_shot" if String(shot.get("owner", "")) == "player" else "enemy_shot"
+            var shot_owner: String = String(shot.get("owner", ""))
+            var kind: String = "player_shot" if shot_owner == "player" else \
+                ("companion_shot" if shot_owner == "companion" else "enemy_shot")
             _add(kind, shot["pos"], Color(String(source(kind).get("color", "#ffffff"))))
     _trim()
     var glow_scale: float = float(cfg.get("glow", 1.0))

@@ -684,7 +684,7 @@ func _test_level_up() -> void:
     var dex: int = int(rs.ability_scores["DEX"])
     var con: int = int(rs.ability_scores["CON"])
     rs.award_xp(300)
-    check(rs.level == 2 and rs.pending_perk_picks == 1 and rs.pending_stat_points == 0
+    check(rs.level == 2 and rs.pending_perk_picks == 1 and not ("pending_stat_points" in rs)
         and rs.skill_points == 0, "a level-up banks one pick, no stat or skill points")
     check(int(rs.ability_scores["DEX"]) == dex + 1 and int(rs.ability_scores["CON"]) == con + 1,
         "level 2 raises DEX and CON by 1 by itself")
@@ -899,7 +899,7 @@ func _test_input() -> void:
     var listed: Array = InputBindings.action_ids()
     check(listed == ["move_up", "move_down", "move_left", "move_right", "aim_up", "aim_down", "aim_left",
         "aim_right", "fire", "melee", "dodge", "ability_1", "ability_2", "interact", "use_consumable",
-        "map", "pause"], "the controls screen lists the trimmed set (%s)" % [listed])
+        "map", "toggle_log", "pause"], "the controls screen lists the trimmed set (%s)" % [listed])
     for action in listed:
         check(InputMap.has_action(action) and not InputMap.action_get_events(action).is_empty(),
             "%s exists and is bound" % action)

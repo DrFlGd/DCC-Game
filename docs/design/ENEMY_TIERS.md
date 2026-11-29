@@ -1,11 +1,11 @@
 # Enemy Tiers — roles, bands and starter roster
 
 - **Status:** **Implemented** (Wave 2C) in [`enemies.json`](../../game/data/enemies.json) schema v2 and [`enemy_system.gd`](../../game/scripts/enemy_system.gd), with the deviations listed in [§0](#0-implementation-status-wave-2c). The guardrails in §4 are enforced by `validate_catalogue()` at startup and in CI.
-- **Last updated:** 2026-10-25
+- **Last updated:** 2026-11-29
 - **Roadmap:** Phase 4 (taxonomy, tiers, roster)
 - **Related:** [Content rules (statuses)](CONTENT_RULES.md#4-statuses) · [Encounter rules](ENCOUNTER_RULES.md) · [Combat and RPG](COMBAT_AND_RPG.md) · [Biomes](BIOMES_AND_TILESETS.md) · [Prototype spec](ROOM_ENEMY_RPG_PROTOTYPE.md)
 
-Every enemy below is an **original design** (`adaptation_type: original`). The rat family already exists in the prototype. Names are working titles and do not refer to anything in the books. Units: px, s; the crawler moves at 105 px/s.
+Every enemy below is an **original design** (`adaptation_type: original`). The rat family already exists in the prototype. Names are working titles and do not refer to anything in the books. Units: px, s; the crawler moves at 160 px/s (105 before the PR 3 tempo pass, §0.1).
 
 ## 0. Implementation status (Wave 2C)
 
@@ -13,17 +13,17 @@ Every enemy below is an **original design** (`adaptation_type: original`). The r
 
 | Id | Role | Band | Depths | Threat | HP / AC | Signature attack | Telegraph | XP |
 | --- | --- | :---: | :---: | ---: | --- | --- | --- | ---: |
-| `rat_scavenger` | chaser | I | 1–6 | 2 | 7 / 12 | bite d4, wind-up 0.35 | arc 100° | 25 |
-| `spitting_rat` | ranged | I | 1–6 | 3 | 5 / 12 | twin spit d4 + 2 (toxic), 117.5 px/s, wind-up 0.45 | line | 50 |
-| `hulking_rat` | tank (light) | I | 1–6 | 4 | 17 / 13 | hop-lunge 48 px dash (0.5) and claw d4 + 3 (0.40) | dash / arc 120° | 100 |
-| `shellback_charger` | charger | II | 3–6 | 4 | 14 / 15 | ram: 120 px at 210 px/s, d8 + 2, 40 px knockback, wall stun 1.2 s (0.6) | dash | 90 |
-| `spore_puffer` | zoner | II | 3–6 | 3 | 12 / 10 | spore burst: 32 px puddle, 2 dmg/s for 3 s, `poisoned` tag (0.6) | circle | 60 |
-| `nest_mother` | summoner | II | 3–6 | 5 | 16 / 12 | squeal: 2 `rat_pup`, cap 4 alive (0.8) | circle | 120 |
-| `bell_acolyte` | support | III | 5–6 | 4 | 10 / 13 | ward peal (ward 6 for 6 s) and mending toll (heal 4) in 80 px (0.6) | circle | 90 |
-| `rubble_golem` | tank | III | 5–6 | 6 | 40 / 14, DR 2 | slam d10 + 3, radius 28, 40 px knockback (0.7) | circle | 150 |
-| `lobber` (Cinder Lobber) | ranged (artillery) | III | 5–6 | 4 | 12 / 12 | firebomb d8 + 2 fire at the crawler's position, lands after 0.9 s (0.5) | circle | 100 |
-| `rat_pup` | summon (chaser) | — | — | 0 | 3 / 10 | nip d3 (0.35) | arc 90° | 0 |
-| `armored_brute` | boss | I | 1–2 (5–6 as Bulwark) | — | 42 / 15 (band III: 120) | maul d8 + 2 (0.5); phase 2 adds shoulder charge (0.7) | arc / dash | 250 |
+| `rat_scavenger` | chaser | I | 1–6 | 2 | 7 / 12 | bite d4, wind-up 0.26 | arc 100° | 25 |
+| `spitting_rat` | ranged | I | 1–6 | 3 | 5 / 12 | twin spit d4 + 2 (toxic), 170 px/s, wind-up 0.34 | line | 50 |
+| `hulking_rat` | tank (light) | I | 1–6 | 4 | 17 / 13 | hop-lunge 64 px dash at 220 px/s (0.38) and claw d4 + 3 (0.30) | dash / arc 120° | 100 |
+| `shellback_charger` | charger | II | 3–6 | 4 | 14 / 15 | ram: 160 px at 340 px/s, d8 + 2, 56 px knockback, wall stun 1.2 s (0.45) | dash | 90 |
+| `spore_puffer` | zoner | II | 3–6 | 3 | 12 / 10 | spore burst: 32 px puddle, 2 dmg/s for 3 s, `poisoned` tag (0.45) | circle | 60 |
+| `nest_mother` | summoner | II | 3–6 | 5 | 16 / 12 | squeal: 2 `rat_pup`, cap 4 alive (0.6) | circle | 120 |
+| `bell_acolyte` | support | III | 5–6 | 4 | 10 / 13 | ward peal (ward 6 for 6 s) and mending toll (heal 4) in 80 px (0.45) | circle | 90 |
+| `rubble_golem` | tank | III | 5–6 | 6 | 40 / 14, DR 2 | slam d10 + 3, radius 28, 56 px knockback (0.52) | circle | 150 |
+| `lobber` (Cinder Lobber) | ranged (artillery) | III | 5–6 | 4 | 12 / 12 | firebomb d8 + 2 fire at the crawler's position, lands after 0.9 s (0.4) | circle | 100 |
+| `rat_pup` | summon (chaser) | — | — | 0 | 3 / 10 | nip d3 (0.26) | arc 90° | 0 |
+| `armored_brute` | boss | I | 1–2 (5–6 as Bulwark) | — | 42 / 15 (band III: 120) | maul d8 + 2 (0.4); phase 2 adds shoulder charge (0.52) | arc / dash | 250 |
 | `sump_warden` | boss | II | 3–6 | — | 90 / 14 (band III: 140) | tide spray fan, flood pulse, drain call, undertow → slam | line / circle / arc | 450 |
 
 **Elite modifiers:** `bulwark` (HP ×1.5 on top of elite HP, shield 8 that refills after 4 s without damage, knockback resist +0.25, AC +1, blue ring) and `volatile` (speed ×1.1; on death a 0.8 s telegraphed 32 px blast for 2d6 fire that also hits enemies, orange ring). Both add the elite base (HP ×1.75, damage ×1.15, XP ×2.5, threat ×2, name prefix).
@@ -36,6 +36,27 @@ Every enemy below is an **original design** (`adaptation_type: original`). The r
 - **Boss elites** (the depth 5–6 Bulwark brute) get the modifier's shield and resistances but not the elite HP/XP multipliers; their band HP comes from `hp_by_band`.
 - **Guardrails** are validated at each archetype's base band. Veterans can fall slightly outside the XP-per-threat band (a band III rat scavenger earns 14 XP per point against a floor of 15).
 - **Interrupts:** `Enemies.apply_knockback()` interrupts a wind-up whose attack is `interruptible` (the acolyte's casts); player weapons do not cause knockback yet.
+
+### 0.1 Tempo pass (PR 3)
+
+The gameplay rework's PR 3 raised every speed to match a 160 px/s crawler, cut wind-ups by about 25 % (never below the band minimum in §4) and moved the AI tuning into the `ai` block of `enemies.json`. The validator checks each enemy's speed against its role range, and each charger's dash against `ai.charge_speed`.
+
+| Id | Role | Speed px/s (before → after) | Crosses 544 px in | Wind-ups (s) | Notes |
+| --- | --- | --- | ---: | --- | --- |
+| `rat_scavenger` | chaser | 43 → 95 | 5.7 s | bite 0.26 | flanks |
+| `rat_pup` | chaser (summon) | 50 → 105 | 5.2 s | nip 0.26 | flanks |
+| `spitting_rat` | ranged | 37 → 60 | 9.1 s | spit 0.34 | strafes at 140 px; shots 170 px/s, range 230 |
+| `hulking_rat` | tank (light) | 28 → 50 | 10.9 s | hop-lunge 0.38, claw 0.30 | lunge 64 px at 220 px/s from 96 px |
+| `shellback_charger` | charger | 32 → 60 | 9.1 s | ram 0.45 | ram 160 px at 340 px/s |
+| `nest_mother` | summoner | 30 → 55 | 9.9 s | squeal 0.6 | strafes at 140 px |
+| `bell_acolyte` | support | 40 → 65 | 8.4 s | peals 0.45 | strafes at 110 px |
+| `rubble_golem` | tank | 26 → 45 | 12.1 s | slam 0.52 | |
+| `lobber` | ranged (artillery) | 34 → 55 | 9.9 s | firebomb 0.4 | strafes at 160 px |
+| `spore_puffer` | zoner | 0 | — | spore burst 0.45 | stationary |
+| `armored_brute` | boss | 31 → 55 | 9.9 s | maul 0.4, shoulder charge 0.52 | charge 150 px at 320 px/s |
+| `sump_warden` | boss | 24 → 40 | 13.6 s | spray 0.4, flood 0.75, drain 0.6, undertow 0.6, slam 0.4 | spray 160 px/s |
+
+Role speed ranges (`ai.role_speeds`): chaser 75–110, ranged 50–70, tank 45–55, charger 50–70, summoner 45–65, support 55–75, boss 35–70 px/s. Charger dashes 280–400 px/s, at most 2.5× the crawler. Steering (flank, strafe, separation) is described in [COMBAT_AND_RPG.md §3.1](COMBAT_AND_RPG.md#31-tempo-pr-3). The behaviour-loop text in §5 and §7 keeps its pre-PR 3 numbers as design history; the table above and the data are current.
 
 ## 1. Pre-2C roster (historical)
 
@@ -57,8 +78,8 @@ Every enemy below is an **original design** (`adaptation_type: original`). The r
 
 | Role | Job in a fight | Design rule | Expected counterplay |
 | --- | --- | --- | --- |
-| **Chaser** | Close the distance and pressure the crawler | Slower than the crawler (≤ 0.6× at band I); short reach | Kite, knock back, kill first in open rooms |
-| **Ranged** | Punish standing still | Keeps a range band. Its shots must be dodgeable by moving sideways | Close the gap, use cover (obstacles block shots) |
+| **Chaser** | Close the distance and pressure the crawler | Slower than the crawler (≤ 0.7× at band I since PR 3, was 0.6×); flanks and surrounds; short reach | Kite, knock back, kill first in open rooms |
+| **Ranged** | Punish standing still | Keeps a range band and strafes inside it. Its shots must be dodgeable by moving sideways | Close the gap, use cover (obstacles block shots) |
 | **Charger** | Punish lining up | Long telegraphed straight dash, then a vulnerable recovery | Sidestep late, bait it into obstacles |
 | **Zoner** | Deny space | Stationary or slow; creates timed hazard areas | Fight outside its zone; strike between pulses |
 | **Summoner** | Grow the fight over time | Summon cap; summons give 0 XP and die with the summoner | Dive the summoner |
@@ -98,18 +119,19 @@ The guardrails apply to normal enemies at their band, after veteran scaling. **R
 
 | Band | Ref. crawler HP | Enemy lvl | HP | AC | Atk bonus | Avg dmg / hit | Max non-crit hit | Min wind-up | Move speed | Hostile projectile max | XP per threat pt | Threat per enemy |
 | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| I | 20 | 1–2 | 3–18 | 10–13 | +2…+5 | 2–6 | ≤ 7 | 0.35 s | 25–55 | 140 | 10–25 | 1–4 |
-| II | 36 | 2–4 | 8–30 | 10–15 | +3…+6 | 3–8 | ≤ 12 | 0.30 s | 25–65 | 160 | 15–30 | 2–5 |
-| III | 50 | 3–6 | 10–45 | 12–15 | +4…+7 | 4–10 | ≤ 17 | 0.28 s | 25–75 | 180 | 15–30 | 2–6 |
-| IV | 70 | 5–9 | 20–70 | 13–16 | +5…+8 | 6–13 | ≤ 24 | 0.25 s | 30–85 | 200 | 20–40 | 3–8 |
-| V | 95 | 8–13 | 35–110 | 14–17 | +7…+10 | 8–17 | ≤ 33 | 0.22 s | 30–95 | 230 | 30–50 | 4–10 |
+| I | 20 | 1–2 | 3–18 | 10–13 | +2…+5 | 2–6 | ≤ 7 | 0.26 s | 40–110 | 200 | 10–25 | 1–4 |
+| II | 36 | 2–4 | 8–30 | 10–15 | +3…+6 | 3–8 | ≤ 12 | 0.23 s | 40–115 | 210 | 15–30 | 2–5 |
+| III | 50 | 3–6 | 10–45 | 12–15 | +4…+7 | 4–10 | ≤ 17 | 0.21 s | 40–120 | 220 | 15–30 | 2–6 |
+| IV | 70 | 5–9 | 20–70 | 13–16 | +5…+8 | 6–13 | ≤ 24 | 0.19 s | 45–125 | 240 | 20–40 | 3–8 |
+| V | 95 | 8–13 | 35–110 | 14–17 | +7…+10 | 8–17 | ≤ 33 | 0.17 s | 45–130 | 260 | 30–50 | 4–10 |
 
 **Further rules:**
 
+- PR 3 retuned the min wind-up (was 0.35 / 0.30 / 0.28 / 0.25 / 0.22 s), move speed (was 25–55 … 30–95) and hostile projectile max (was 140 … 230) columns for the 160 px/s crawler. Area attacks and boss heavy attacks need ≥ 0.4 s (`ai.area_min_wind_up`, was 0.5 s).
 - Elites: HP ×1.75, damage ×1.15.
 - Bosses: max non-crit hit ≤ 50 % of the reference HP. Boss HP ranges: I 40–60, II 80–110, III 120–160.
 - Only charges may exceed the crawler's speed, and only in a straight, telegraphed line (≤ 2.5× the crawler's speed).
-- **Total incoming damage budget:** with every enemy of a standard room attacking on cooldown with no misses, the crawler must survive ≥ 6 s at the reference HP.
+- **Total incoming damage budget:** with every enemy of a standard room attacking on cooldown with no misses, the crawler must survive ≥ 6 s at the reference HP. Since PR 3 there are no misses in play either (grazes deal half), and the shorter cooldowns make this tighter. The 0.8 s hit i-frames remain the main limit. It is not enforced by a test; the encounter and balance PRs re-check it.
 
 **XP pacing** (the target levels are 3 / 4 / 5 / 5 / 6 / 7 after floors 1–6): with about 9 / 9 / 11 / 12 / 14 / 15 combat rooms cleared and the [budget formula](ENCOUNTER_RULES.md#3-threat-budget-by-depth), an average of ≈ 16 XP per threat point in band I and ≈ 22 in bands II–III reaches those levels on the 5e-style thresholds.
 

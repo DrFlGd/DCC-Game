@@ -1,7 +1,7 @@
 # Combat and RPG — rules v1
 
-- **Status:** Proposed. The d20 core, six stats, XP/levels, level-up allocation and the basic melee and ranged attacks are **implemented**. Wave 2D implemented §3 (dodge, stamina, movement penalties), the knockback step of §6, §8 (hit feedback) and §9 (D-07 door lock). Wave 2B implemented the weapon patterns (§4.1, §5), statuses on actors (§7), the item side of the damage pipeline (§6) and the D-09 inventory (§12). Wave 2F implemented §11 (skill points, learning rules, active skills, the `use_skill_*` actions and INT scaling). Each section lists its deviations.
-- **Last updated:** 2026-10-26
+- **Status:** Proposed. The d20 core, six stats, XP/levels, level-up allocation and the basic melee and ranged attacks are **implemented**. Wave 2D implemented §3 (dodge, stamina, movement penalties), the knockback step of §6, §8 (hit feedback) and §9 (D-07 door lock). The gameplay rework's PR 3 (combat feel) replaced the miss rule with the graze rule (§6.1), raised the tempo (§3.1), retuned the telegraph minimums (§10) and the feedback (§8). Wave 2B implemented the weapon patterns (§4.1, §5), statuses on actors (§7), the item side of the damage pipeline (§6) and the D-09 inventory (§12). Wave 2F implemented §11 (skill points, learning rules, active skills, the `use_skill_*` actions and INT scaling). Each section lists its deviations.
+- **Last updated:** 2026-11-29
 - **Roadmap:** Phase 1C and 1D
 - **Decisions covered:** D-02 (aim input), D-07 (door lock), D-09 (inventory and resources), D-10 (companions), D-14 (melee ruleset)
 - **Related:** [Content rules (weapons, items, skills, effects, statuses)](CONTENT_RULES.md) · [Game design](GAME_DESIGN.md) · [Enemy tiers](ENEMY_TIERS.md) · [Encounter rules](ENCOUNTER_RULES.md) · [Prototype spec](ROOM_ENEMY_RPG_PROTOTYPE.md) · [`rpg_rules.gd`](../../game/scripts/rpg_rules.gd)
@@ -19,7 +19,7 @@ Units: world pixels (px), where 16 px is one tile, and seconds (s). The walkable
 
 ## 1. Current prototype behaviour
 
-These values were in `main.gd` at main @ 9bb993d. The Wave 1A refactor moved them unchanged into `player.gd` and `combat.gd` constants.
+These values were in `main.gd` at main @ 9bb993d. The Wave 1A refactor moved them unchanged into `player.gd` and `combat.gd` constants. **This table is history:** PR 3 changed the speeds, the cooldowns and the hit rule. The current values are in §3.1 and §6.1.
 
 | Thing | Value | Source (after 1A) |
 | --- | --- | --- |
@@ -83,16 +83,16 @@ The current device is the last one with a meaningful input (any key, click or mo
 
 **Implemented in Wave 2D** (`player.gd` dodge/dash state and attack phases, `RunState` stamina, `Game.try_dodge`, `Combat.player_move_multiplier`; tunables in `prototype_rules.json` `feel.stamina`, `feel.dodge`, `feel.attack_timing`, `feel.attack_move_multipliers`). Deviations:
 
-- The roll follows an ease-out curve (fast start), covering exactly 48 px in 0.25 s.
+- The roll follows an ease-out curve (fast start), covering exactly 64 px in 0.22 s (PR 3; previously 48 px in 0.25 s).
 - I-frames are a dedicated `player.dodge_iframes` timer that blocks every damage source, DoT included. Since the 2B merge, `Combat.on_player_dodged()` also applies the `evasive` status for the same window and fires `on_dodge`. ItemSystem mirrors any `evasive` status, such as one from an item, into `dodge_iframes`.
-- The prototype melee and ranged attacks still resolve instantly, so they have no wind-up. Melee has 0.10 s active and 0.18 s recovery (arc defaults), and ranged has 0.28 s recovery, so holding `fire` keeps the 85 % speed. 2B's patterns call `player.begin_attack(pattern, windup, active, recovery)`.
+- The prototype melee and ranged attacks still resolve instantly, so they have no wind-up. Melee has 0.08 s active and 0.12 s recovery (arc defaults), and ranged has 0.20 s recovery (PR 3; previously 0.10 / 0.18 / 0.28), so holding `fire` keeps the 85 % speed. 2B's patterns call `player.begin_attack(pattern, windup, active, recovery)`.
 - A dodge press is buffered for 0.12 s, so a press during recovery still fires.
 - WIS scaling is +10 % regen per positive modifier, so the starting WIS 12 regenerates 33/s. The two-chain rule holds: the third dodge is ready 0.75 s after the second.
 - The content stat `dodge_cooldown` is `player.dodge_gap` (from `feel.dodge.cooldown`, 0); the items team sets it from loadout modifiers.
 
-- **Move:** 105 px/s. Movement speed while attacking: arc 60 %, thrust 40 %, spin 50 %, ranged 85 %.
-- **Dodge roll (Proposed default, `dodge` action):** travels 48 px (3 tiles) over 0.25 s in the movement direction, or the aim direction when standing still.
-  - **I-frames** for the first 0.20 s, implemented by applying the Wave 1B `evasive` status (`invulnerable` flag) for 0.20 s. Then 0.10 s of recovery during which the crawler cannot dodge or attack.
+- **Move:** 160 px/s (PR 3; previously 105) with an acceleration ramp, see §3.1. Movement speed while attacking: arc 60 %, thrust 40 %, spin 50 %, ranged 85 %.
+- **Dodge roll (Proposed default, `dodge` action):** travels 64 px (4 tiles) over 0.22 s in the movement direction, or the aim direction when standing still.
+  - **I-frames** for the first 0.18 s, implemented by applying the Wave 1B `evasive` status (`invulnerable` flag) for 0.18 s. Then 0.08 s of recovery during which the crawler cannot dodge or attack.
   - Passes through enemies but not obstacles; it slides along walls.
   - A dodge can cancel attack *recovery* but not *wind-up* or *active* frames.
   - It cannot pass through a locked door.
@@ -103,6 +103,35 @@ The current device is the last one with a meaningful input (any key, click or mo
   - Starting from full, the crawler can chain 2 dodges back to back, and a third dodge becomes available ≈ 0.75 s after the second.
   - The content stat `dodge_cooldown` (1B) adds a minimum gap between dodges, 0 by default.
 - **Hit i-frames:** stay at 0.8 s after the crawler takes damage, and are shown as the existing white ring plus a sprite blink.
+
+### 3.1 Tempo (PR 3)
+
+PR 3 raised the moment-to-moment speed. The aim was a crawler that crosses a 34-tile room in about 3.4 s, shots that reach across the room, and enemies that close in fast enough to matter. Every value is data:
+
+| What | Value | Data |
+| --- | --- | --- |
+| Crawler speed | 160 px/s (544 px room: 3.4 s; was 105 px/s and 5.2 s) | `prototype_rules.json` `player_speed`; `player.gd` `DEFAULT_SPEED` |
+| Crawler acceleration | 3000 px/s² up to speed (about 0.05 s), 4200 px/s² down and when reversing | `feel.movement.accel` / `decel`; `player.step_move()`. A value ≤ 0 means instant |
+| Dodge | 64 px over 0.22 s, i-frames 0.18 s, recovery 0.08 s | `feel.dodge` |
+| Melee phases | active 0.08 s, recovery 0.12 s | `feel.attack_timing` |
+| Ranged recovery | 0.20 s | `feel.attack_timing.ranged_recovery` |
+| Nail pistol | cooldown 0.20 s, 380 px/s, range 600 px (life 1.58 s) | `weapons.json` |
+| Other guns | 350–420 px/s; range ≥ 560 px except the close-range scattergun (230 px) and the laser beam (300 px) | `weapons.json`; `content_test.gd` guardrail |
+| Crowbar | cooldown 0.40 s (was 0.50), knockback 30 px | `weapons.json` |
+| Default melee knockback | 30 px (was 20), +5 % per positive STR mod | `feel.knockback.default_melee` |
+| Enemy speeds by role | chaser 75–110, ranged 50–70, tank 45–55, charger 50–70 (dash 280–400), summoner 45–65, support 55–75 px/s | `enemies.json` `ai.role_speeds`, `ai.charge_speed`; validator |
+| Enemy projectiles | 150–220 px/s at band I (spit 170 px/s), life 2.6 s | `enemies.json`; `feel.projectiles.enemy_ttl` |
+| Enemy wind-ups | about 25 % shorter than before PR 3, never below the band minimum (§10) | `enemies.json` |
+| Scrap Hound | 178 px/s (was 118, which kept pace with a 105 px/s crawler) | `companions.json` |
+
+Band-I crossing times for the 544 px interior: crawler 3.4 s, rat pup 5.2 s, rat scavenger 5.7 s, spitting rat 9.1 s, hulking rat 10.9 s, pistol shot 1.43 s.
+
+**AI (PR 3, `enemy_system.gd`).** The behaviour is driven by the `ai` block in `enemies.json`, and is off for an enemy world without it (the pure unit tests):
+
+- **Flanking.** Chasers do not all run straight at the crawler. Each live mover takes a slot from its rank among its allies: 0, +1, −1, +½, −½, ±¾ times `flank.spread_degrees` (60°). It aims at a point rotated by that angle around the crawler, at `flank.ring` (0.55) of its distance, capped at `flank.max_offset` (96 px). If that point is inside an obstacle or outside the room, it tries half the angle, then the crawler itself. Within `flank.commit_distance` (44 px) it goes straight in. When the lane to the target is clear, it steers directly; otherwise it uses the BFS path.
+- **Strafing.** Kiting enemies (`preferred_distance`) hold a band of `strafe.band` (×1.35) around their preferred distance. Inside the band they circle the crawler at `strafe.speed_mult` (0.75) of their speed and start on a side picked from their id and switch every `strafe.switch_seconds` (1.3 s) or when blocked.
+- **Separation.** After moving, enemies that overlap (radius sum + `separation.padding`, 6 px) push apart at up to `separation.speed` (70 px/s), never into obstacles. Stationary enemies do not move for it; bosses do, but they do not flank.
+- All of it is deterministic. It uses positions, ids and timers only, never the RNG.
 
 ## 4. Melee — D-14
 
@@ -139,17 +168,17 @@ Proposed new optional weapon fields for 2B/2D (to be added to the content schema
 
 ## 5. Ranged attacks
 
-- **Starting ranged weapon:** `wpn_nail_pistol` reproduces the prototype: d6 + DEX, cooldown 0.28 s, 215 px/s, range 430 px, pierce 0. Projectile radius 2.5 px.
+- **Starting ranged weapon:** `wpn_nail_pistol`: d6 + DEX, cooldown 0.20 s, 380 px/s, range 600 px, pierce 0 (PR 3; it reproduced the prototype's 0.28 s, 215 px/s and 430 px before). Projectile radius 2.5 px.
 - **Patterns** (`attack_pattern`):
   - `single`;
   - `spread`: `projectile_count` shots fanned over `spread_degrees`;
   - `burst`: `burst_count` shots `burst_interval` apart, with jitter;
   - `beam`: a placeholder. Proposed: hitscan ticks every 0.1 s along `range`, blocked by obstacles.
-  Each projectile rolls to hit separately (CONTENT_RULES §5).
+  Each projectile makes its own attack roll (CONTENT_RULES §5); since PR 3 that roll decides crit, graze or full hit (§6.1).
 - *Implemented (2B):* all four patterns, from `Loadout.attack_profile("ranged")`. `spread` fans `projectile_count` pellets evenly over `spread_degrees`; `burst` fires the first shot at once and queues the rest `burst_interval` apart (the staple rifle: 3 shots over 0.14 s), each jittered by ±`spread_degrees`/2 with `RunState.rng`; `beam` is one hitscan tick per trigger pull, so it ticks every `cooldown` (0.2 s for the laser pointer, not the proposed 0.1 s) while held, along `range`, stopped by obstacles, hitting 1 + `pierce` enemies nearest first. Pierce uses a per-projectile hit registry (`projectile["hit"]`). Extra projectiles from modifiers on a no-spread weapon fan 8° apart. Projectiles carry `pierce`, `knockback`, `effects`, `weapon_id` and `slot`; a projectile keeps the weapon that fired it for `on_hit`.
 - **Collision:** projectiles are removed on obstacle cells (as implemented). Each projectile hits once, unless `pierce > 0`, in which case it can hit up to `pierce + 1` distinct targets.
-- **Hostile projectile guardrails** (per band, [ENEMY_TIERS.md §4](ENEMY_TIERS.md#4-stat-guardrails-per-band)): maximum speed 140 / 160 / 180 / 200 / 230 px/s. Drawn radius ≥ 2.5 px with a contrasting outline. At most 12 hostile projectiles alive in the room at band I, rising to 24 at band V.
-- **Dodging projectiles:** the crawler's 105 px/s lateral speed must always be enough to sidestep a single aimed shot fired from ≥ 120 px. That is why a projectile's band cap is no more than about 2.2× the crawler's speed.
+- **Hostile projectile guardrails** (per band, [ENEMY_TIERS.md §4](ENEMY_TIERS.md#4-stat-guardrails-per-band)): maximum speed 200 / 210 / 220 / 240 / 260 px/s (PR 3; previously 140 / 160 / 180 / 200 / 230). Drawn radius ≥ 2.5 px with a contrasting outline. At most 12 hostile projectiles alive in the room at band I, rising to 24 at band V.
+- **Dodging projectiles:** the crawler's 160 px/s lateral speed must always be enough to sidestep a single aimed shot fired from ≥ 120 px. That is why a projectile's band cap stays at no more than about 1.6× the crawler's speed.
 
 ## 6. Hit resolution and damage pipeline
 
@@ -157,7 +186,7 @@ Wave 1A made `combat.gd` `apply_damage(target, amount, context)` the **only** pl
 
 | Step | Where | What |
 | --- | --- | --- |
-| 1. **Base:** attack roll | `combat.gd` `hit_enemy` / `hit_player` | Roll d20 + attack bonus (ability mod + proficiency + `attack_bonus` modifiers) against the target's AC. A natural roll ≥ `crit_threshold` (20 by default) is a critical; a natural 1 always misses. On a miss, show `MISS` and stop; no knockback is applied. On a hit, roll the weapon dice (doubled on a critical). |
+| 1. **Base:** attack roll | `combat.gd` `resolve_hit` (from `hit_enemy`, `hit_player`, `hit_companion`) | Roll d20 + attack bonus (ability mod + proficiency + `attack_bonus` modifiers) against the target's AC. **Every attack that touches its target lands** (§6.1). A natural roll in the crit range is a critical and doubles the weapon dice. A natural 1, or a total below the AC, is a graze: half damage, at least 1, and half knockback. |
 | 2. **Weapon** | same | Add the ability modifier and the weapon's `damage_bonus`, and tag the damage type (`physical`, `fire`, `toxic`, `arcane`). |
 | 3. **Passives** | `apply_damage`, via `effect_resolver.collect_modifiers` / `apply_stat_modifiers` | Apply the attacker's `damage_bonus`, `melee_damage_bonus` and `ranged_damage_bonus`. Stat order is fixed by 1B: every add, then every multiply, then set. |
 | 4. **Statuses** | `apply_damage` | Apply the attacker's outgoing modifiers (proposed `weakened` ×0.75), then the target's incoming ones (proposed `vulnerable` ×1.25 and `marked` +2), then `damage_taken_mult`. |
@@ -170,6 +199,23 @@ Wave 1A made `combat.gd` `apply_damage(target, amount, context)` the **only** pl
 - **Status ticks and `damage` effects** (1B: auto-hit, no AC) enter at step 4 with `context.source = "status:<id>"` or `"effect:<id>"`.
 
 *Implemented (2B + 2C):* step 1–2 in `hit_enemy` / `hit_player` with the weapon's numbers from `Loadout.attack_profile()` (step 3's passive damage and attack bonuses are already inside the profile, so they are not added again in `apply_damage`). Enemy side of `apply_damage`: phase-roar invulnerability, `Enemies.mitigate()` (resistances, front guard, DR, 2C), ward and shield pools (2C), then the `shielded` status (2B); after the HP change: `Events.enemy_damaged`, `on_hit` (only for player attacks, `source == "player"`), death, `room_cleared`, then `on_kill` (credited for `player`, `status:` and `effect:` sources). Player side: dodge i-frames (which `evasive` sets) ignore the hit, `damage_taken_mult`, `shielded` absorbs, HP changes (status ticks do not start the 0.8 s hit i-frames), then the context `status` is applied (enemy attacks and hazards such as spore puddles, firebombs and floods) and `on_damage_taken` fires. Context keys added by 2B: `weapon_id`, `knockback` (px; applied by 2D's finalise step), `direction` (`knockback_direction` is kept as an alias), `effects` (the weapon's effect ids), `status`, `triggers` (false suppresses item triggers), plus `effect`/`status`/`applied_by` on effect and DoT damage. **Not yet:** `weakened` / `vulnerable` / `marked` (not in the data), `crit_threshold`, and the `breakdown` array.
+
+### 6.1 Hit rule — hits always land (PR 3)
+
+Real-time misses read as bugs: a nail visibly passed through a rat and nothing happened. Since PR 3 the d20 no longer decides *whether* an attack lands, only *how well*:
+
+| Natural d20 | Total vs AC | Result | Damage | Feedback |
+| --- | --- | --- | --- | --- |
+| ≥ 21 − `crit_range` | any | **Critical** | weapon dice doubled | big yellow number, crit sparks, 50 ms hit-stop, `Events.critical_hit` (announcer) |
+| 1 | any | **Graze** | ×`graze_mult` (0.5), rounded down, at least 1 | small grey number, half knockback |
+| 2 … | total < AC | **Graze** | as above | as above |
+| 2 … | total ≥ AC | **Hit** | full | white number |
+
+- **Crit range.** `crit_range` is the number of d20 faces that crit: `feel.hit.crit_range_base` (1, a natural 20) + floor(max(0, DEX mod) × `crit_range_per_dex_mod`) + the content stat `crit_range`, clamped to 1 … `crit_range_max` (6). The starting DEX 15 (+2) gives 3, so 18–20 crit. The older `crit_threshold` stat still works: the profile takes the wider of the two. The profile exposes it as `attack_profile(...).crit_range`. Enemies use `feel.hit.enemy_crit_range` (1); the hound uses 1.
+- **The same rule on the crawler.** Enemy strikes and bullets that touch the crawler always deal at least 1, unless it is invulnerable (dodge or hit i-frames, `evasive`). AC now trims damage rather than avoiding it, which raises incoming damage by about a quarter. The encounter rework (PR 4) and the balance pass rebalance around it.
+- **Determinism.** Exactly one d20 per attack from `RunState.rng` (the hound's own `companion.rng`), then the damage dice, in the old order. The juice is RNG-free. `RPG.roll_to_hit` remains for legacy callers; new code uses `RPG.resolve_attack`, `RPG.graze_damage` and `RPG.crit_range`.
+- **Gone:** the `MISS` floater and the "Missed X" log lines. The log reads "Crit / Graze / Hit X for N damage".
+- **Expected damage.** Pistol (+4 to hit, d6 + 2) against AC 12 went from 3.75 to 4.97 per shot. With the 0.20 s cooldown, its sustained DPS went from 13.4 to 24.9.
 
 ## 7. Status effects
 
@@ -211,11 +257,11 @@ Wave 1A made `combat.gd` `apply_damage(target, amount, context)` the **only** pl
 
 | Cue | Default | Notes |
 | --- | --- | --- |
-| Hit-stop | 40 ms normal hit, 70 ms crit, 90 ms kill | global time-scale freeze; at most 120 ms of hit-stop within any 0.5 s window |
+| Hit-stop | none on a normal hit, 50 ms crit, 60 ms kill (PR 3) | global time-scale freeze; at most 120 ms of hit-stop within any 0.5 s window |
 | Flash | target sprite goes white for 0.06 s | the crawler flashes red when hit |
-| Damage numbers | float up 12 px over 0.6 s; white normal, yellow crit, grey `MISS`, red on the crawler, green heal | numbers within 0.1 s on the same target merge |
+| Damage numbers | float up 12 px over 0.6 s; white normal, big yellow crit, small grey graze, red on the crawler, green heal | numbers within 0.1 s on the same target merge |
 | Screen shake | crawler hit 2 px / 0.15 s, crit 1 px / 0.08 s, boss slam 4 px / 0.25 s | translation only, never rotation |
-| Death burst | 6–10 pixel particles in the enemy palette, 0.3 s | |
+| Death burst | 16 particles plus a ring, 0.45 s, and a small shake | PR 3 |
 | Room clear | doors-open sound + 0.4 s gold border pulse | |
 
 Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen shake* is a 0–100 % slider. Hit-stop stays on, because it carries timing information.
@@ -224,10 +270,21 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 
 - **Hit-stop.** Only hits by the crawler stop time: 40 ms for a hit, 70 ms for a crit, 90 ms for a kill. A boss phase change gives 90 ms, the crawler being hit 50 ms, and a room clear 120 ms. Requests take the longest, not the sum, and stay within the 120 ms per 0.5 s budget; only the room clear is forced past it. DoT never stops time.
 - **Flash.** 0.08 s. Enemies go HDR-white and the crawler red. The crawler also blinks during hit and dodge i-frames.
-- **Damage numbers.** Gated by `settings.show_damage_numbers`. A crit is larger and yellow, `MISS` is grey, DoT (`source = "status:*"`) is small, the crawler's numbers are red and heals green. Numbers on one target merge within 0.1 s.
+- **Damage numbers.** Gated by `settings.show_damage_numbers`. A crit is larger and yellow, a graze small and grey (PR 3; it replaced the grey `MISS`), DoT (`source = "status:*"`) is small, the crawler's numbers are red and heals green. Numbers on one target merge within 0.1 s.
 - **Shake.** Hits 0.6 px / 0.06 s, crits and kills 1 px / 0.08 s, crawler damage 2 px / 0.15 s, boss phase changes and grace start 4 px / 0.25 s. It is scaled by `settings.screen_shake` and added to the grace shake as a renderer offset.
 - **Death bursts.** 8 squares, 0.3 s, in the elite tint (else bone, red for bosses).
 - **Room clear.** The 120 ms hit-stop, a ~1.1 s "ROOM CLEAR" HUD banner with the gold border pulse, doors fading open over 0.5 s, and an announcer `room_cleared` line. There is no sound yet (audio is Wave 3).
+
+**PR 3 additions (`fx.gd`, `room_renderer.gd`, `combat.gd` `_feedback` / `_fire_juice`).** All of it is RNG-free (patterns come from salts and hashes) and honours the settings:
+
+- **Hit-stop:** 0 ms for a normal hit, 50 ms for a crit, 60 ms for a kill, 50 ms when the crawler is hit, 90 ms for a boss phase, 120 ms room clear (`feel.hitstop`). *Reduced flash* caps it at 30 ms.
+- **Numbers:** crit 18 px yellow (`#ffd84a`); graze 8 px grey (`#9aa3ad`); separate crawler styles for graze and crit.
+- **Actors:** a 1 px dark outline on every enemy and the crawler, white hit flash, and a squash on hit (0.14 s, x +30 % / y −24 %, feet planted; halved with *Reduced flash*).
+- **Shots:** crawler shots are warm and bright (trail, glow, white core) and drawn above actors. Enemy shots are magenta/red with a dark rim.
+- **Guns:** a muzzle flash (0.06 s), an ejected shell (not for beams), 3 sparks per hit (6 on a crit) in the impact direction, and a recoil kick: the camera nudges `feel.juice.recoil_px` (1.5 px) along the aim, ×1.8 for heavy guns. Melee gives a 1 px kick. The kick scales with the *Screen shake* slider, and at 0 % it is off.
+- **Kills:** a 16-particle burst with a ring and a 1.8 px / 0.12 s shake.
+- **Low HP:** below `feel.juice.low_hp_fraction` (30 %) a red vignette pulses at 1.4 Hz. With *Reduced flash* it is steady.
+- **Readability:** floor decals and small props are drawn at 12 px and dimmed. The barrel and skull-pile obstacles keep a dark footprint, and the barrels stay at full colour.
 
 ## 9. D-07 — Door lock and room persistence
 
@@ -252,7 +309,7 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 
 **Implemented in Wave 2C** for every enemy attack (data fields `wind_up`, `recovery` and `telegraph` ∈ `arc | line | circle | dash`; see [ENEMY_TIERS.md §8](ENEMY_TIERS.md#8-data-schema-enemiesjson-schema_version-2-implemented)). Room-entry dormancy (§9) is implemented too; the door lock followed in Wave 2D.
 
-**Rule:** every enemy attack has a visible wind-up of at least **0.35 s at band I**. Validation tests enforce the per-band minimum ([ENEMY_TIERS.md §4](ENEMY_TIERS.md#4-stat-guardrails-per-band)): 0.35 / 0.30 / 0.28 / 0.25 / 0.22 s for bands I–V. Boss heavy attacks and any area attack need **≥ 0.5 s** at every band.
+**Rule:** every enemy attack has a visible wind-up of at least **0.26 s at band I**. Validation tests enforce the per-band minimum ([ENEMY_TIERS.md §4](ENEMY_TIERS.md#4-stat-guardrails-per-band)): 0.26 / 0.23 / 0.21 / 0.19 / 0.17 s for bands I–V. Boss heavy attacks and any area attack need **≥ 0.4 s** at every band (`enemies.json` `ai.area_min_wind_up`). PR 3 shortened every wind-up by about 25 % from 0.35 / 0.30 / 0.28 / 0.25 / 0.22 and 0.5 s; both telegraph cues are unchanged.
 
 - **Visible means two cues:** (1) the sprite tints or pulses (50 % blend to the attack colour), **and** (2) a shape cue that matches the hitbox:
   - melee: an arc or circle outline at reach;
@@ -371,7 +428,7 @@ Deviations from the earlier foundation notes:
 
 ## 14. Open questions
 
-1. Do d20 misses feel bad in real time? (Default: keep them. If a playtest shows frustration, try "glancing blows", where a miss by ≤ 3 deals half damage.)
+1. ~~Do d20 misses feel bad in real time?~~ Resolved in PR 3: hits always land, and a roll below the AC grazes for half (§6.1).
 2. Should stamina also gate sprinting? (Default: no sprint.)
 3. Should melee be able to deflect projectiles (a timed active frame destroys an enemy projectile)? (Default: no in v1; candidate skill.)
 4. Should wall-slam knockback deal damage? (Default: no; candidate passive.)

@@ -350,7 +350,7 @@
       }
     ],
     "budget": {
-      "base": 10,
+      "base": 14,
       "per_depth": 5,
       "tolerance": 0.1,
       "attempts": 12

@@ -133,11 +133,11 @@ func _plan_for(seed_value: int, room_id: int, kind: String, depth: int) -> Dicti
 func _test_budgets_and_composition() -> void:
     var defs: Dictionary = catalogue["enemies"]
     var cfg: Dictionary = Enemies.settings(catalogue)
-    # Gameplay rework PR 4: budget (10 + 5 x depth) x intensity x kind, spent in waves.
-    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 15, "depth 1 standard budget 15")
-    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 52, "depth 6 heavy budget 52")
-    check(Enemies.threat_budget(catalogue, "boss", 1) == 5, "depth 1 boss escort budget 5")
-    check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 24, "depth 1 challenge budget 24")
+    # Gameplay rework PR 4: budget (14 + 5 x depth) x intensity x kind, spent in waves.
+    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 19, "depth 1 standard budget 19")
+    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 57, "depth 6 heavy budget 57")
+    check(Enemies.threat_budget(catalogue, "boss", 1) == 7, "depth 1 boss escort budget 7")
+    check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 30, "depth 1 challenge budget 30")
     check(Enemies.threat_budget(catalogue, "start", 3) == 0, "start rooms get no budget")
     check(Enemies.threat_budget(catalogue, "trap", 3) == 0, "trap gauntlets hold no enemies")
     check(Enemies.wave_count(catalogue, "normal", "light") == 2

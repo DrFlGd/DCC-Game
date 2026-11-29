@@ -360,6 +360,13 @@ func _rooms() -> void:
             game.waves.land_all_now()
             await _idle(1)
         await _idle(40)
+        # Stand on the reward so its card and prompt show (a "pick 1 of 2"
+        # offer reads as two diamonds otherwise).
+        for pickup in load("res://scripts/pickups.gd").current():
+            if pickup.has("choice_group") or String(pickup.get("id", "")).begins_with("itm_"):
+                game.player.world_position = Vector2(pickup["pos"]) + Vector2(0, 6)
+                break
+        await _idle(20)
         await _shot("20-room-reward.png")
     if _wants("waves") and _jump_to("normal"):
         var room: Dictionary = run_state.current_room()
@@ -405,9 +412,10 @@ func _jump_to(kind: String) -> bool:
             elif kind.begins_with("reward"):
                 var rewards: Script = load("res://scripts/room_rewards.gd")
                 var wanted: String = "choice" if kind == "reward" else kind.trim_prefix("reward:")
-                match_kind = String(room["kind"]) == "normal" and String(rewards.roll(
+                var room_kind: String = String(room["kind"])
+                match_kind = room_kind in ["normal", "elite"] and String(rewards.roll(
                     load("res://scripts/content/content_db.gd").default_db(), rewards.rules(run_state.config),
-                    "normal", run_state.floor_seed(), int(run_state.depth), id, int(run_state.max_hp))["reward"]) == wanted
+                    room_kind, run_state.floor_seed(), int(run_state.depth), id, int(run_state.max_hp))["reward"]) == wanted
             if not match_kind or id == int(run_state.floor["start_id"]):
                 continue
             var door: String = String(room["neighbors"].keys()[0])

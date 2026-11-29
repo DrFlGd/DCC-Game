@@ -336,7 +336,8 @@ func _draw_room_clear(view: Vector2) -> void:
         Color(1.0, 0.86, 0.4, alpha))
 
 
-## PR 4: the wave banner, a slimmer cousin of ROOM CLEAR (no border pulse).
+## PR 4: the wave banner, a slimmer cousin of ROOM CLEAR (no border pulse),
+## across the middle of the room so the announcer toasts never cover it.
 func _draw_banner(view: Vector2) -> void:
     if banner_left <= 0.0 or room_clear_left > 0.0:
         return
@@ -345,7 +346,8 @@ func _draw_banner(view: Vector2) -> void:
     var size: int = Accessibility.px(16.0 * (1.0 + 0.2 * maxf(0.0, 1.0 - t * 6.0)))
     var font: Font = ThemeDB.fallback_font
     var width: float = font.get_string_size(banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
-    var at := Vector2(roundf((view.x - width) * 0.5), roundf(Layout.HUD_TOP + 52.0 + size * 0.5))
+    # Mid-room, below the announcer toasts that stack from the top strip.
+    var at := Vector2(roundf((view.x - width) * 0.5), roundf(view.y * 0.5 + size * 0.35))
     canvas.draw_rect(Rect2(Vector2(0, at.y - size - 2), Vector2(view.x, size + 8)),
         Color(0.08, 0.01, 0.03, 0.5 * alpha))
     canvas.draw_string_outline(font, at, banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 3,

@@ -5,8 +5,8 @@ extends SceneTree
 ##     fallback cycle) are rejected; the {cell, atlas} form resolves
 ##   - the item / prop / decor icon atlases map every key the renderer draws;
 ##     broken icon mappings are rejected; per-item icons win over kind icons
-##   - every enemy sprite (data/enemies.json), the crawler, the companion and
-##     the camera drone have a generated sheet.json + sheet.png with all six
+##   - every enemy sprite (data/enemies.json), the crawler, the companions
+##     (hound and royal cat) and the camera drone have a generated sheet.json + sheet.png with all six
 ##     animations at the right frame size; bosses carry phase 2 and 3 sheets,
 ##     mini-bosses phase 2; playback timing and the mirrored facings
 ##   - the Lighting setting persists (and rejects junk), "off" builds no
@@ -25,7 +25,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const Layout = preload("res://scripts/room_layout.gd")
 
 const CHARACTERS := ["res://assets/characters/crawler", "res://assets/characters/companion",
-    "res://assets/characters/camera_drone"]
+    "res://assets/characters/royal_cat", "res://assets/characters/camera_drone"]
 const BOSSES := ["brute_boss", "sump_warden", "grand_marquee"]
 const MINIBOSSES := ["spore_matriarch", "brass_usher"]
 var failures := 0

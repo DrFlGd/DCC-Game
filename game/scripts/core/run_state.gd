@@ -14,6 +14,9 @@ const Resolver = preload("res://scripts/content/effect_resolver.gd")
 const Collapse = preload("res://scripts/collapse_policy.gd")
 const CONFIG_PATH := "res://data/prototype_rules.json"
 const DEFAULT_SEED := 424242
+## Companion setting -> companions.json id, unless prototype_rules.json
+## `companion.modes` overrides it. "off" maps to nothing.
+const DEFAULT_COMPANION_IDS := {"cat": "cmp_royal_cat", "hound": "cmp_scrap_hound"}
 ## run_time_seconds only advances while Game is RUNNING (advance_clock).
 ## Gameplay rework PR 5 (real-time clock, seconds): time_spent = seconds the
 ## collapse clock drained plus seconds taken by drains (trap plates);
@@ -24,7 +27,7 @@ const TELEMETRY_KEYS := ["rooms_entered", "shots_fired", "melee_swings", "kills"
     "damage_dealt", "damage_taken", "time_spent", "run_time_seconds",
     "floors_cleared", "time_earned", "dodges", "failsafe_despawns", "items_collected",
     "loot_boxes_opened", "credits_earned", "skills_learned", "skills_used", "companion_kills",
-    "style_events", "sponsor_drops", "challenges_won", "challenges_failed"]
+    "companion_damage", "style_events", "sponsor_drops", "challenges_won", "challenges_failed"]
 ## Telemetry counters kept as floats (seconds).
 const FLOAT_KEYS := ["run_time_seconds", "time_spent", "time_earned"]
 ## Telemetry keys snapshotted per floor for the intermission recap.
@@ -145,9 +148,17 @@ var stamina_idle := 0.0
 ## default), inverted while `companion_toggled` (the F8 developer key,
 ## toggle_companion(), kept for the session). `companion_pickup_bonus` is the
 ## companion's crawler_buffs.pickup_radius while it is up (Loadout reads it).
+## Royal cat rework: `companion_mode` is the run's Companion setting ("cat",
+## "off" or "hound"; Settings.companion, fixed at run start like clock_mode)
+## and `companion_id` the companions.json record it maps to through
+## `companion.modes` in prototype_rules.json (DEFAULT_COMPANION_IDS in code).
+## companion_enabled = companion.enabled (now a master switch, true) and a
+## mode other than "off", inverted while companion_toggled.
 var companion_enabled := false
 var companion_toggled := false
 var companion_pickup_bonus := 0.0
+var companion_mode := "cat"
+var companion_id := ""
 ## Telemetry values when the current floor started (see floor_stats()).
 var _floor_baseline: Dictionary = {}
 var _floor_closed := false
@@ -190,10 +201,13 @@ func ensure_config() -> bool:
 ## afterwards. `collapse.clock.slack_seconds` is only a provisional clock until
 ## that budget is set (and the value RunState alone uses, e.g. in unit tests).
 ## `mode` is the run's clock mode (Settings.clock_mode); an unknown value
-## falls back to "realtime".
-func start_run(new_seed: int, mode: String = "realtime") -> void:
+## falls back to "realtime". `companion` is the run's Companion setting
+## ("cat", "off", "hound"); "" or an unknown value uses
+## `companion.default_mode` ("cat").
+func start_run(new_seed: int, mode: String = "realtime", companion: String = "") -> void:
     ensure_config()
     clock_mode = Collapse.normalize_mode(mode)
+    _pick_companion(companion)
     seed = new_seed
     rng.seed = new_seed
     clock = float(config.get("collapse", {}).get("clock", {}).get("slack_seconds", 20.0))
@@ -222,7 +236,6 @@ func start_run(new_seed: int, mode: String = "realtime") -> void:
     for _slot in range(maxi(1, int(config.get("skills", {}).get("slots", 2)))):
         skill_slots.append("")
     skill_cooldowns = {}
-    companion_enabled = bool(config.get("companion", {}).get("enabled", false)) != companion_toggled
     companion_pickup_bonus = 0.0
     clock_ledger.clear()
     _reset_telemetry()
@@ -363,6 +376,19 @@ func set_stat_modifiers(modifiers: Array) -> void:
     if max_hp > old_max and hp > 0:
         hp = mini(max_hp, hp + max_hp - old_max)
     hp = mini(hp, max_hp)
+
+
+## Sets companion_mode, companion_id and companion_enabled for a run (see
+## the var comments). The F8 toggle can bring back a companion with the mode
+## "off": it is the default mode's.
+func _pick_companion(requested: String) -> void:
+    var block: Dictionary = config.get("companion", {})
+    var ids: Dictionary = block.get("modes", DEFAULT_COMPANION_IDS)
+    var fallback: String = String(block.get("default_mode", "cat"))
+    companion_mode = requested if requested == "off" or ids.has(requested) else fallback
+    companion_id = String(ids.get(companion_mode, ids.get(fallback, "")))
+    var wanted: bool = bool(block.get("enabled", true)) and companion_mode != "off" and companion_id != ""
+    companion_enabled = wanted != companion_toggled
 
 
 ## F8 (`debug_toggle_companion`): flips the companion for this session.

@@ -15,6 +15,8 @@ extends "res://scripts/ui/screen_base.gd"
 ## Clock modes (after v0.2.0): a "Floor clock" row (Real time / Per room) with
 ## a one-line hint for the chosen mode. The mode applies from the next run.
 ## In the pause menu a mode other than the run's adds "From the next run."
+## Royal cat rework: a "Companion" row (Cat / Off / Hound, Settings.companion)
+## that also applies from the next run.
 
 signal setting_changed(key: String, value: Variant)
 signal closed
@@ -26,6 +28,8 @@ const RESTYLE_KEYS := ["text_scale", "high_contrast"]
 ## Floor clock options, in Settings.CLOCK_MODES order: name and one-line hint.
 const CLOCK_MODE_NAMES := ["Real time", "Per room"]
 const CLOCK_MODE_HINTS := ["Drains while you play.", "Only door moves cost time."]
+## Companion options, in Settings.COMPANION_MODES order.
+const COMPANION_NAMES := ["Cat", "Off", "Hound"]
 
 var settings
 var back_button: Button
@@ -167,6 +171,17 @@ func _build_page(focus_name: String) -> void:
     clock_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     clock_hint.custom_minimum_size.x = 150
     grid.add_child(clock_hint)
+    # Gameplay: the run companion (applies from the next run).
+    grid.add_child(_label("Companion"))
+    var companion := OptionButton.new()
+    companion.name = "companion"
+    for option in COMPANION_NAMES:
+        companion.add_item(option)
+    companion.select(maxi(0, Settings.COMPANION_MODES.find(settings.companion)))
+    companion.item_selected.connect(func(index: int):
+        change("companion", Settings.COMPANION_MODES[index]))
+    _style_control(companion)
+    grid.add_child(companion)
     # Last row of the grid so D-pad down reaches it before Back.
     grid.add_child(_label("Controls"))
     controls_button = _button("Remap controls…", open_controls)
@@ -176,7 +191,7 @@ func _build_page(focus_name: String) -> void:
 
     var note := _text("Music also sets the ambience; effects also set menu sounds. Reduced flashing"
         + " also caps hit-stop and screen shake; high contrast hides the broadcast filter."
-        + " The floor clock applies from the next run. Saved to user://settings.cfg.", 8, MUTED)
+        + " The floor clock and the companion apply from the next run. Saved to user://settings.cfg.", 8, MUTED)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     note.custom_minimum_size.x = 370
     content.add_child(note)

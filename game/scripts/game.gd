@@ -143,8 +143,10 @@ var props: PropSystem
 var show_director: ShowDirector
 ## Gameplay rework PR 7: boss intro cards, phase moments, boss-down payouts.
 var boss_director: BossDirector
-## Wave 3E follower prototype (companion.gd); null unless
-## RunState.companion_enabled (prototype_rules `companion.enabled`, F8).
+## The run's companion (companion.gd): the royal cat by default, the Scrap
+## Hound with the Companion setting "hound"; null unless
+## RunState.companion_enabled (Companion setting not "off", prototype_rules
+## `companion.enabled`, F8).
 var companion: Companion
 
 
@@ -252,11 +254,14 @@ func _ensure_child(child_name: String, script: Script) -> Node:
 ## test). Same seed + same inputs = same run. `clock_mode` ("realtime" or
 ## "per_room") overrides the `clock_mode` setting for this run (tests and
 ## tools/room_pace.gd); "" reads the setting. The mode is fixed until the next
-## run start.
-func start_run(new_seed: int, clock_mode: String = "") -> void:
+## run start. `companion` ("cat", "off", "hound") likewise overrides the
+## Companion setting (royal cat rework); "" reads it.
+func start_run(new_seed: int, clock_mode: String = "", companion_mode: String = "") -> void:
     var mode: String = clock_mode if clock_mode != "" else String(settings.clock_mode
         if settings != null else "realtime")
-    RunState.start_run(new_seed, mode)
+    var buddy: String = companion_mode if companion_mode != "" else String(settings.companion
+        if settings != null else "")
+    RunState.start_run(new_seed, mode, buddy)
     _sync_companion()
     rules = Collapse.new(RunState.config.get("collapse", {}), RunState.clock_mode)
     renderer.rules = rules
@@ -748,6 +753,9 @@ func _character_context() -> Dictionary:
 func _sync_companion() -> void:
     if RunState.companion_enabled and companion == null:
         companion = _ensure_child("Companion", Companion) as Companion
+        companion.setup(self)
+    elif RunState.companion_enabled and companion.companion_id != RunState.companion_id:
+        # The Companion setting changed between runs (cat <-> hound).
         companion.setup(self)
     elif not RunState.companion_enabled and companion != null:
         companion.despawn()

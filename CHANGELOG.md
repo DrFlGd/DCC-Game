@@ -2,6 +2,15 @@
 
 All notable player-facing changes. Versions follow [semantic versioning](https://semver.org/); the version lives in `config/version` in [`game/project.godot`](game/project.godot).
 
+## Unreleased
+
+### A new look for the crawler, and a royal cat
+
+- **The crawler is restyled** after the owner's reference render: short dark hair and a black bandana mask, a black leather vest with padded shoulders, a long black cape, bare arms with a dark armoured gauntlet on the right hand, pink-white boxers with red hearts, black knee pads and boots. Same facings, animations and sheet layout; the strike is now a gauntlet punch. The mint ring under the crawler stays.
+- **Her Royal Purrness**, a crowned tabby in sunglasses, now follows you on every run. She trots after you, sits on your shoulder when you stand still, and every 2 seconds fires a small homing **magic missile** at the nearest enemy she can see (1–2 damage, a little more on deeper floors). Her kills give you the XP and credits. She cannot be targeted or hurt, so there is nothing to babysit. The HUD shows a small **CAT** charge bar next to your stamina.
+- New setting **Companion: Cat / Off / Hound**. Off turns her off; Hound brings back the Scrap Hound prototype (it bites, can be downed and revived). Like the floor clock, a change applies from the next run.
+- The run report counts her damage (`companion_damage`) and kills (`companion_kills`).
+
 ## v0.3.0 — the broadcast look and a per-room clock
 
 **Play it in the browser: https://drflgd.github.io/DCC-Game/**

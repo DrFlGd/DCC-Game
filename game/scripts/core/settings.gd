@@ -22,6 +22,11 @@ extends RefCounted
 ## it at every run start (RunState.clock_mode), so a change made mid-run
 ## applies from the next run.
 ##
+## Companion (royal cat rework): `companion` is "cat" (the default: Her Royal
+## Purrness, the royal cat), "off" or "hound" (the Scrap Hound prototype)
+## (COMPANION_MODES). Game reads it at every run start (RunState.start_run),
+## like clock_mode, so a change made mid-run applies from the next run.
+##
 ## Under a `--script` test run the shared instance uses `user://settings_test.cfg`
 ## so tests never overwrite a player's settings.
 ## No autoload references here: tests and character_menu.gd preload this file.
@@ -48,12 +53,16 @@ const WEB_FILL_MIN := 0.8
 ## Setting keys, in the order the settings screen shows them.
 const KEYS := ["resolution", "fullscreen", "master_volume", "music_volume", "sfx_volume",
     "show_damage_numbers", "screen_shake", "text_scale", "high_contrast", "reduced_flash",
-    "colorblind_telegraphs", "aim_assist", "lighting", "broadcast_filter", "clock_mode"]
+    "colorblind_telegraphs", "aim_assist", "lighting", "broadcast_filter", "clock_mode",
+    "companion"]
 ## Art direction PR: dynamic lighting quality (scripts/art/lighting.gd).
 const LIGHTING_MODES := ["full", "reduced", "off"]
 ## Floor clock modes offered by the settings screen (CollapsePolicy.MODES):
 ## the real-time clock, or a clock that only changes when you move between rooms.
 const CLOCK_MODES := ["realtime", "per_room"]
+## Companion choices offered by the settings screen (RunState.COMPANION_IDS maps
+## them to companions.json records); the first is the default.
+const COMPANION_MODES := ["cat", "off", "hound"]
 
 static var _shared
 
@@ -91,6 +100,8 @@ var broadcast_filter := true
 ## Floor clock: "realtime" (drains while you play) or "per_room" (each door
 ## move costs time). Applies from the next run start.
 var clock_mode := "realtime"
+## Run companion: "cat", "off" or "hound". Applies from the next run start.
+var companion := "cat"
 ## Remapped controls: {action: PackedStringArray} (see the class comment).
 var bindings: Dictionary = {}
 
@@ -173,6 +184,10 @@ func set_value(key: String, value) -> bool:
             if not (value is String or value is StringName) or not CLOCK_MODES.has(String(value)):
                 return false
             clock_mode = String(value)
+        "companion":
+            if not (value is String or value is StringName) or not COMPANION_MODES.has(String(value)):
+                return false
+            companion = String(value)
         _:
             return false
     return true

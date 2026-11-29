@@ -12,6 +12,7 @@
     "melee_swung.enemy": {"stream": "res://assets/audio/sfx/melee_swing.wav", "bus": "SFX", "volume_db": -13.0, "pitch_var": 0.06, "cooldown": 0.08, "max_instances": 2, "pitch": 0.8},
     "projectile_fired.player": {"stream": "res://assets/audio/sfx/ranged_fire.wav", "bus": "SFX", "volume_db": -9.0, "pitch_var": 0.06, "cooldown": 0.04, "max_instances": 3},
     "projectile_fired.enemy": {"stream": "res://assets/audio/sfx/enemy_fire.wav", "bus": "SFX", "volume_db": -11.0, "pitch_var": 0.06, "cooldown": 0.06, "max_instances": 3},
+    "projectile_fired.companion": {"stream": "res://assets/audio/sfx/item_use.wav", "bus": "SFX", "volume_db": -17.0, "pitch_var": 0.08, "cooldown": 0.3, "max_instances": 1},
     "enemy_damaged": {"stream": "res://assets/audio/sfx/enemy_hurt.wav", "bus": "SFX", "volume_db": -9.0, "pitch_var": 0.06, "cooldown": 0.05, "max_instances": 3},
     "enemy_damaged.melee": {"stream": "res://assets/audio/sfx/melee_hit.wav", "bus": "SFX", "volume_db": -5.0, "pitch_var": 0.06, "cooldown": 0.04, "max_instances": 3},
     "enemy_damaged.ranged": {"stream": "res://assets/audio/sfx/ranged_hit.wav", "bus": "SFX", "volume_db": -5.0, "pitch_var": 0.06, "cooldown": 0.04, "max_instances": 3},

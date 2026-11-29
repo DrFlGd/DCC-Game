@@ -440,7 +440,9 @@ Accessibility (3C): *Reduced flash* turns flashes into outlines, and *Screen sha
 
 ## 13. Companions — D-10
 
-**Status: prototype implemented behind `companion.enabled` (Wave 3E).** The flag in `game/data/prototype_rules.json` is `false` by default, so the vertical slice ships with no companion, as D-10 proposed. Developers turn it on with the flag or the F8 key (`debug_toggle_companion`, keyboard only, for the session). Code: `game/scripts/companion.gd` (node), `companion_ai.gd` (pure AI), `companions.gd` (loader and validator), `game/data/companions.json` (schema v1). Tests: `game/tests/companion_test.gd`.
+**Status (royal cat rework): a companion is on by default.** The **Companion** setting (Cat / Off / Hound) picks it at each run start: **Her Royal Purrness** (`cmp_royal_cat`), a crowned tabby who follows, perches on the crawler's shoulder and fires homing magic missiles at the nearest visible enemy every 2 s, and who is **not targetable** (enemies ignore her, nothing damages her, she is never downed). The Scrap Hound below stays available as **Hound**. Her rules and numbers: [game/README.md → Companions](../../game/README.md#companions); tests: `game/tests/royal_cat_test.gd`. `companion.enabled` in `prototype_rules.json` is now a master switch (true).
+
+**Wave 3E status, kept for the hound: prototype implemented behind `companion.enabled`.** The flag was `false` by default, so the vertical slice shipped with no companion, as D-10 proposed. Developers turn it on with the flag or the F8 key (`debug_toggle_companion`, keyboard only, for the session). Code: `game/scripts/companion.gd` (node), `companion_ai.gd` (pure AI), `companions.gd` (loader and validator), `game/data/companions.json` (schema v1). Tests: `game/tests/companion_test.gd`.
 
 The one companion is the **Scrap Hound** (`cmp_scrap_hound`), an original, scrappy dungeon-bred hound. It has 16 HP (+3 per crawler level above 1), AC 13 and a speed of 118 px/s, against the crawler's 105.
 

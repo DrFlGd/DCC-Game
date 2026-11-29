@@ -115,7 +115,8 @@ func _update_orbitals(delta: float, stats: Dictionary) -> void:
                 "knockback": 6.0})
         for i in range(combat.projectiles.size() - 1, -1, -1):
             var bullet: Dictionary = combat.projectiles[i]
-            if String(bullet["owner"]) != "player" and Vector2(bullet["pos"]).distance_to(blade) \
+            # Only enemy bullets: the crawler's shots and the cat's missiles pass.
+            if String(bullet["owner"]) == "enemy" and Vector2(bullet["pos"]).distance_to(blade) \
                     <= BLADE_RADIUS + 2.0:
                 combat.projectiles.remove_at(i)
                 combat.fx.sparks(blade, Vector2(bullet["velocity"]).normalized() * -1.0,

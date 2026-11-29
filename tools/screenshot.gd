@@ -51,6 +51,9 @@ extends SceneTree
 ##           the crawler is untouchable and placed in the lower half when a
 ##           fight starts, and the elite and mini-boss rooms are staged (their
 ##           foes are spawned into a cleared normal room).
+##   cat     (royal cat rework) 70-cat-perch and 71-cat-missile: the crawler
+##           with the cat on its shoulder, and a fight with one of her magic
+##           missiles in flight.
 ##   rooms   (PR 4) one shot per room kind and room feature, jumping straight
 ##           to the first room of that kind on floors 1-6 of the seed:
 ##           10-challenge-altar, 11-challenge-waves, 12-shrine, 13-trap-gauntlet,
@@ -73,7 +76,7 @@ extends SceneTree
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const Layout = preload("res://scripts/room_layout.gd")
-const SETS := ["readme", "moments", "screens", "rooms", "show", "builds", "bosses"]
+const SETS := ["readme", "moments", "screens", "rooms", "show", "builds", "bosses", "cat"]
 ## Frames after entering the fight room at which 03-combat.png is taken.
 const COMBAT_SHOT_FRAME := 50
 
@@ -139,6 +142,8 @@ func _run() -> void:
         await _builds()
     elif set_name == "bosses":
         await _bosses()
+    elif set_name == "cat":
+        await _cat()
     else:
         await _readme()
     print("CAPTURE %s %d files in %s (seed %d, set %s)" % [
@@ -220,6 +225,31 @@ func _moments() -> void:
     _press_action("debug_level_up")
     await _frames(20)
     await _shot("05-level-up.png")
+
+
+## Royal cat rework: 70-cat-perch (the crawler standing in the start room
+## with Her Royal Purrness on its shoulder) and 71-cat-missile (a real fight,
+## taken while one of her magic missiles is mid-flight). The crawler stands
+## still while it shoots (its HP is topped up every frame, no i-frame blink),
+## so she stays perched.
+func _cat() -> void:
+    game.start_run(seed_value, "", "cat")
+    await _frames(90)
+    await _shot("70-cat-perch.png")
+    _enter_hostile_room()
+    var taken := false
+    for _i in range(900):
+        await _fight(1)
+        for missile in game.combat.projectiles:
+            if String(missile["owner"]) == "companion" and float(missile.get("age", 0.0)) >= 0.3:
+                taken = true
+        if taken:
+            await _shot("71-cat-missile.png")
+            break
+    if not taken:
+        push_warning("screenshot: no cat missile within 15 s for seed %d" % seed_value)
+        await _shot("71-cat-missile.png")
+    Input.action_release("fire")
 
 
 ## Every screen of the game, for layout checks (see the class comment).

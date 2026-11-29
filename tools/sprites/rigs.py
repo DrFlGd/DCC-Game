@@ -135,8 +135,10 @@ def eyes(model, center, r, forward, color, gap=0.38, z_shift=0.1, size=1):
 def biped(pose, spec):
     """Generic upright humanoid. spec keys (px): leg (length), hip (half width),
     torso (rx, ry, rz), head (radius), arm (length), limb (radius), plus ramps
-    skin, top, bottom, boots, hair and optional `hands` ('skin'/'glove' ramp).
-    Returns (model, joints) so gear can attach to hands, head and chest."""
+    skin, top, bottom, boots, hair and optional `hands` ('skin'/'glove' ramp),
+    `shin` (lower-leg ramp, default `bottom`: bare legs under shorts) and
+    `forearm` (lower-arm ramp, default the sleeve). Returns (model, joints) so
+    gear can attach to hands, elbows, knees, shoulders, head and chest."""
     m = Model()
     sk = ramp(spec.get("skin", "skin"))
     top = ramp(spec.get("top", "teal"))
@@ -149,6 +151,8 @@ def biped(pose, spec):
     arm = spec.get("arm", 5.5)
     lr = spec.get("limb", 1.25)
     swing = pose.walk
+    shin = ramp(spec["shin"]) if spec.get("shin") else bottom
+    knees = {}
     # Legs: feet swing along x, the forward foot lifts.
     for side in (-1, 1):
         phase = swing * side
@@ -156,7 +160,8 @@ def biped(pose, spec):
         hip_j = np.array([0.0, side * hip * 0.9, leg])
         knee = (foot + hip_j) * 0.5 + np.array([0.6, 0.0, 0.0])
         m.add(limb(hip_j, knee, lr * 1.08, bottom, part="leg%d" % side))
-        m.add(limb(knee, foot + np.array([0, 0, 0.6]), lr, bottom, part="leg%d" % side))
+        m.add(limb(knee, foot + np.array([0, 0, 0.6]), lr, shin, part="leg%d" % side))
+        knees[side] = knee
         m.add(ell(foot + np.array([0.7, 0.0, 0.0]), (lr * 1.5, lr * 1.05, lr * 0.85), boots,
                   part="foot%d" % side))
     chest_z = leg + trz * 0.85
@@ -172,6 +177,8 @@ def biped(pose, spec):
     # Arms: shoulders at the torso's top edge; hands follow the pose.
     shoulder_z = chest_z + trz * 0.45
     hands = {}
+    elbows = {}
+    shoulders = {}
     for side in (-1, 1):
         sh = np.array([0.0, side * (try_ + lr * 0.4), shoulder_z])
         hand = sh + np.array([0.8 - swing * side * 1.8, side * 0.5, -arm])
@@ -184,13 +191,18 @@ def biped(pose, spec):
             hand = sh + np.array([-1.0, side * 1.5, -arm * 0.4])
         elbow = (sh + hand) * 0.5 + np.array([-0.5, side * 0.6, 0.0])
         sleeve = ramp(spec.get("sleeve", spec.get("top", "teal")))
+        forearm = ramp(spec["forearm"]) if spec.get("forearm") else sleeve
         m.add(limb(sh, elbow, lr, sleeve, part="arm%d" % side))
-        m.add(limb(elbow, hand, lr * 0.92, sleeve, part="arm%d" % side))
+        m.add(limb(elbow, hand, lr * 0.92, forearm, part="arm%d" % side))
         m.add(ell(hand, (lr * 1.05, lr * 1.05, lr * 1.05), ramp(spec.get("hands", spec.get("skin", "skin"))),
                   part="hand%d" % side))
         hands[side] = hand
+        elbows[side] = elbow
+        shoulders[side] = sh
     joints = {"head": head_c, "head_r": head_r, "chest": torso_c, "torso": (trx, try_, trz),
-              "hand_r": hands[1], "hand_l": hands[-1], "shoulder_z": shoulder_z, "leg": leg}
+              "hand_r": hands[1], "hand_l": hands[-1], "shoulder_z": shoulder_z, "leg": leg,
+              "elbow_r": elbows[1], "elbow_l": elbows[-1], "shoulder_r": shoulders[1],
+              "shoulder_l": shoulders[-1], "knee_r": knees[1], "knee_l": knees[-1], "limb": lr}
     if spec.get("eyes", True):
         eyes(m, head_c, head_r, 0.92, spec.get("eye_color", "ink"), gap=0.36, z_shift=0.08)
     return m, joints

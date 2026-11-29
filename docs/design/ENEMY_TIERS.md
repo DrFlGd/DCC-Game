@@ -1,7 +1,7 @@
 # Enemy Tiers — roles, bands and starter roster
 
 - **Status:** **Implemented** (Wave 2C) in [`enemies.json`](../../game/data/enemies.json) schema v2 and [`enemy_system.gd`](../../game/scripts/enemy_system.gd), with the deviations listed in [§0](#0-implementation-status-wave-2c). The guardrails in §4 are enforced by `validate_catalogue()` at startup and in CI.
-- **Last updated:** 2026-11-29
+- **Last updated:** 2026-11-29 (PR 7: bosses, elites, mini-bosses)
 - **Roadmap:** Phase 4 (taxonomy, tiers, roster)
 - **Related:** [Content rules (statuses)](CONTENT_RULES.md#4-statuses) · [Encounter rules](ENCOUNTER_RULES.md) · [Combat and RPG](COMBAT_AND_RPG.md) · [Biomes](BIOMES_AND_TILESETS.md) · [Prototype spec](ROOM_ENEMY_RPG_PROTOTYPE.md)
 
@@ -23,10 +23,13 @@ Every enemy below is an **original design** (`adaptation_type: original`). The r
 | `rubble_golem` | tank | III | 5–6 | 6 | 40 / 14, DR 2 | slam d10 + 3, radius 28, 56 px knockback (0.52) | circle | 150 |
 | `lobber` (Cinder Lobber) | ranged (artillery) | III | 5–6 | 4 | 12 / 12 | firebomb d8 + 2 fire at the crawler's position, lands after 0.9 s (0.4) | circle | 100 |
 | `rat_pup` | summon (chaser) | — | — | 0 | 3 / 10 | nip d3 (0.26) | arc 90° | 0 |
-| `armored_brute` | boss | I | 1–2 (5–6 as Bulwark) | — | 42 / 15 (band III: 120) | maul d8 + 2 (0.4); phase 2 adds shoulder charge (0.52) | arc / dash | 250 |
-| `sump_warden` | boss | II | 3–6 | — | 90 / 14 (band III: 140) | tide spray fan, flood pulse, drain call, undertow → slam | line / circle / arc | 450 |
+| `armored_brute` | boss (scripted, PR 7) | I | 1–2 | — | 650 / 15 | 3 phases of swipes, wall-bouncing charges, slams with shockwave rings and debris ([§0.2](#02-bosses-elites-and-mini-bosses-pr-7)) | per pattern | 250 |
+| `sump_warden` | boss (scripted, PR 7) | II | 3–4 | — | 720 / 14 | 3 phases of fans, gapped rings, spirals, puddles, drain summons, a sweeping hose beam | per pattern | 450 |
+| `grand_marquee` | boss (scripted, PR 7) | III | 5–6 | — | 820 / 14 | 3 acts of hunting spotlights, confetti fans and spirals, pyro lines, stagehand summons and a twin finale beam | per pattern | 700 |
+| `spore_matriarch` | mini-boss (PR 7) | II | 3+ | 8 | 130 / 13 | 2 phases: spore rings, fans, mould patches, a spore spiral | per pattern | 240 |
+| `brass_usher` | mini-boss (PR 7) | III | 5+ | 8 | 190 / 15 | 2 phases: flashlight beam, aisle rush and pinball charges, ticket fans | per pattern | 360 |
 
-**Elite modifiers:** `bulwark` (HP ×1.5 on top of elite HP, shield 8 that refills after 4 s without damage, knockback resist +0.25, AC +1, blue ring) and `volatile` (speed ×1.1; on death a 0.8 s telegraphed 32 px blast for 2d6 fire that also hits enemies, orange ring). Both add the elite base (HP ×1.75, damage ×1.15, XP ×2.5, threat ×2, name prefix).
+**Elite modifiers:** since PR 7 there are eight behaviour modifiers (volatile, splitting, overclocked, riot shield, leeching, blinking, copycat, rallying; `bulwark` was retired). They are listed in [§0.2](#02-bosses-elites-and-mini-bosses-pr-7). Every elite gets the elite base: HP ×1.3, damage ×1.1, XP ×2.5, threat ×2 and a name prefix. Wave 2C used HP ×1.75 and damage ×1.15.
 
 **Deviations from the proposal below:**
 
@@ -57,6 +60,92 @@ The gameplay rework's PR 3 raised every speed to match a 160 px/s crawler, cut w
 | `sump_warden` | boss | 24 → 40 | 13.6 s | spray 0.4, flood 0.75, drain 0.6, undertow 0.6, slam 0.4 | spray 160 px/s |
 
 Role speed ranges (`ai.role_speeds`): chaser 75–110, ranged 50–70, tank 45–55, charger 50–70, summoner 45–65, support 55–75, boss 35–70 px/s. Charger dashes 280–400 px/s, at most 2.5× the crawler. Steering (flank, strafe, separation) is described in [COMBAT_AND_RPG.md §3.1](COMBAT_AND_RPG.md#31-tempo-pr-3). The behaviour-loop text in §5 and §7 keeps its pre-PR 3 numbers as design history; the table above and the data are current.
+
+### 0.2 Bosses, elites and mini-bosses (PR 7)
+
+Gameplay rework PR 7 turned bosses into scripted fights, gave elites real behaviours and added mini-bosses. Sections 6 and 7 below are the Wave 2C proposal and are kept as design history; this section and the data are current.
+
+**Boss framework.** A boss is an `enemies.json` entry with `script`, a key of [`bosses.json`](../../game/data/bosses.json) `scripts`. Its fight is stepped by [`boss_brain.gd`](../../game/scripts/boss/boss_brain.gd), a pure module that tests preload. Combat resolves what the brain returns in [`boss_runtime.gd`](../../game/scripts/boss/boss_runtime.gd). The show around the fight lives in [`boss_director.gd`](../../game/scripts/boss/boss_director.gd): the intro card, banners, ratings and the boss-down payout.
+
+- **Phases** are data. Each phase has `below` (an HP fraction: 1.0, then decreasing), a name, an announcer line, an arena change and a weighted pattern list. Bosses have 2–3 phases and mini-bosses 1–2. All three bosses have 3.
+- **Patterns** are a telegraph (≥ `ai.area_min_wind_up`, 0.4 s) followed by timed steps. Each step is one primitive:
+
+  | Primitive | What it does |
+  | --- | --- |
+  | `ring` | A radial bullet ring with gap windows. |
+  | `fan` | An aimed fan of bullets. |
+  | `spiral` | Rotating bullet arms. |
+  | `beam` | A sweeping beam. With `mirror` it has a twin. |
+  | `slam` | A ground slam, then expanding shockwave rings, each with a gap. |
+  | `swipe` | A melee arc. |
+  | `charge` | A dash lane that bounces off walls. A wall hit with `stun` stuns the boss, and a stunned boss takes ×1.25 damage. |
+  | `summon` | Adds that arrive through the wave system: spawn sigils first, never within 64 px of the crawler, with a per-boss cap. |
+  | `debris` | Falling markers. |
+  | `puddle` | Growing puddles. |
+  | `spotlight` | Lights that hunt the crawler, then burn. |
+  | `pyro` | Flame lines, each with a gap. |
+
+- **Telegraphs** are drawn per primitive by [`boss_render.gd`](../../game/scripts/boss/boss_render.gd): ring gaps, fan rays, spiral arms, beam sweep wedges, slam discs and the shockwave's gap arrow, swipe arcs, charge lanes and their bounces, and hazard markers.
+  - Aim tracks the crawler for the first 60 % of the telegraph.
+  - Later steps re-aim until 0.3 s before they fire, and each gets its own short tell.
+- **Pattern choice** is weighted over the phase's list. It skips patterns on cooldown, the pattern just used (never twice in a row), and, for up to `range_wait` s, patterns whose `range` does not fit the crawler's distance.
+  - Every roll comes from an RNG seeded by the boss's `rng_seed`, a salt and the pattern serial. It never uses `RunState.rng`, so seeded runs replay.
+- **Phase transitions:** a phase change starts a roar.
+  - The roar lasts `roar_seconds` (1.2 s; ×0.6 for mini-bosses). The boss is invulnerable and its pattern and bullets are cancelled.
+  - The screen flashes. With `reduced_flash` it is a faint 0.12 s tint.
+  - A heavy shake, a phase banner and the phase's announcer line follow.
+  - The arena changes: `crumble` removes obstacles, and `steps` drop hazards.
+- **Dodge gaps** are validated: `BossBrain.gap_report()` runs at startup and in `boss_test.gd`.
+  - Every bullet volley must leave an empty arc ≥ `min_gap_px` (24 px) at 60 px.
+  - Every shockwave must leave a gap that wide.
+  - Beams must leave ≥ 60° unswept, and charge lanes are at most 48 px wide.
+  - Pyro lines must keep a gap of ≥ 33 px.
+  - Ground hazards may cover at most 35 % of the arena per step.
+- **Bullets** have four styles (`orb`, `venom`, `star`, `shard`). Each is a dark rim, a saturated body and a light core over a soft halo. `boss_test.gd` checks that one of the three reaches 3:1 contrast on every colour of every biome palette.
+- **HUD:**
+  - **Boss bar:** 300 px wide with the boss's name, a tick at each phase threshold, phase pips and a status line (ROAR, STUNNED, or the pattern's name).
+  - **Mini-boss bar:** a smaller gold bar.
+  - **Intro card:** walking into the boss room opens a **1.5 s intro card** (`State.BOSS_INTRO`) with the title, an epithet and a "SPONSORED BY …" gag. The clock, the boss and the crawler are frozen while it shows, and confirm or interact skips it after 0.45 s.
+
+**Roster and assignment** (`encounters.boss_pool`): floors 1–2 get the Armored Brute, 3–4 the Sump Warden and 5+ the Grand Marquee. Boss rooms hold the boss alone (`kind_multiplier.boss` 0); adds come only from summon patterns.
+
+| Boss | Phases (below) | Patterns | Arena |
+| --- | --- | --- | --- |
+| **The Armored Brute** (chase, 62 px/s) | Warm-Up 1.0 · Gloves Off 0.6 · Last Round 0.3 | maul combo (two swipes), shoulder charge, ground pound (slam and rings) · pinball charge (2 bounces, wall stun), quake stomp, rubble toss (debris and fan) · rampage (charge into slam), aftershock, rubble rain | 4 pillars crumble and debris falls in phases 2 and 3 |
+| **The Sump Warden** (kite, 48 px/s) | High Tide 1.0 · Open Drains 0.65 · Burst Main 0.3 | tide spray, sluice ring, flood pulse · drain call (rat pups from the drains), whirlpool spiral, undertow · double sluice, reverse whirlpool, pressure hose (sweeping beam) | 2 obstacles crumble and puddles spread in phases 2 and 3 |
+| **The Grand Marquee** (stage: works the back of the room, 50 px/s) | Opening Number 1.0 · Audience Riot 0.66 · Grand Finale 0.33 | spotlight hunt, confetti cannon, marquee ring · pyro lines, audience toss, confetti spiral, stagehands · finale sweep (twin beams), pyro cross, encore ring | 3 props crumble on each act; debris (act 2), pyro lines (act 3) |
+
+Sprites are 8-direction **placeholders** made by `tools/gen_placeholder_sprites.py`: brute 54 px, warden 56 px, marquee 60 px (96 px frames), matriarch 38 px, usher 36 px.
+
+**Elites** (`elites.modifiers`) change how a fight plays, not only its HP. [`elite_behaviours.gd`](../../game/scripts/boss/elite_behaviours.gd) runs them.
+
+- Each modifier has a tinted aura, an icon above the head, an announcer callout when the elite wakes (`Events.elite_spotted`), a `min_depth` and a pick weight.
+- An elite kill scores `elite_kill` (10).
+
+| Modifier | Floors | Behaviour | Counter |
+| --- | --- | --- | --- |
+| Volatile | 1+ | Speed ×1.1. On death, a telegraphed 34 px fire ring (2d6) that also hits enemies. | Kill it at range or away from you; use it on groups. |
+| Splitting | 1+ | Dies into 2 smaller, faster copies at 35 % HP (20 % XP). | Area damage; keep moving. |
+| Overclocked | 1+ | Speed ×1.35, cooldowns ×0.6, wind-ups ×0.85 (never below the band minimum); afterimages. | Spacing; read the shorter tells. |
+| Riot-Shielded | 1+ | A 140° frontal shield cuts hits to 15 %. It turns toward the crawler at 110°/s; knockback resist +0.25. | Flank it, or circle faster than it turns. |
+| Leeching | 2+ | Heals 2× the damage it deals, and 15 % of its max HP when an ally dies within 70 px. | Don't get hit; kill it before its friends. |
+| Blinking | 2+ | Every 3.2–4.4 s marks a spot 56–88 px from the crawler (0.55 s), then teleports there. A hit hurries the next blink. | Watch the purple mark; strike as it lands. |
+| Copycat | 3+ | Answers the crawler's shots with an aimed shot of its own after a 0.25 s tell (0.9 s between answers). | Melee it, or shoot in bursts and sidestep. |
+| Rallying | 3+ | Allies within 96 px move ×1.2, attack with cooldowns ×0.75 and hit +1 while it lives; links are drawn. | Take it out first. |
+
+Where elites appear:
+
+- **Elite rooms:** the last wave of an elite room carries elites, as before.
+- **Normal rooms:** the final wave carries one by depth (`encounters.elite_chance_by_depth`: 0 / 6 / 10 / 14 / 18 / 22 % on floors 1–6).
+
+**Mini-boss rules:**
+
+- From floor 3, a challenge room's final wave brings a scripted **mini-boss** 65 % of the time (`encounters.miniboss`).
+- The mini-boss takes 8 threat of that wave's budget.
+- It has 1–2 phases and a short roar, a gold bar, a MINI-BOSS banner and an announcer callout. Its kill scores `miniboss_kill` (12).
+- Mini-boss HP is checked against the band's `miniboss_hp` range and its hits against the band's max hit +50 %.
+
+**Boss HP** ranges are `bands.*.boss_hp`: I 450–700, II 600–900, III 700–1000, IV 900–1300, V 1200–1700. A boss's max hit stays ≤ 50 % of the band's reference crawler HP. ENCOUNTER_RULES §3.3 has the fight pace these HP numbers aim for.
 
 ## 1. Pre-2C roster (historical)
 
@@ -197,6 +286,8 @@ There are 10 archetypes: 9 normal ones plus a trap. The base stats are at `min_b
 
 ## 6. Elite modifiers
 
+> Wave 2C proposal, kept as history. The shipped PR 7 modifiers are in [§0.2](#02-bosses-elites-and-mini-bosses-pr-7).
+
 Base elite rules: HP ×1.75, damage ×1.15, XP ×2.5, threat ×2, a coloured outline and name prefix (for example "Volatile Rat Scavenger"), and a **guaranteed drop**. An elite has one modifier in bands II–III and up to two from band IV. Wind-ups never fall below the band minimum.
 
 | Modifier | Effect | Telegraph / tell | Counter |
@@ -207,6 +298,8 @@ Base elite rules: HP ×1.75, damage ×1.15, XP ×2.5, threat ×2, a coloured out
 | Splitting (optional) | On death, splits into 2 non-elite copies at 40 % HP, worth 0 XP | Purple outline | Area damage, spin attacks |
 
 ## 7. Bosses
+
+> Wave 2C proposal, kept as history. PR 7 replaced it with scripted fights ([§0.2](#02-bosses-elites-and-mini-bosses-pr-7)). The brute and the warden were reworked, and the Grand Marquee is the third boss for floors 5–6.
 
 Both bosses are flagged `"boss": true` (implemented). Killing any boss-flagged enemy unseals the exit, replacing the id check. A phase change gives 1.0 s of invulnerability with a roar, plays the announcer line and clears hostile projectiles.
 
@@ -269,7 +362,7 @@ The validator rejects unknown roles, modes, pathfinding, abilities, attack types
 ## 9. Open questions
 
 1. Should the rat family span every band through veteran scaling, or retire after band II? (Default: it may appear up to band III as filler at ≤ 30 % of a room's threat.)
-2. Is a third boss needed for floors 5–6, so the slice doesn't repeat a boss? (Default: reuse with a veteran variant; a third boss is a 2C stretch goal.)
-3. Should elites appear outside elite rooms? (Default: from band III, a 10 % chance per normal room, which upgrades one enemy.)
+2. ~~Is a third boss needed for floors 5–6?~~ Resolved in PR 7: the Grand Marquee.
+3. ~~Should elites appear outside elite rooms?~~ Resolved in PR 7: yes, in a normal room's final wave, by depth (0–22 %).
 4. Should trap actors give XP when destroyed? (Default: the cracked variant gives 20; invulnerable idols give 0.)
 5. Should enemy-on-enemy damage apply (Volatile, lobber bombs, hazards)? (Default: yes for explosions and hazards; projectiles never hit their own faction.)

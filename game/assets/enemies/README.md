@@ -31,8 +31,12 @@ them with real art without changing the data contract below.
 | `bell_acolyte` | `bell_acolyte` | silhouette | 32×32 | 24×24 |
 | `lobber` | `lobber` | silhouette | 32×32 | 24×24 |
 | `rubble_golem` | `rubble_golem` | silhouette | 48×48 | 34×34 |
-| `brute_boss` | `armored_brute` | supplied | 96×96 | 48×48 |
-| `sump_warden` | `sump_warden` | silhouette | 96×96 | 52×52 |
+| `brute_boss` | `armored_brute` | supplied | 96×96 | 54×54 |
+| `sump_warden` | `sump_warden` | silhouette | 96×96 | 56×56 |
+| `grand_marquee` | `grand_marquee` (boss, PR 7) | silhouette: a stage arch with a marquee sign and footlights | 96×96 | 60×60 |
+| `spore_matriarch` | `spore_matriarch` (mini-boss, PR 7) | silhouette: a capped fungal mother with spore sacs | 64×64 | 38×38 |
+| `brass_usher` | `brass_usher` (mini-boss, PR 7) | silhouette: a brass-buttoned usher with a flashlight | 64×64 | 36×36 |
 
-Elite enemies are not separate sheets: the renderer draws a ring in the modifier's
-`tint` and blends the sprite 25 % toward it. Wind-ups blend toward the attack colour.
+Elite enemies are not separate sheets: the renderer draws a pulsing aura in the
+modifier's `tint`, blends the sprite 25 % toward it and draws the modifier's `icon`
+above the head (PR 7, `boss_render.gd`). Wind-ups blend toward the attack colour.

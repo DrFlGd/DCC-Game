@@ -46,6 +46,8 @@ const Props = preload("res://scripts/props.gd")
 const Gauntlet = preload("res://scripts/gauntlet.gd")
 const Pickups = preload("res://scripts/pickups.gd")
 const Combat = preload("res://scripts/combat.gd")
+const BossBrain = preload("res://scripts/boss/boss_brain.gd")
+const BossRender = preload("res://scripts/boss/boss_render.gd")
 
 const TILE := 16.0
 const COLUMNS := Layout.COLUMNS
@@ -224,7 +226,9 @@ func _draw_room() -> void:
 
     # Room-kind label, centred two tiles below the north wall.
     if kind == "boss":
-        _label_centered("BOSS", ROOM_LABEL_Y, Color("#ffb4b7"))
+        # PR 7: while the boss lives, its HUD bar names the room instead.
+        if RunState.boss_defeated:
+            _label_centered("BOSS", ROOM_LABEL_Y, Color("#ffb4b7"))
     elif kind == "guild_hall":
         _label_centered("GUILD", ROOM_LABEL_Y, Color("#b4f9d8"))
     elif kind == "exit":
@@ -523,7 +527,15 @@ func _draw_obstacle(prop: Dictionary) -> void:
 
 
 func _draw_actors() -> void:
-    Hazards.draw_all(self, combat.hazards, ThemeDB.fallback_font)
+    var now: float = float(Time.get_ticks_msec()) / 1000.0
+    # PR 7: boss hazards have their own shapes (debris, spotlights, pyro).
+    for entry in combat.hazards:
+        if bool(entry.get("boss_hazard", false)):
+            BossRender.draw_hazard(self, entry, now, ThemeDB.fallback_font)
+        else:
+            Hazards.draw_telegraph(self, entry, ThemeDB.fallback_font)
+    if combat.bosses != null:
+        BossRender.draw_shockwaves(self, combat.bosses.shockwaves, BossRender.primitive_color(catalogue, "slam"))
     _draw_gauntlet(RunState.current_room().get("gauntlet", {}), true)
     _draw_fuses(RunState.current_room().get("destructibles", []))
     _draw_blasts()
@@ -598,11 +610,24 @@ func _draw_enemy(foe: Dictionary) -> void:
     var state: String = String(foe.get("state", "idle"))
     var attack: Dictionary = Enemies.attack_by_id(definition, String(foe.get("attack", "")))
     var modulation := Color.WHITE
+    var now: float = float(Time.get_ticks_msec()) / 1000.0
+    var scripted: bool = Enemies.is_scripted(definition)
     if String(foe.get("tint", "")) != "":
         var tint := Color(String(foe["tint"]))
-        draw_arc(point, sprite_size.x * 0.5 + 1.5, 0.0, TAU, 28, tint, 1.5)
+        # PR 7: elites glow in their tint and carry their modifier's icon.
+        BossRender.draw_elite_under(self, foe, sprite_size, now)
         modulation = Color.WHITE.lerp(tint, 0.25)
-    if state == "winding_up" or state == "dashing":
+    if scripted:
+        # PR 7: boss and mini-boss patterns draw their own telegraph shapes.
+        var script: Dictionary = BossBrain.script_for(catalogue, definition)
+        draw_circle(point + Vector2(0, sprite_size.y * 0.32), sprite_size.x * 0.42, Color(0, 0, 0, 0.3))
+        BossRender.draw_telegraphs(self, foe, catalogue, script)
+        if state == "winding_up":
+            var pulse: float = Accessibility.steady(0.25 + 0.2 * sin(now * 18.0), 0.3)
+            modulation = modulation.lerp(Color("#ffb0a0"), pulse)
+        elif state == "roar":
+            modulation = modulation.lerp(Color.WHITE, Accessibility.steady(0.3 + 0.3 * sin(now * 24.0), 0.35))
+    elif state == "winding_up" or state == "dashing":
         # Wave 3C: high-contrast palette; no pulsing with reduced_flash.
         var cue: Color = Accessibility.telegraph_color(String(attack.get("type", "melee")),
             TELEGRAPH_COLORS)
@@ -615,12 +640,23 @@ func _draw_enemy(foe: Dictionary) -> void:
     modulation = _flash_modulation(String(foe.get("instance_id", "")), modulation)
     if float(foe.get("invulnerable", 0.0)) > 0.0:
         draw_arc(point, sprite_size.x * 0.5 + 3.0, 0.0, TAU, 28, Color(1, 1, 1, 0.6), 1.0)
+    if scripted:
+        BossRender.draw_boss_state(self, foe, sprite_size, now)
     if sheet["texture"] != null:
         _draw_actor_sprite(sheet["texture"], point, sprite_size, int(foe["facing"]), modulation,
             String(foe.get("instance_id", "")))
     else:
         draw_circle(point, float(foe["radius"]) + 1.0, OUTLINE)
         draw_circle(point, float(foe["radius"]), modulation)
+    if String(foe.get("tint", "")) != "":
+        var links: Array = []
+        for other in RunState.current_room().get("enemies", []):
+            if Array(foe.get("rally_links", [])).has(String(other.get("instance_id", ""))):
+                links.append(other["pos"])
+        BossRender.draw_elite_over(self, foe, sprite_size, links)
+    if scripted:
+        # The HUD's boss bar carries the HP of bosses and mini-bosses.
+        return
     if state == "stunned":
         _text("*", point + Vector2(-3, -sprite_size.y * 0.5 - 8), 12, Color("#ffe78b"))
     var bar_top: float = point.y - sprite_size.y * 0.5 - 6
@@ -1222,6 +1258,9 @@ func _draw_projectiles() -> void:
             draw_circle(point, 1.8 * size, PLAYER_SHOT_CORE)
             if int(projectile.get("bounces", 0)) > 0 or float(projectile.get("homing", 0.0)) > 0.0:
                 draw_arc(point, 3.0 * size + 1.5, 0.0, TAU, 10, RICOCHET_RIM, 1.0)
+        elif projectile.has("style"):
+            # PR 7: boss bullets (bosses.json styles) and copycat shots.
+            BossRender.draw_bullet(self, projectile, BossBrain.defaults(catalogue).get("styles", {}))
         else:
             draw_circle(point, 4.5, ENEMY_SHOT_RIM)
             draw_circle(point, 3.4, ENEMY_SHOT_BODY)

@@ -31,6 +31,12 @@ extends RefCounted
 ## The kick rides in shake_offset(), so the screen-shake slider (and the
 ## reduced-flash cap) scale it like any shake; squash is halved and muzzle
 ## flashes are dimmed with reduced_flash.
+##
+## Gameplay rework PR 7 (bosses):
+##   slowmo(seconds, scale)     the simulation runs at `scale` for `seconds`
+##                              of real time (the boss-down moment)
+##   screen_flash(color, s)     a full-screen flash (phase roars); with
+##                              reduced_flash it is a faint, short tint
 
 ## Number styles: colour, font size, rise (px) and lifetime (s).
 const STYLES := {
@@ -102,6 +108,11 @@ var kick_vector := Vector2.ZERO
 var kick_left := 0.0
 ## [time, seconds] of granted hit-stop inside the budget window.
 var _stops: Array = []
+## PR 7: slow motion (real seconds left, simulation scale).
+var slowmo_left := 0.0
+var slowmo_scale := 1.0
+## PR 7: full-screen flash {color, left, length}.
+var screen: Dictionary = {}
 
 
 func configure(hitstop_config: Dictionary) -> void:
@@ -109,8 +120,12 @@ func configure(hitstop_config: Dictionary) -> void:
     config.merge(hitstop_config, true)
 
 
-## Clears transient visuals (room change). Hit-stop and shake keep running.
+## Clears transient visuals (room change). Hit-stop and shake keep running;
+## PR 7: slow motion and the screen flash end here.
 func clear() -> void:
+    slowmo_left = 0.0
+    slowmo_scale = 1.0
+    screen = {}
     flashes.clear()
     numbers.clear()
     bursts.clear()
@@ -193,16 +208,53 @@ func hitstop_for(cue: String) -> float:
 
 ## Splits a frame of `delta` s into the frozen part and the part the simulation
 ## may still use. Returns the simulated seconds (0 when the whole frame is frozen).
+## PR 7: during slowmo() the simulated part is scaled by slowmo_scale.
 func consume(delta: float) -> float:
+    _age_screen(delta)
+    var scale := 1.0
+    if slowmo_left > 0.0:
+        slowmo_left = maxf(0.0, slowmo_left - delta)
+        scale = slowmo_scale
     if hitstop <= 0.0:
-        update(delta)
-        return delta
+        update(delta * scale)
+        return delta * scale
     var frozen: float = minf(delta, hitstop)
     update(frozen, true)
     var rest: float = delta - frozen
     if rest > 0.0:
-        update(rest)
-    return rest
+        update(rest * scale)
+    return rest * scale
+
+
+## PR 7: runs the simulation at `scale` for `seconds` of real time.
+func slowmo(seconds: float, scale: float = 0.3) -> void:
+    slowmo_left = maxf(slowmo_left, seconds)
+    slowmo_scale = clampf(scale, 0.05, 1.0)
+
+
+## PR 7: a full-screen flash; reduced_flash keeps it a faint 0.12 s tint.
+func screen_flash(color: Color, seconds: float = 0.25) -> void:
+    if reduced_flash:
+        color.a = minf(color.a, REDUCED_FLASH_STRENGTH * 0.5)
+        seconds = minf(seconds, 0.12)
+    screen = {"color": color, "left": seconds, "length": maxf(0.01, seconds)}
+
+
+## The screen flash colour now (alpha fades out); transparent when none.
+func screen_flash_color() -> Color:
+    if screen.is_empty():
+        return Color.TRANSPARENT
+    var color: Color = screen["color"]
+    color.a *= clampf(float(screen["left"]) / float(screen["length"]), 0.0, 1.0)
+    return color
+
+
+func _age_screen(delta: float) -> void:
+    if screen.is_empty():
+        return
+    screen["left"] = float(screen["left"]) - delta
+    if float(screen["left"]) <= 0.0:
+        screen = {}
 
 
 # --- Shake -----------------------------------------------------------------------

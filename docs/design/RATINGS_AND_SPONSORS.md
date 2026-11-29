@@ -1,7 +1,7 @@
 # Ratings and Sponsors — the show layer
 
 **Status:** Implemented (gameplay rework PR 5). Every number is a tunable prototype default in [`game/data/show.json`](../../game/data/show.json); playtest pending.  
-**Last updated:** 2026-11-29  
+**Last updated:** 2026-11-29 (PR 7: boss ratings, boss challenges, boss down)  
 **Related:** [COLLAPSE_SYSTEM](COLLAPSE_SYSTEM.md) (the real-time clock that ratings buy back), [ENCOUNTER_RULES](ENCOUNTER_RULES.md) (waves and room kinds), [gameplay rework plan](../plans/2026-11-29-gameplay-rework-plan.md).
 
 The dungeon is a broadcast. An unseen audience watches the crawler, and how much they enjoy it is the **ratings meter**. Stylish, aggressive play raises it; hiding and getting hit lowers it. A high meter pays out three ways: **seconds on the collapse clock**, **sponsor crates** that fall mid-fight, and an **end-of-floor bonus**. On about a third of combat rooms a **sponsor challenge** offers a crate and a big ratings boost for playing a certain way.
@@ -69,8 +69,13 @@ Points before the combo multiplier (`style.events`):
 | `chain_explosion` | 4 | An explosive prop was set off by another explosion. |
 | `overkill` | +2 | The killing hit overshot by at least `overkill_fraction` (50 %) of the enemy's max HP. |
 | `low_hp_kill` | +4 | A kill while the crawler is at or below `low_hp_fraction` (30 %) HP. |
-| `elite_kill` | +6 | The enemy was an elite. |
+| `elite_kill` | +10 | The enemy was an elite (+6 before PR 7, when elites only had more HP). |
+| `miniboss_kill` | +12 | The enemy was a mini-boss (PR 7). |
 | `boss_kill` | +15 | The enemy was a boss. |
+| `boss_no_hit_phase` | 10 | PR 7: a boss phase (or the final phase, at the kill) ended without the crawler taking damage. |
+| `boss_phase_speed` | +8 | PR 7: a boss phase ended within `speed_phase_seconds` (18 s, `bosses.json`). It chains onto a no-hit phase. |
+| `boss_perfect_dodge` | 4 | PR 7: a dangerous boss pattern ended without touching the crawler and with a close call (a bullet, shockwave or beam within `close_call_px`, 22 px). |
+| `boss_down` | +12 | PR 7: the boss died. The points are ×(1 + 0.5 × clean phases) (`boss_down.per_clean_phase`). |
 | `no_hit_wave` | 6 | A wave of a multi-wave room cleared without taking damage. |
 | `no_hit_room` | 10 | A combat room cleared without taking damage. |
 | `speed_wave` | 5 | A wave cleared within `speed.wave_seconds` (7 + 1 per depth after the first) of its start. |
@@ -143,6 +148,25 @@ On the first visit to a combat room (`challenges.kinds`: normal, elite, challeng
 | `combo` | Reach a Nx combo | 6 | at combo N | the room clears first |
 | `multi_kill` | Kill N enemies at once | 2 | on a multi-kill of N | the room clears first |
 | `close_calls` | Pull off N close dodges | 2 | at N close dodges | the room clears first |
+
+**Boss rooms (PR 7)** always post one of their boss's own sponsor challenges, which are written in `bosses.json` (`scripts.<boss>.challenges`). The roll is seeded like the others (`Challenges.roll_boss`), and the targets are absolute rather than scaled by depth.
+
+| Type | Example (sponsor) | Succeeds | Fails |
+| --- | --- | --- | --- |
+| `boss_no_hit_phase` | "Survive one Marquee act without a single burn" (Encore Ointment) | a phase ends with no damage taken | the boss dies first |
+| `boss_speed_phase` | "Knuckle Butter pays if the Brute loses his first phase in 22s" | phase 1 ends within the target | phase 1 ends later |
+| `boss_dodges` | "Slip through 3 of the Warden's patterns untouched" (Drip-Dri) | N dangerous patterns end without touching the crawler | the boss dies first |
+| `boss_melee_finish` | "Floor the Brute with a melee hit. Knuckle Butter insists" | the killing blow is melee | it is not |
+
+**Boss down (PR 7)** has its own payout on top of the kill events:
+
+- 0.5 s of slow motion at 0.3× and a screen flash.
+- The final phase is rated (no-hit, speed).
+- `boss_down` ratings are scaled by the clean phases.
+- The clock gains 20 + 5 × (depth − 1) s (`clock_ledger` reason `boss_down`).
+- A BOSS DOWN banner replaces ROOM CLEAR.
+- The sponsor loot box drops where the boss fell.
+- `Events.boss_down(definition_id, {seconds, time_bonus, ratings, clean_phases, melee})` fires.
 
 `explosion_kills` needs an explosive barrel in the room; `multi_kill` needs at least 4 enemies across its waves. Leaving the room fails any active challenge. The challenge timer starts when the fight starts and freezes with the world.
 

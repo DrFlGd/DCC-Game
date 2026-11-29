@@ -4,7 +4,7 @@
 # game under Xvfb with Godot's OpenGL renderer (llvmpipe is enough; no GPU).
 #
 # Usage (from anywhere):
-#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens|rooms|show|builds] [--room KIND]
+#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens|rooms|show|builds|bosses] [--room KIND]
 #                    [--clip-frames N] [--web]
 #
 #   --seed N         run seed (default 5150)
@@ -18,6 +18,9 @@
 #                    builds: the PR 6 build layer (slot column, level-up
 #                    cards, synergy banner, perk fight, inventory, pickup card,
 #                    controls)
+#                    bosses: the PR 7 boss fights (intro cards, phase 1 and
+#                    final phase per boss, a phase roar, boss down), three
+#                    elites and a mini-boss
 #   --room KIND      with --set rooms: only challenge, shrine, trap, elite,
 #                    secret, explosive, reward or waves
 #   --clip-frames N  also save N frames of the fight (every second frame) to
@@ -41,7 +44,7 @@ CLIP=0
 ROOM=""
 WEB=0
 
-usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;

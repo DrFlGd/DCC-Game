@@ -40,6 +40,9 @@ const RPG = preload("res://scripts/rpg_rules.gd")
 
 const SCHEMA_VERSION := 2
 const CATALOGUE_PATH := "res://data/enemies.json"
+## PR 7: boss and mini-boss scripts, merged into the catalogue as
+## `boss_scripts` (scripts/boss/boss_brain.gd reads them).
+const BOSS_SCRIPTS_PATH := "res://data/bosses.json"
 ## True room midpoint (Layout.CENTER_CELL (17, 9)'s centre is (280, 152)).
 const MID := Layout.MID
 ## Reference crawler speed (px/s) for the charge cap; enemies.json
@@ -48,7 +51,7 @@ const PLAYER_SPEED := 160.0
 const PLAYER_RADIUS := 5.5
 const ROLES := ["chaser", "ranged", "charger", "zoner", "summoner", "tank", "support",
     "elite", "miniboss", "boss"]
-const MODES := ["chase", "kite", "guard", "charge", "zone", "summon", "support"]
+const MODES := ["chase", "kite", "guard", "charge", "zone", "summon", "support", "stage"]
 const NAVIGATION := ["grid_bfs", "direct", "stationary"]
 const ATTACK_TYPES := ["melee", "ranged", "dash", "area", "puddle", "summon", "support"]
 const TELEGRAPHS := ["arc", "line", "circle", "dash"]
@@ -63,6 +66,8 @@ const DAMAGE_TYPES := ["physical", "fire", "toxic", "arcane"]
 const STATUS_IDS := ["burning", "poisoned", "bleeding", "slowed", "stunned", "shielded",
     "hasted", "evasive", "concealed", "vulnerable", "weakened", "marked", "rooted"]
 const NON_POOL_ROLES := ["elite", "miniboss", "boss"]
+## PR 7: elite modifier icons the renderer can draw above the head.
+const ELITE_ICONS := ["flame", "split", "bolt", "shield", "fang", "blink", "mirror", "banner"]
 ## Fraction of a wind-up during which the aim follows the crawler (then locks).
 const TRACK_MELEE := 0.6
 const TRACK_RANGED := 0.8
@@ -87,9 +92,26 @@ const EDGE_POINTS := [Vector2(40, 40), Vector2(504, 40), Vector2(504, 248), Vect
 
 # --- Catalogue -----------------------------------------------------------------
 
-static func load_catalogue(path: String = CATALOGUE_PATH) -> Dictionary:
+static func load_catalogue(path: String = CATALOGUE_PATH,
+        scripts_path: String = BOSS_SCRIPTS_PATH) -> Dictionary:
     var config = JSON.parse_string(FileAccess.get_file_as_string(path))
-    return config if config is Dictionary else {}
+    if not config is Dictionary:
+        return {}
+    if scripts_path != "" and FileAccess.file_exists(scripts_path):
+        var scripts = JSON.parse_string(FileAccess.get_file_as_string(scripts_path))
+        if scripts is Dictionary:
+            config["boss_scripts"] = scripts
+    return config
+
+
+## PR 7: true for enemies stepped by a boss script (bosses and mini-bosses).
+static func is_scripted(definition: Dictionary) -> bool:
+    return String(definition.get("script", "")) != ""
+
+
+## PR 7: true for mini-bosses (role "miniboss").
+static func is_miniboss(definition: Dictionary) -> bool:
+    return String(definition.get("role", "")) == "miniboss"
 
 
 static func settings(catalogue: Dictionary) -> Dictionary:
@@ -157,6 +179,10 @@ static func make_instance(catalogue: Dictionary, enemy_id: String, pos: Vector2,
     var shield_delay := 4.0
     var tags: Array = template.get("tags", []).duplicate()
     var modifiers: Array = []
+    var cooldown_mult := 1.0
+    var wind_up_mult := 1.0
+    var guard: Dictionary = {}
+    var icon := ""
     if elite_id != "":
         var elites: Dictionary = catalogue.get("elites", {})
         var mod: Dictionary = elites.get("modifiers", {}).get(elite_id, {})
@@ -177,6 +203,11 @@ static func make_instance(catalogue: Dictionary, enemy_id: String, pos: Vector2,
         shield = int(mod.get("shield", 0))
         shield_delay = float(mod.get("shield_regen_delay", 4.0))
         tint = String(mod.get("tint", ""))
+        # PR 7: behaviour modifiers (ENEMY_TIERS §6).
+        cooldown_mult *= float(mod.get("cooldown_mult", 1.0))
+        wind_up_mult *= float(mod.get("wind_up_mult", 1.0))
+        guard = mod.get("guard", {}).duplicate()
+        icon = String(mod.get("icon", ""))
         display_name = "%s %s" % [String(mod.get("name_prefix", elite_id.capitalize())), display_name]
         tags.append_array(mod.get("tags", []))
         modifiers.append(elite_id)
@@ -188,7 +219,8 @@ static func make_instance(catalogue: Dictionary, enemy_id: String, pos: Vector2,
         "ac": ac, "dr": int(template.get("dr", 0)), "speed": speed,
         "xp": int(round(xp)), "threat": threat, "band": band, "veteran": vet,
         "attack_bonus_add": vet, "damage_bonus_add": vet, "damage_mult": damage_mult,
-        "wind_up_mult": pow(0.9, vet),
+        "wind_up_mult": pow(0.9, vet) * wind_up_mult, "cooldown_mult": cooldown_mult,
+        "guard": guard, "icon": icon, "miniboss": is_miniboss(template),
         "min_wind_up": float(band_rules(catalogue, band).get("min_wind_up", 0.26)),
         "area_min_wind_up": float(catalogue.get("ai", {}).get("area_min_wind_up", AREA_MIN_WIND_UP)),
         "knockback_resist": clampf(knockback, 0.0, 1.0), "tags": tags, "boss": boss,
@@ -313,25 +345,81 @@ static func compose_waves(catalogue: Dictionary, kind: String, depth: int,
     plan["budget"] = budget
     var wants_elite: bool = kind == "elite"
     if kind == "normal":
-        var chance: float = float(cfg.get("elite_chance", {}).get(str(band), 0.0))
+        var chance: float = elite_chance(catalogue, depth)
         wants_elite = chance > 0.0 and rng.randf() < chance
     var pool: Array[Dictionary] = eligible_pool(catalogue, depth, biome)
     var count: int = wave_count(catalogue, kind, String(plan["intensity"]))
     var shares: Array[int] = wave_budgets(catalogue, budget, count)
+    # PR 7: a challenge room's final wave may bring a mini-boss (roll_miniboss).
+    var mini: Dictionary = roll_miniboss(catalogue, kind, depth, rng)
+    if not mini.is_empty():
+        shares[count - 1] = maxi(0, shares[count - 1] - int(mini["threat"]))
+        plan["miniboss"] = String(mini["id"])
     var picks: Array = []
     var spent := 0
     for index in range(count):
         var seeded: Array[Dictionary] = []
         if index == 0 and not boss.is_empty():
             seeded.append(boss)
+        if index == count - 1 and not mini.is_empty():
+            seeded.append(mini)
         var wave: Dictionary = _compose_wave(catalogue, pool, kind, band, shares[index], seeded,
-            wants_elite and index == count - 1, rng)
+            wants_elite and index == count - 1, rng, depth)
         plan["waves"].append(wave)
         picks.append_array(wave["picks"])
         spent += int(wave["spent"])
     plan["picks"] = picks
     plan["spent"] = spent
     return plan
+
+
+## PR 7: chance that a normal room's final wave carries an elite at `depth`
+## (encounters.elite_chance_by_depth; the deepest listed depth covers deeper
+## floors). Falls back to the per-band elite_chance without that table.
+static func elite_chance(catalogue: Dictionary, depth: int) -> float:
+    var table: Dictionary = settings(catalogue).get("elite_chance_by_depth", {})
+    if table.is_empty():
+        return float(settings(catalogue).get("elite_chance", {}).get(
+            str(band_for_depth(catalogue, depth)), 0.0))
+    var best := 0.0
+    var best_depth := 0
+    for key in table.keys():
+        if not String(key).is_valid_int():
+            continue
+        var at: int = int(key)
+        if at <= depth and at >= best_depth:
+            best_depth = at
+            best = float(table[key])
+    return best
+
+
+## PR 7: the mini-boss pick of a room ({} when none): only for
+## encounters.miniboss.kinds at min_depth or deeper, on a `chance` roll (the
+## roll is drawn only there, so shallower floors keep their RNG order).
+## Returns {id, role "miniboss", threat, elite "", miniboss: true}.
+static func roll_miniboss(catalogue: Dictionary, kind: String, depth: int,
+        rng: RandomNumberGenerator) -> Dictionary:
+    var cfg: Dictionary = settings(catalogue).get("miniboss", {})
+    if cfg.is_empty() or not Array(cfg.get("kinds", [])).has(kind) \
+            or depth < int(cfg.get("min_depth", 3)):
+        return {}
+    var roll: float = rng.randf()
+    if roll >= float(cfg.get("chance", 0.0)):
+        return {}
+    var options: Array = miniboss_options(catalogue, depth)
+    if options.is_empty():
+        return {}
+    var id: String = String(options[rng.randi_range(0, options.size() - 1)])
+    return {"id": id, "role": "miniboss", "threat": int(cfg.get("threat", 8)), "elite": "",
+        "miniboss": true, "weight": 1.0}
+
+
+## Mini-boss ids for `depth` (encounters.miniboss.pool).
+static func miniboss_options(catalogue: Dictionary, depth: int) -> Array:
+    for entry in settings(catalogue).get("miniboss", {}).get("pool", []):
+        if depth >= int(entry.get("min_depth", 1)) and depth <= int(entry.get("max_depth", 9999)):
+            return Array(entry.get("options", []))
+    return []
 
 
 ## Waves for a room of `kind` at `intensity`: encounters.waves.kind_count[kind]
@@ -373,7 +461,7 @@ static func wave_settings(catalogue: Dictionary) -> Dictionary:
 ## block); the cheapest chaser may overspend by 2.
 static func _compose_wave(catalogue: Dictionary, pool: Array[Dictionary], kind: String,
         band: int, budget: int, seeded: Array[Dictionary], wants_elite: bool,
-        rng: RandomNumberGenerator) -> Dictionary:
+        rng: RandomNumberGenerator, depth: int = 0) -> Dictionary:
     var cfg: Dictionary = settings(catalogue)
     var tolerance: float = float(cfg.get("budget", {}).get("tolerance", 0.1))
     var low: int = int(ceilf(float(budget) * (1.0 - tolerance) - 0.0001))
@@ -390,7 +478,7 @@ static func _compose_wave(catalogue: Dictionary, pool: Array[Dictionary], kind: 
     for _attempt in range(int(cfg.get("budget", {}).get("attempts", 12))):
         var trial: Array[Dictionary] = seeded.duplicate()
         var got: int = _fill(catalogue, pool, trial, band, kind, budget, low, high, max_count,
-            wants_elite, pressure, rng)
+            wants_elite, pressure, rng, depth)
         if best_spent < 0 or absi(got - budget) < absi(best_spent - budget):
             best = trial
             best_spent = got
@@ -400,6 +488,7 @@ static func _compose_wave(catalogue: Dictionary, pool: Array[Dictionary], kind: 
     var spent: int = maxi(0, best_spent)
     var count := 0
     for pick in picks:
+        # A mini-boss counts toward the wave's minimum (it rarely comes alone).
         if not bool(pick.get("boss", false)):
             count += 1
     # Rule 5: never fewer than the minimum; the cheapest chaser may overspend by
@@ -429,7 +518,7 @@ static func _compose_wave(catalogue: Dictionary, pool: Array[Dictionary], kind: 
 ## Appends to `picks` and returns the threat spent.
 static func _fill(catalogue: Dictionary, pool: Array[Dictionary], picks: Array[Dictionary],
         band: int, kind: String, budget: int, low: int, high: int, max_count: int, wants_elite: bool,
-        pressure: Array, rng: RandomNumberGenerator) -> int:
+        pressure: Array, rng: RandomNumberGenerator, depth: int = 0) -> int:
     var elite_mult: int = int(catalogue.get("elites", {}).get("base", {}).get("threat_mult", 2))
     var elite_pending: bool = wants_elite
     var need_pressure: bool = kind != "boss"
@@ -473,7 +562,7 @@ static func _fill(catalogue: Dictionary, pool: Array[Dictionary], picks: Array[D
             break
         var choice: Dictionary = _weighted(candidates, rng).duplicate()
         if String(choice["elite"]) == "pending":
-            choice["elite"] = _pick_modifier(catalogue, rng)
+            choice["elite"] = _pick_modifier(catalogue, rng, depth)
         picks.append(choice)
         spent += int(choice["threat"])
         count += 1
@@ -483,12 +572,28 @@ static func _fill(catalogue: Dictionary, pool: Array[Dictionary], picks: Array[D
     return spent
 
 
-static func _pick_modifier(catalogue: Dictionary, rng: RandomNumberGenerator) -> String:
-    var names: Array = catalogue.get("elites", {}).get("modifiers", {}).keys()
-    names.sort()
-    if names.is_empty():
+## PR 7: a weighted pick over the modifiers unlocked at `depth` (their
+## `min_depth`, default 1; depth 0 = every modifier), sorted by id, with one
+## RNG draw.
+static func _pick_modifier(catalogue: Dictionary, rng: RandomNumberGenerator, depth: int = 0) -> String:
+    var options: Array[Dictionary] = []
+    for name in modifier_options(catalogue, depth):
+        var mod: Dictionary = catalogue["elites"]["modifiers"][name]
+        options.append({"id": name, "weight": maxf(0.0, float(mod.get("weight", 1.0)))})
+    if options.is_empty():
         return ""
-    return String(names[rng.randi_range(0, names.size() - 1)])
+    return String(_weighted(options, rng)["id"])
+
+
+## Modifier ids unlocked at `depth`, sorted (depth 0 = all).
+static func modifier_options(catalogue: Dictionary, depth: int) -> Array:
+    var mods: Dictionary = catalogue.get("elites", {}).get("modifiers", {})
+    var names: Array = []
+    for name in mods.keys():
+        if depth <= 0 or depth >= int(mods[name].get("min_depth", 1)):
+            names.append(String(name))
+    names.sort()
+    return names
 
 
 ## R3 role caps, R6 support company, R10 repetition, R12 escort exclusions.
@@ -500,7 +605,7 @@ static func _rule_allows(catalogue: Dictionary, entry: Dictionary, picks: Array,
     var same_role := 0
     var others := 0
     for pick in picks:
-        if bool(pick.get("boss", false)):
+        if bool(pick.get("boss", false)) or bool(pick.get("miniboss", false)):
             continue
         if String(pick["id"]) == String(entry["id"]):
             same_id += 1
@@ -1085,7 +1190,8 @@ static func _update_dash(foe: Dictionary, definition: Dictionary, delta: float,
 
 
 static func cooldown_mult(foe: Dictionary, definition: Dictionary) -> float:
-    return ENRAGE_COOLDOWN if is_enraged(foe, definition) else 1.0
+    var mult: float = float(foe.get("cooldown_mult", 1.0)) * float(foe.get("rally_cooldown", 1.0))
+    return mult * (ENRAGE_COOLDOWN if is_enraged(foe, definition) else 1.0)
 
 
 static func is_enraged(foe: Dictionary, definition: Dictionary) -> bool:
@@ -1140,7 +1246,7 @@ static func attack_numbers(foe: Dictionary, definition: Dictionary, attack: Dict
             bool(attack.get("proficient", true))) + int(foe.get("attack_bonus_add", 0)),
         "die": int(attack.get("damage_die", 0)),
         "bonus": RPG.modifier(int(scores.get(ability, 10))) + int(attack.get("damage_bonus", 0))
-            + int(foe.get("damage_bonus_add", 0)),
+            + int(foe.get("damage_bonus_add", 0)) + int(foe.get("rally_bonus", 0)),
         "mult": float(foe.get("damage_mult", 1.0))
     }
 
@@ -1201,8 +1307,29 @@ static func mitigate(foe: Dictionary, definition: Dictionary, amount: int,
             var facing: Vector2 = Vector2.RIGHT.rotated(float(int(foe.get("facing", 0))) * PI / 4.0)
             if absf(facing.angle_to(-incoming)) <= deg_to_rad(float(guard.get("arc", 120))) * 0.5:
                 value *= float(guard.get("multiplier", 0.5))
+    # PR 7 Riot-Shielded elites: a frontal shield along `guard_aim` (it turns
+    # toward the crawler at guard.turn_rate) cuts every hit from the front.
+    var shield: Dictionary = foe.get("guard", {})
+    if not shield.is_empty() and guard_blocks(foe, context):
+        value *= float(shield.get("multiplier", 0.15))
+        context["guarded"] = true
     var reduced: int = int(floorf(value)) - int(foe.get("dr", 0))
     return maxi(1, reduced)
+
+
+## PR 7: true when an attack travelling along context.direction (or coming
+## from context.origin) hits the front of the foe's riot shield.
+static func guard_blocks(foe: Dictionary, context: Dictionary) -> bool:
+    var shield: Dictionary = foe.get("guard", {})
+    if shield.is_empty():
+        return false
+    var incoming: Vector2 = context.get("direction", Vector2.ZERO)
+    if incoming.length_squared() < 0.0001 and context.has("origin"):
+        incoming = Vector2(foe["pos"]) - Vector2(context["origin"])
+    if incoming.length_squared() < 0.0001:
+        return false
+    var facing: Vector2 = foe.get("guard_aim", foe.get("aim", Vector2.LEFT))
+    return absf(facing.angle_to(-incoming)) <= deg_to_rad(float(shield.get("arc", 140))) * 0.5
 
 
 ## Moves `point` (an actor of `radius`) along `direction` up to `distance`,
@@ -1246,7 +1373,7 @@ static func facing_of(direction: Vector2) -> int:
 
 
 static func move_speed(foe: Dictionary, definition: Dictionary) -> float:
-    var speed: float = float(foe.get("speed", definition.get("speed", 55.0)))
+    var speed: float = float(foe.get("speed", definition.get("speed", 55.0))) * float(foe.get("rally_speed", 1.0))
     return speed * (ENRAGE_SPEED if is_enraged(foe, definition) else 1.0)
 
 
@@ -1547,7 +1674,7 @@ static func validate_catalogue(catalogue: Dictionary) -> Array[String]:
     for band in range(1, 6):
         var rules: Dictionary = band_rules(catalogue, band)
         for key in ["ref_hp", "hp", "ac", "attack_bonus", "max_hit", "min_wind_up", "speed",
-                "projectile_max", "xp_per_threat", "threat", "boss_hp"]:
+                "projectile_max", "xp_per_threat", "threat", "boss_hp", "miniboss_hp"]:
             if not rules.has(key):
                 problems.append("bands.%d: missing %s" % [band, key])
     _validate_settings(catalogue, problems)
@@ -1573,6 +1700,17 @@ static func _validate_settings(catalogue: Dictionary, problems: Array[String]) -
         var mod: Dictionary = modifiers[mod_id]
         if not mod.has("name_prefix") or not Color.html_is_valid(String(mod.get("tint", ""))):
             problems.append("elites.%s: needs name_prefix and a valid tint" % mod_id)
+        # PR 7: every modifier is readable (icon) and announced (callout).
+        if not ELITE_ICONS.has(String(mod.get("icon", ""))):
+            problems.append("elites.%s: icon must be one of %s" % [mod_id, ", ".join(ELITE_ICONS)])
+        if String(mod.get("callout", "")).is_empty() or String(mod.get("callout", "")).length() > 90:
+            problems.append("elites.%s: needs a callout of 1-90 characters" % mod_id)
+        if float(mod.get("hp_mult", 1.0)) > 1.0:
+            problems.append("elites.%s: modifiers change behaviour, not HP (hp_mult <= 1)" % mod_id)
+    for entry in cfg.get("miniboss", {}).get("pool", []):
+        for mini_id in entry.get("options", []):
+            if not defs.has(String(mini_id)) or not is_miniboss(defs[String(mini_id)]):
+                problems.append("encounters.miniboss: '%s' is not a mini-boss" % mini_id)
     for entry in cfg.get("boss_pool", []):
         for option in entry.get("options", []):
             var boss_id: String = String(option.get("id", ""))
@@ -1650,7 +1788,16 @@ static func _validate_enemy(catalogue: Dictionary, enemy_id: String, data: Dicti
     var rules: Dictionary = band_rules(catalogue, band)
     var attack_ids: Array = []
     var attacks: Array = data["attacks"]
-    if attacks.is_empty():
+    # PR 7: scripted bosses and mini-boss attack with their bosses.json script
+    # (BossBrain.validate checks it); they need no attacks[] or phases[].
+    var scripted: bool = is_scripted(data)
+    if role == "miniboss" and not scripted:
+        problems.append("%s: mini-bosses need a boss script" % enemy_id)
+    if scripted and not data.get("phases", []).is_empty():
+        problems.append("%s: scripted enemies take their phases from the script" % enemy_id)
+    if scripted and not catalogue.get("boss_scripts", {}).get("scripts", {}).has(String(data["script"])):
+        problems.append("%s: unknown boss script '%s'" % [enemy_id, data["script"]])
+    if attacks.is_empty() and not scripted:
         problems.append("%s: needs at least one attack" % enemy_id)
     for attack in attacks:
         var attack_id: String = String(attack.get("id", ""))
@@ -1660,7 +1807,7 @@ static func _validate_enemy(catalogue: Dictionary, enemy_id: String, data: Dicti
     for attack in attacks:
         _validate_attack(catalogue, enemy_id, data, attack, attack_ids, rules, problems)
     var phases: Array = data.get("phases", [])
-    if boss and phases.is_empty():
+    if boss and phases.is_empty() and not scripted:
         problems.append("%s: bosses need phases[]" % enemy_id)
     if not boss and not phases.is_empty():
         problems.append("%s: only bosses have phases[]" % enemy_id)
@@ -1686,6 +1833,13 @@ static func _validate_enemy(catalogue: Dictionary, enemy_id: String, data: Dicti
             role_speeds[role]])
     var threat: int = int(data["threat"])
     var hp: int = int(data["hp"])
+    if role == "miniboss":
+        if not _within(rules.get("miniboss_hp", []), hp):
+            problems.append("%s: mini-boss HP %d outside band %d range %s" % [enemy_id, hp, band,
+                rules.get("miniboss_hp")])
+        if not _within(rules.get("speed", []), float(data["speed"])):
+            problems.append("%s: speed %s outside band %d range %s" % [enemy_id, data["speed"], band, rules.get("speed")])
+        return
     if boss:
         if not _within(rules.get("boss_hp", []), hp):
             problems.append("%s: boss HP %d outside band %d range %s" % [enemy_id, hp, band, rules.get("boss_hp")])

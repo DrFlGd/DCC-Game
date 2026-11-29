@@ -55,10 +55,18 @@ const SEED := 424242
 ## byte-identical: the show layer (ratings, drops, challenges) seeds its own
 ## RNGs and never draws from RunState.rng. Floor, geometry, obstacles and
 ## encounters are unchanged. Pre-PR 5 trace: 1a2338e18e0d89fbeb253f88484da960.
+## Gameplay rework PR 7 regenerated ENCOUNTERS only, on purpose, and only room
+## 4 (the boss room) changed: bosses fight alone (kind_multiplier.boss 0, the
+## adds come from their summon patterns), so the two scavengers and the
+## spitting rat are gone; the Armored Brute is a scripted boss with 650 HP
+## (was 110), and with no escort to draw the room RNG gives it a different
+## first cooldown and telegraph. Every other room, the floor, geometry,
+## obstacles and the trace are byte-identical. Pre-PR 7 encounters:
+## 947022a8419b96832fbf2a7a51ee0083.
 const SIGNATURE_MD5 := "9e39cf68170c76fa58a8e6cfadb21eb6"
 const GEOMETRY_MD5 := "8bb43307fddc691e01240be6c8b92b91"
 const OBSTACLES_MD5 := "0b97df7b25b9169dfdbb1e388345e65a"
-const ENCOUNTERS_MD5 := "947022a8419b96832fbf2a7a51ee0083"
+const ENCOUNTERS_MD5 := "6296bb572f0b376393464b49d80ad9e1"
 const TRACE_MD5 := "85c0ef13729da82438108aa24503eab6"
 ## First lines of the captured trace, kept readable for debugging diffs.
 const TRACE_HEAD := ["7 195.0 (21.0, 144.0)", "2 12 0 Graze Rat Scavenger for 4 damage",

@@ -195,7 +195,9 @@ func run_tests() -> void:
                     check(wave.size() >= 2 and wave.size() <=
                         int(catalog["encounters"]["max_enemies"]["1"]), "every wave has multiple enemies")
             if room["kind"] == "boss":
-                check(encounter.size() >= 2, "boss room has mixed encounter")
+                # PR 7: the boss fights alone; its adds come from summon patterns.
+                check(encounter.size() == 1 and bool(encounter[0].get("boss", false)),
+                    "boss room holds the boss alone")
             for foe in encounter:
                 check(Contents.can_occupy(foe["pos"], float(foe["radius"]), obstacle_map["blocked"]),
                     "enemy spawns on a walkable tile")

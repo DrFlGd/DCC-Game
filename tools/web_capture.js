@@ -7,7 +7,9 @@
 //
 // --serve DIR starts a small static server for DIR (correct .wasm MIME type, no
 // special headers: the Web preset is single-threaded). --url points at any
-// deployed build instead. Shots are 1x at --size (default 960x540):
+// deployed build instead. Shots are 1x at --size (default 1280x720, the 640x360
+// canvas at a whole-number 2x; a page like 960x540 shows the fractional
+// fallback the browser build uses when whole numbers would waste the page):
 //   web-01-title.png        title screen after boot
 //   web-02-first-room.png   a seeded run (seed typed on the title screen)
 //   web-03-pause.png        Esc: the pause menu
@@ -36,7 +38,7 @@ const MIME = {
 };
 
 function parseArgs(argv) {
-  const opts = { seed: 5150, out: "captures/web", size: "960x540", url: "", serve: "",
+  const opts = { seed: 5150, out: "captures/web", size: "1280x720", url: "", serve: "",
     port: 0, bootTimeout: 90000 };
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
@@ -60,7 +62,7 @@ function parseArgs(argv) {
   if (!opts.url && !opts.serve) throw new Error("pass --serve DIR or --url URL");
   if (!Number.isInteger(opts.seed) || opts.seed < 1) throw new Error("--seed must be a whole number >= 1");
   const m = /^(\d+)x(\d+)$/.exec(opts.size);
-  if (!m) throw new Error("--size must look like 960x540");
+  if (!m) throw new Error("--size must look like 1280x720");
   opts.width = parseInt(m[1], 10);
   opts.height = parseInt(m[2], 10);
   return opts;

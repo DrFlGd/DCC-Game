@@ -277,7 +277,7 @@ func _test_shrine_and_registry(game, rs: Node) -> void:
     var shrine: Dictionary = Interactables.make("shrine", Vector2i(9, 9), room)
     game.services.add_interactable(room, shrine)
     game.player.world_position = Vector2(shrine["pos"]) + Vector2(16, 0)
-    var ticks: int = rs.ticks
+    var clock_before: float = rs.clock
     check(game.services.try_interact() and game.state == game.State.DIALOG
         and game.services.dialog.is_open(), "shrine opens the choice modal and freezes the game")
     var position: Vector2 = game.player.world_position
@@ -295,13 +295,13 @@ func _test_shrine_and_registry(game, rs: Node) -> void:
     check(offers.size() == 2 and offers == game.services.shrine_offers(shrine),
         "the shrine offers two seeded trade-offs: %s" % [offers])
     game.services.dialog.cancel()
-    # Borrowed Time: +3 ticks for 30 % of current HP.
+    # Borrowed Time: +30 s for 30 % of current HP.
     rs.hp = rs.max_hp
     var hp_before: int = rs.hp
     game.services.apply_shrine(shrine, "borrowed_time")
-    check(rs.ticks == ticks + 3 and shrines == ["borrowed_time"] and bool(shrine["used"])
-        and rs.hp == hp_before - int(ceil(hp_before * 0.3)), "borrowed time: +3 ticks for 30 %% HP (%d)" % rs.hp)
-    check(rs.tick_ledger.back()["source"] == "shrine", "shrine ticks are ledgered")
+    check(rs.clock == clock_before + 30.0 and shrines == ["borrowed_time"] and bool(shrine["used"])
+        and rs.hp == hp_before - int(ceil(hp_before * 0.3)), "borrowed time: +30 s for 30 %% HP (%d)" % rs.hp)
+    check(rs.clock_ledger.back()["source"] == "shrine", "shrine time is ledgered")
     game.services.try_interact()
     check(not game.services.dialog.is_open() and shrines.size() == 1, "one use per shrine")
     # Blood Pact: +2 damage, -3 max HP (a hidden passive that never drops).
@@ -312,17 +312,17 @@ func _test_shrine_and_registry(game, rs: Node) -> void:
     game.items.update(STEP)
     check(rs.max_hp == max_before - 3 and Inventory.passive_count("itm_pact_blood") == 1,
         "blood pact: -3 max HP and the pact passive (%d -> %d)" % [max_before, rs.max_hp])
-    # Tithe: half the credits for a full heal and +1 tick; only offered with credits.
+    # Tithe: half the credits for a full heal and +10 s; only offered with credits.
     var tithe: Dictionary = Interactables.make("shrine", Vector2i(6, 14), room)
     game.services.add_interactable(room, tithe)
     Inventory.add_credits(-Inventory.credits())
     check(not game.services.shrine_offers(tithe).has("tithe"), "no tithe offer without credits")
     Inventory.add_credits(20)
     rs.hp = 1
-    var ticks_now: int = rs.ticks
+    var clock_now: float = rs.clock
     game.services.apply_shrine(tithe, "tithe")
-    check(Inventory.credits() == 10 and rs.hp == rs.max_hp and rs.ticks == ticks_now + 1,
-        "tithe: 10 of 20 credits for a full heal and +1 tick")
+    check(Inventory.credits() == 10 and rs.hp == rs.max_hp and rs.clock == clock_now + 10.0,
+        "tithe: 10 of 20 credits for a full heal and +10 s")
     # Cursed Gift: a treasure item drops now; damage taken x1.2.
     var gift: Dictionary = Interactables.make("shrine", Vector2i(26, 14), room)
     game.services.add_interactable(room, gift)
@@ -409,22 +409,26 @@ func _test_trap_plates(game, rs: Node) -> void:
         game.player.invulnerability = 1.0
         game._physics_process(STEP)
     check(bool(spike["armed"]), "spike plate rearms")
-    var ticks: int = rs.ticks
+    var ledger_size: int = rs.clock_ledger.size()
     game.player.world_position = Contents.cell_center(drain["cell"])
     for _i in range(60):
         game.player.invulnerability = 0.0
         game._physics_process(STEP)
-    check(rs.ticks == ticks - 1 and rs.tick_ledger.back()["source"] == "hazard:drain_plate",
-        "drain plate takes 1 tick after the telegraph")
+    var drains: Array = rs.clock_ledger.slice(ledger_size).filter(
+        func(entry): return String(entry["source"]) == "hazard:drain_plate")
+    check(drains.size() == 1 and is_equal_approx(float(drains[0]["amount"]), -8.0),
+        "drain plate takes 8 s after the telegraph (%s)" % [drains])
     for _i in range(200):
         game._physics_process(STEP)
-    check(rs.ticks == ticks - 1 and not bool(drain["armed"]), "drain plates are one-shot")
+    drains = rs.clock_ledger.slice(ledger_size).filter(
+        func(entry): return String(entry["source"]) == "hazard:drain_plate")
+    check(drains.size() == 1 and not bool(drain["armed"]), "drain plates are one-shot")
 
 
 func _test_floor_map(game, rs: Node) -> void:
     game.start_run(SEED)
     var rooms: Array = rs.floor["rooms"]
-    var model: Dictionary = FloorMap.build_model(rs.floor, rs.visited, 0, rs.ticks, game.rules,
+    var model: Dictionary = FloorMap.build_model(rs.floor, rs.visited, 0, rs.clock, game.rules,
         rs.room_states, false)
     var states := {}
     for room in model["rooms"]:
@@ -437,10 +441,13 @@ func _test_floor_map(game, rs: Node) -> void:
     check(not states.has(int(rs.floor["exit_id"])), "exit hidden until discovered")
     check(model["edges"].size() == rooms[0]["neighbors"].size(), "links from visited rooms only")
     for edge in model["edges"]:
-        check(edge["label"] == "-2", "door preview on edges of the current room")
+        var other: int = int(edge["b"]) if int(edge["a"]) == 0 else int(edge["a"])
+        check(edge["label"] == game.rules.door_label(String(rooms[other]["kind"]), false),
+            "door preview on edges of the current room: what the room does to the clock (%s)" % edge["label"])
+    check(float(model["clock"]) == rs.clock, "the map model carries the clock")
     var boss_id: int = int(rs.floor["boss_id"])
     var seen_boss := {boss_id: true}
-    var near_exit: Dictionary = FloorMap.build_model(rs.floor, seen_boss, boss_id, 5, game.rules,
+    var near_exit: Dictionary = FloorMap.build_model(rs.floor, seen_boss, boss_id, 50.0, game.rules,
         {}, false)
     var exit_known := false
     for room in near_exit["rooms"]:

@@ -21,7 +21,10 @@ const LOOT_BOX := "loot_box"
 ## vanish (ItemSystem).
 const CREDITS := "credits"
 const HEALTH_ORB := "health_orb"
-const SPECIAL := [CREDITS, HEALTH_ORB]
+## PR 5: a landed sponsor crate (ShowDirector), taken on contact; `contents`
+## holds what it gives (sponsor_drops.gd).
+const SPONSOR_CRATE := "sponsor_crate"
+const SPECIAL := [CREDITS, HEALTH_ORB, SPONSOR_CRATE]
 
 
 static func _autoload(node_name: String) -> Node:
@@ -77,7 +80,7 @@ static func spawn_ring(ids: Array, center: Vector2, room_id: int, spread: float 
     return placed
 
 
-## True for credits and health orbs (no inventory record).
+## True for credits, health orbs and sponsor crates (no inventory record).
 static func is_special(id: String) -> bool:
     return SPECIAL.has(id)
 

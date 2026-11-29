@@ -413,10 +413,10 @@ func _test_secret_live() -> void:
     check(shots == 3 and bool(room["secret_wall"]["revealed"]), "three shots open the wall (%d)" % shots)
     check(int(host["neighbors"].get(direction, -1)) == secret_id and seen["secret_revealed"] == [[host_id, secret_id]],
         "the wall becomes a door to the secret room")
-    var ticks: int = rs.ticks
+    var clock_before: float = rs.clock
     game.player.world_position = door + inward * 20.0
     game._enter_neighbor(direction)
-    check(rs.current_room_id == secret_id and rs.ticks == ticks, "the secret room costs no ticks")
+    check(rs.current_room_id == secret_id and rs.clock == clock_before, "the secret room costs no time")
     var state: Dictionary = rs.current_room()
     var chest: Dictionary = {}
     for feature in state["interactables"]:

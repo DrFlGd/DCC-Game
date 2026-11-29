@@ -14,9 +14,9 @@ const TRIGGERS := ["passive", "on_hit", "on_kill", "on_damage_taken", "on_room_e
     "on_room_clear", "on_use", "on_dodge", "on_level_up", "periodic"]
 const TARGETS := ["self", "target", "enemies_in_radius", "projectile"]
 const OPERATIONS := ["add", "multiply", "set", "heal", "damage", "apply_status",
-    "grant_ticks", "spawn_projectile_modifier", "cooldown_reduction"]
+    "grant_time", "spawn_projectile_modifier", "cooldown_reduction"]
 const CONDITION_KEYS := ["hp_below_pct", "hp_above_pct", "chance", "target_tag", "weapon_tag",
-    "status_present", "status_absent", "slot", "ticks_below", "depth_at_least", "room_kind",
+    "status_present", "status_absent", "slot", "clock_below", "depth_at_least", "room_kind",
     "nearby_enemies_at_least"]
 const SLOTS := ["melee", "ranged"]
 const PATTERNS := {"melee": ["arc", "thrust", "spin"], "ranged": ["single", "spread", "burst", "beam"]}
@@ -415,11 +415,11 @@ static func _validate_effect(entry: Dictionary, db: Dictionary, status_ids: Dict
                 problems.append("%s: apply_status needs duration > 0" % label)
             if magnitude < 0.0 or magnitude > 999.0:
                 problems.append("%s: status magnitude must be 0..999" % label)
-        "grant_ticks":
+        "grant_time":
             if target != "self":
-                problems.append("%s: grant_ticks must target self" % label)
-            if magnitude < 1.0 or magnitude > 5.0 or magnitude != floorf(magnitude):
-                problems.append("%s: grant_ticks magnitude must be a whole number 1..5" % label)
+                problems.append("%s: grant_time must target self" % label)
+            if magnitude < 1.0 or magnitude > 60.0 or magnitude != floorf(magnitude):
+                problems.append("%s: grant_time magnitude must be whole seconds 1..60" % label)
         "spawn_projectile_modifier":
             if target != "projectile":
                 problems.append("%s: spawn_projectile_modifier must target projectile" % label)
@@ -454,9 +454,12 @@ static func _validate_condition(condition, label: String, status_ids: Dictionary
                     problems.append("%s: condition.%s names unknown status '%s'" % [label, key, value])
             "slot":
                 _check_enum(value, SLOTS, label, "condition.slot", problems)
-            "ticks_below", "depth_at_least", "nearby_enemies_at_least":
+            "depth_at_least", "nearby_enemies_at_least":
                 if not _is_number(value) or float(value) < 1.0 or float(value) > 99.0:
                     problems.append("%s: condition.%s must be 1..99" % [label, key])
+            "clock_below":
+                if not _is_number(value) or float(value) < 1.0 or float(value) > 600.0:
+                    problems.append("%s: condition.clock_below must be 1..600 seconds" % label)
             "target_tag", "weapon_tag", "room_kind":
                 if not value is String or String(value).is_empty():
                     problems.append("%s: condition.%s must be a non-empty string" % [label, key])

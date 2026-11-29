@@ -58,7 +58,7 @@ const CODE_CUES := ["ui.move", "ui.confirm", "ui.back", "ui.open",
     "projectile_fired.enemy", "enemy_damaged", "enemy_damaged.melee", "enemy_damaged.ranged",
     "enemy_damaged.critical", "enemy_killed", "boss_defeated", "player_damaged",
     "player_damaged.hazard", "credits_changed.gain", "credits_changed.spend",
-    "ticks_changed.gain", "ticks_changed.loss", "run_ended.victory", "run_ended.defeat",
+    "clock_changed.gain", "clock_changed.loss", "run_ended.victory", "run_ended.defeat",
     "message.collapse"]
 const VICTORY_OUTCOMES := ["victory", "escaped"]
 ## States reached from RUNNING through a menu key (ui.open on entry).
@@ -269,7 +269,7 @@ func attach(events: Node) -> void:
     _connect("boss_defeated", _on_boss_defeated)
     _connect("player_damaged", _on_player_damaged)
     _connect("credits_changed", _on_credits_changed)
-    _connect("ticks_changed", _on_ticks_changed)
+    _connect("clock_changed", _on_clock_changed)
     _connect("run_ended", _on_run_ended)
     _connect("message", _on_message)
     _connect("game_state_changed", _on_game_state_changed)
@@ -597,11 +597,11 @@ func _on_credits_changed(amount: int, _total: int) -> void:
         play("credits_changed.spend")
 
 
-func _on_ticks_changed(before: int, after: int, _reason: String) -> void:
+func _on_clock_changed(before: float, after: float, _reason: String) -> void:
     if after > before:
-        play("ticks_changed.gain")
+        play("clock_changed.gain")
     elif after < before:
-        play("ticks_changed.loss")
+        play("clock_changed.loss")
 
 
 func _on_run_ended(outcome: String, _summary: Dictionary) -> void:

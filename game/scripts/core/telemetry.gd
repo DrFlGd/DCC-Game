@@ -66,7 +66,7 @@ func note_unlock(id: String, unix: int) -> void:
 
 
 ## The report written for one run. `announcer_lines` is the brain's history.
-func build_report(summary: Dictionary, tick_ledger: Array, announcer_lines: Array,
+func build_report(summary: Dictionary, clock_ledger: Array, announcer_lines: Array,
         unix: int) -> Dictionary:
     close_room()
     var lines: Array = []
@@ -80,7 +80,7 @@ func build_report(summary: Dictionary, tick_ledger: Array, announcer_lines: Arra
     return {
         "schema_version": SCHEMA_VERSION, "written_at_unix": unix,
         "seed": int(summary.get("seed", 0)), "outcome": String(summary.get("outcome", "")),
-        "summary": summary.duplicate(true), "tick_ledger": tick_ledger.duplicate(true),
+        "summary": summary.duplicate(true), "clock_ledger": clock_ledger.duplicate(true),
         "room_seconds": rounded, "event_counts": event_counts.duplicate(),
         "achievements": unlocks.duplicate(true), "announcer_lines": lines
     }

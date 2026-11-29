@@ -82,7 +82,7 @@ round            half away from zero (GDScript round())
 
 Bands IV and V use the same formula with maximum enemy counts of 7 and 8. Config: `encounters.budget.base` 5, `encounters.budget.per_depth` 3, `encounters.intensity` (weights and multipliers), `encounters.kind_multiplier`.
 
-**Collapse interaction:** the clock is transition-based, so fight length never costs ticks. A heavy room and a light room cost the same 2 ticks. The door preview does not reveal intensity, so heavy rooms carry better drops (§7) to make the risk worth it.
+**Collapse interaction (PR 5):** the clock is real time, so fight length is the cost: a heavy room costs the seconds it takes, and its clear pays the same +8 s (+15 s elite and challenge) plus the ratings seconds. The starting time comes from the room pace in §3.2 ([COLLAPSE_SYSTEM §4](COLLAPSE_SYSTEM.md#4-starting-time--d-04)). The door preview does not reveal intensity, so heavy rooms carry better drops (§7) to make the risk worth it. *(Clock v1, before PR 5: transitions cost ticks, so fight length never cost anything.)*
 
 ### 3.1 Waves (gameplay rework PR 4)
 
@@ -196,7 +196,7 @@ Drops roll the Wave 1B loot tables with `loot_rules.roll(db, table_id, seed, dep
 | Normal enemy | `xp` from data (veteran ×1.5 per band) | none individually |
 | Normal room clear | — | `room_normal_clear`: 1 roll, `empty_chance` 0.55, mostly consumables. **Proposed:** light rooms +0.10 empty chance, heavy rooms −0.15 |
 | Elite enemy | ×2.5 | **guaranteed** 1 item. **Proposed** new table `elite_kill`: 1 roll, empty chance 0, minimum uncommon |
-| Elite room clear | — | +1 collapse tick ([COLLAPSE_SYSTEM.md §5](COLLAPSE_SYSTEM.md#5-room-type-policy-table)) |
+| Elite room clear | — | +15 s on the clock instead of +8 s (PR 5, [COLLAPSE_SYSTEM.md §3](COLLAPSE_SYSTEM.md#3-what-the-clock-charges-for--d-03)) |
 | Treasure chest | — | `treasure_room`: 2 distinct rewards, skewed toward better rarities |
 | Boss | boss `xp` | **Boss loot box:** `boss_kill`, 2 distinct rewards that are never common; +1 roll at CHA mod ≥ +3 (`Events.loot_box_opened`, proposed) |
 | Floor start | — | `floor_start`: one cheap consumable |

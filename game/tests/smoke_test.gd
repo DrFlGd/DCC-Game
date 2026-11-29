@@ -29,14 +29,13 @@ func run_tests() -> void:
     if not cfg is Dictionary:
         return
     var collapse = Collapse.new(cfg.get("collapse", {}))
-    check(collapse.evaluate(10, "normal", true, 1)["cost"] == 2, "normal tick cost")
-    check(collapse.evaluate(10, "normal", false, 1)["cost"] == 0, "revisit free")
-    check(collapse.evaluate(10, "boss", true, 1)["cost"] == 3, "boss override")
-    check(collapse.evaluate(10, "guild_hall", true, 1)["grant"] == 3, "guild grant")
-    var overspend: Dictionary = collapse.evaluate(1, "boss", true, 1)
-    check(bool(overspend["allowed"]) and int(overspend["after"]) == 0
-        and int(overspend["charged"]) == 1 and bool(overspend["reaches_zero"]),
-        "overspending is allowed, clamps at 0 and reaches zero (D-03)")
+    check(collapse.route_weight("normal") == 2 and collapse.route_weight("boss") == 3,
+        "route weights (generator only)")
+    check(collapse.room_rate("guild_hall") == 0.0 and collapse.room_rate("normal") == 1.0,
+        "guild hall pauses the clock")
+    check(collapse.clear_seconds("normal") == 8.0, "a room clear buys time back")
+    check(collapse.door_label("boss", false) == "" and collapse.door_label("normal", false) == "+8s",
+        "doors never cost time (D-03, PR 5)")
 
     # D-16: the room is 36x20 tiles with walls (34x18 walkable) on the 640x360
     # canvas; larger canvases only raise the whole-number scale.
@@ -173,8 +172,8 @@ func run_tests() -> void:
             "deterministic floor graph")
         check(not Generator.path_between(rooms, 0, int(generated["exit_id"])).is_empty(),
             "floor exit reachable")
-        check(Collapse.mandatory_budget_floor(generated, collapse) > 0,
-            "collapse budget diagnostic works")
+        check(collapse.start_seconds(generated, 1) > 0.0,
+            "collapse start time works")
         for room_id in [0, 1, 2, int(generated["boss_id"])]:
             var room: Dictionary = rooms[room_id]
             var obstacle_map: Dictionary = Contents.generate(1100+offset_seed,

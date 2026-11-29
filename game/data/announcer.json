@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "settings": {"rate_limit_seconds": 2.5, "bypass_priority": 4, "max_visible": 2, "min_on_screen_seconds": 1.0, "toast_seconds": 2.5, "toast_max_seconds": 5.0, "seconds_per_char": 0.04, "fade_seconds": 0.4, "queue_size": 8, "queue_ttl_seconds": 4.0, "log_size": 50, "idle_seconds": 25.0, "kill_streak_thresholds": [3, 5, 8, 12], "low_hp_fraction": 0.3, "low_hp_rearm_fraction": 0.5, "big_hit_fraction": 0.25, "ticks_low": 4},
+  "settings": {"rate_limit_seconds": 2.5, "bypass_priority": 4, "max_visible": 2, "min_on_screen_seconds": 1.0, "toast_seconds": 1.8, "toast_max_seconds": 3.5, "seconds_per_char": 0.03, "fade_seconds": 0.3, "queue_size": 8, "queue_ttl_seconds": 4.0, "log_size": 50, "idle_seconds": 25.0, "kill_streak_thresholds": [3, 5, 8, 12], "low_hp_fraction": 0.3, "low_hp_rearm_fraction": 0.5, "big_hit_fraction": 0.25, "clock_low_seconds": 30},
   "lines": {
     "run_started": [
       {"text": "Welcome, crawler. Your survival is not guaranteed, but it is being recorded.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
@@ -10,7 +10,7 @@
       {"text": "This descent is brought to you by our sponsors, who would like you to keep moving.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
       {"text": "Orientation has been skipped to save time. You will learn by doing, briefly.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
       {"text": "Seed {seed} loaded. Management has reviewed your odds and is smiling politely.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
-      {"text": "Reminder: every room costs ticks, and every tick is somebody's quarterly target.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"}
+      {"text": "Reminder: the clock is running, and every second is somebody's quarterly target.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"}
     ],
     "floor_started": [
       {"text": "Floor {depth} unlocked. The elevator music was cut for budget reasons.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
@@ -21,7 +21,7 @@
       {"text": "You are now on floor {depth}. Morale is optional. Movement is mandatory.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"}
     ],
     "room_entered.start": [
-      {"text": "Back at the start. Nostalgia is free. The ticks you spent getting here were not.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
+      {"text": "Back at the start. Nostalgia is free. The seconds you spent getting here were not.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "The starting room remembers you. It is not impressed.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "Returning to the beginning is not the same as a fresh start.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "Ah, the lobby. Do browse, but the exit is not here.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
@@ -33,7 +33,7 @@
       {"text": "This room has been rated 'adequate' by people who did not survive it.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
       {"text": "Please do not feed the locals. They prefer to feed themselves.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
       {"text": "New room discovered. The audience leans forward slightly.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
-      {"text": "You have {ticks} ticks left. The room has no opinion about that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
+      {"text": "{clock} left on the clock. The room has no opinion about that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
       {"text": "Floor plan updated. Your odds were not consulted.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"},
       {"text": "Fresh room, same policy: survive or become scenery.", "weight": 1.0, "priority": 1, "cooldown_seconds": 12, "once_per_run": false, "category": "flavour"}
     ],
@@ -69,7 +69,7 @@
       {"text": "Guild hall. Catch your breath. It is the only free thing down here.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
       {"text": "A safe room! Terms, conditions and the word 'safe' may vary.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
       {"text": "The guild welcomes members, guests and anyone still breathing.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
-      {"text": "Rest stop reached. Complimentary ticks, complimentary dread.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
+      {"text": "Rest stop reached. The clock stops, the dread does not.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
       {"text": "Guild hall open. Please wipe your boots of whatever that is.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"}
     ],
     "room_entered.exit": [
@@ -204,18 +204,18 @@
       {"text": "That was the boss. You are now the scariest thing in this room. Congrats?", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"}
     ],
     "floor_cleared": [
-      {"text": "Floor {depth} cleared with {ticks} ticks to spare. Your reward: a lower floor.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
+      {"text": "Floor {depth} cleared with {clock} to spare. Your reward: a lower floor.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Floor {depth} complete. The next one is already disappointed in you.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "You survived floor {depth}. The stairs are waiting, smugly.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Floor {depth} done. Please rate your experience from one to doom.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Floor cleared. {kills} kills so far. The dungeon is keeping a tally too.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"}
     ],
-    "ticks_low": [
-      {"text": "Only {ticks} ticks left. The ceiling is getting ideas.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
-      {"text": "{ticks} ticks remaining. Dawdling is now a lifestyle choice with consequences.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
-      {"text": "The floor is running low on patience. {ticks} ticks, to be precise.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
-      {"text": "Clock check: {ticks} ticks. Somewhere, a support beam sighs.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
-      {"text": "Warning: {ticks} ticks left. Structural integrity is entering its villain era.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
+    "clock_low": [
+      {"text": "Only {clock} left. The ceiling is getting ideas.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
+      {"text": "{clock} remaining. Dawdling is now a lifestyle choice with consequences.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
+      {"text": "The floor is running low on patience. {clock}, to be precise.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
+      {"text": "Clock check: {clock}. Somewhere, a support beam sighs.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
+      {"text": "Warning: {clock} left. Structural integrity is entering its villain era.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"},
       {"text": "Time is short. So is the list of rooms you can still afford.", "weight": 1.0, "priority": 4, "cooldown_seconds": 15, "once_per_run": false, "category": "warning"}
     ],
     "grace_started": [
@@ -237,12 +237,12 @@
       {"text": "And that is the run. Cause of death: {enemy}. Contributing factor: optimism.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "You have died. Your {kills} kills are being donated to the dungeon archive.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "Run over at level {level}. The {enemy} would like to thank its agent.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
-      {"text": "Defeated. On the bright side, you no longer owe the dungeon any ticks.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
+      {"text": "Defeated. On the bright side, you no longer owe the dungeon any time.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "Vital signs discontinued. Please enjoy this complimentary moment of silence.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"}
     ],
     "run_ended.collapsed": [
       {"text": "The floor collapsed. It was nothing personal. It was structural.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
-      {"text": "Out of ticks, out of floor, out of luck. Thank you for crawling.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
+      {"text": "Out of time, out of floor, out of luck. Thank you for crawling.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "Collapse complete. Floor {depth} has been archived, with you in it.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "The ceiling has met the floor. You were the awkward bit in between.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
       {"text": "Time is up. The dungeon reclaims its square footage.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "obituary"},
@@ -251,7 +251,7 @@
     "run_ended.victory": [
       {"text": "Floor {depth} escaped! You are now, technically, a success story.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Victory. The dungeon will be updating its security in response to you.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
-      {"text": "You made it out with {ticks} ticks left. The audience demands a sequel.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
+      {"text": "You made it out with {clock} on the clock. The audience demands a sequel.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Escape confirmed. Our sponsors would like a word about endorsement deals.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
       {"text": "Clear! {kills} kills, level {level}, and only mildly traumatised.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"},
       {"text": "Run complete. Please collect your complimentary dignity at the door.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "celebration"}
@@ -266,7 +266,7 @@
       {"text": "Standing still is a valid strategy. It is not a good one.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "The dungeon does not do intermissions. Kindly crawl.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "{idle} seconds of stillness. The audience is riveted, apparently.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
-      {"text": "Gentle reminder: ticks do not spend themselves. Neither do you, it seems.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
+      {"text": "Gentle reminder: the clock runs whether you do or not.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "If you are thinking, please think faster.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "Pausing for dramatic effect? The effect has landed. Please move.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "This silence has been noted in your permanent record.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"}
@@ -280,7 +280,7 @@
     ],
     "shrine_used": [
       {"text": "Shrine used. Your offering has been processed. Blessing pending.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"},
-      {"text": "The shrine accepts your devotion and your ticks, in that order.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"},
+      {"text": "The shrine accepts your devotion and your seconds, in that order.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"},
       {"text": "Blessing applied. Side effects may include confidence.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"},
       {"text": "Prayer received. Please allow three to five floors for results.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"},
       {"text": "The shrine glows. That is either good news or very bright bad news.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "flavour"}
@@ -316,6 +316,111 @@
       {"text": "A perfect hit on the {enemy}. The judges award full marks and a slow-motion replay.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
       {"text": "Critical strike for {damage}. The {enemy}'s insurance does not cover that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"},
       {"text": "Right in the weak spot. The {enemy} is reconsidering its career.", "weight": 1.0, "priority": 1, "cooldown_seconds": 25, "once_per_run": false, "category": "celebration"}
+    ],
+    "ratings_up": [
+      {"text": "You are now {tier}. The audience has stopped checking their phones.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "{tier}! Somebody in accounting just raised your bounty.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Ratings climbing: {tier}. Please continue doing whatever that was.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "The meter says {tier}. The meter has never once been wrong. Probably.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "{tier} and rising. The snack bar reports a sudden rush.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "We are {tier}, people. Lock the doors. Metaphorically. Also literally.", "weight": 1.0, "priority": 3, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"}
+    ],
+    "ratings_legendary": [
+      {"text": "LEGENDARY. Viewers are tuning in from places that do not have screens.", "weight": 1.0, "priority": 4, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "{tier}! The servers are melting. Nobody is putting them out.", "weight": 1.0, "priority": 4, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "Peak television. The board has asked you to never stop.", "weight": 1.0, "priority": 4, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "{tier} status. Your face is going on a mug. Not a good mug.", "weight": 1.0, "priority": 4, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"}
+    ],
+    "ratings_down": [
+      {"text": "Down to {tier}. Somewhere a viewer just changed the channel.", "weight": 1.0, "priority": 2, "cooldown_seconds": 25, "once_per_run": false, "category": "taunt"},
+      {"text": "Ratings slipping to {tier}. Do something. Anything. Ideally loud.", "weight": 1.0, "priority": 2, "cooldown_seconds": 25, "once_per_run": false, "category": "taunt"},
+      {"text": "{tier}. The audience is reading the terms and conditions out of boredom.", "weight": 1.0, "priority": 2, "cooldown_seconds": 25, "once_per_run": false, "category": "taunt"},
+      {"text": "We have dropped to {tier}. The sponsors are drafting a sternly worded memo.", "weight": 1.0, "priority": 2, "cooldown_seconds": 25, "once_per_run": false, "category": "taunt"},
+      {"text": "{tier}? That is a ratings tier, not a strategy.", "weight": 1.0, "priority": 2, "cooldown_seconds": 25, "once_per_run": false, "category": "taunt"}
+    ],
+    "combo_big": [
+      {"text": "{combo} in a row! The combo counter is asking for a raise.", "weight": 1.0, "priority": 2, "cooldown_seconds": 12, "once_per_run": false, "category": "celebration"},
+      {"text": "{combo}x combo. The audience has forgotten how to blink.", "weight": 1.0, "priority": 2, "cooldown_seconds": 12, "once_per_run": false, "category": "celebration"},
+      {"text": "A {combo}-hit streak. Keep it up and we skip the ad break.", "weight": 1.0, "priority": 2, "cooldown_seconds": 12, "once_per_run": false, "category": "celebration"},
+      {"text": "Combo {combo}. Our graphics team did not budget for numbers this big.", "weight": 1.0, "priority": 2, "cooldown_seconds": 12, "once_per_run": false, "category": "celebration"},
+      {"text": "{combo} straight. Please do not stop. We have nothing else to air.", "weight": 1.0, "priority": 2, "cooldown_seconds": 12, "once_per_run": false, "category": "celebration"}
+    ],
+    "multi_kill": [
+      {"text": "{count} at once! Bulk discounts are a valid lifestyle.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "celebration"},
+      {"text": "A {count}-for-one special. The cleanup crew is filing a complaint.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "celebration"},
+      {"text": "Multi-kill: {count}. The replay team is already arguing about angles.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "celebration"},
+      {"text": "{count} down in one breath. Efficiency is very telegenic.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "celebration"}
+    ],
+    "close_dodge": [
+      {"text": "Missed by a hair. The front row lost several hairs.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "That dodge was so close it needed a permit.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "Whoosh. The audience just exhaled for the first time this floor.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"},
+      {"text": "Close call! Our insurance team has requested you stop that.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "celebration"}
+    ],
+    "environment_kill": [
+      {"text": "The room did the work on that {enemy}. Teamwork with furniture.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Environmental kill! The {enemy} has been rated 'part of the scenery'.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Using the set as a weapon. The set designers are thrilled and also suing.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "That {enemy} met the architecture. The architecture won.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"}
+    ],
+    "chain_explosion": [
+      {"text": "Chain reaction! Somebody label those barrels better.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "One boom became several booms. Physics is having a great day.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "A chain blast. The pyrotechnics budget thanks you for your service.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Kaboom, kaboom, kaboom. Our sound engineer is weeping with joy.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"}
+    ],
+    "speed_clear": [
+      {"text": "Speed clear! The room barely had time to look menacing.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "In and out. The audience appreciates a crawler who respects their time.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "That room was cleared faster than our ad break. Rude, but impressive.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Record pace. The clock is quietly reconsidering its career.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"}
+    ],
+    "no_hit_room": [
+      {"text": "Not a scratch. The medics are playing cards in the back.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Flawless room. The audience demands you try harder to get hurt.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Untouched. The enemies are going to need a team meeting.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"},
+      {"text": "Clean sheet. Our blood-splatter graphic sat there unused. Thanks.", "weight": 1.0, "priority": 2, "cooldown_seconds": 20, "once_per_run": false, "category": "celebration"}
+    ],
+    "sponsor_drop": [
+      {"text": "Incoming! A sponsor liked that enough to throw money at you.", "weight": 1.0, "priority": 3, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "Watch the shadow. Gifts from above are still heavy.", "weight": 1.0, "priority": 3, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "A sponsor crate is falling. Please do not catch it with your face.", "weight": 1.0, "priority": 3, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "Care package inbound. The audience voted with their wallets.", "weight": 1.0, "priority": 3, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "Something shiny is dropping in. Stand near it, not under it.", "weight": 1.0, "priority": 3, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"}
+    ],
+    "sponsor_crate": [
+      {"text": "Sponsor crate: {contents}. Say thank you to the nice people watching.", "weight": 1.0, "priority": 1, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "{contents}, courtesy of someone with more money than sense.", "weight": 1.0, "priority": 1, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "You got {contents}. The sponsor would like a wave. A small one.", "weight": 1.0, "priority": 1, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"},
+      {"text": "Unboxing: {contents}. Great content. Truly riveting.", "weight": 1.0, "priority": 1, "cooldown_seconds": 15, "once_per_run": false, "category": "sponsor"}
+    ],
+    "challenge_posted": [
+      {"text": "Sponsor challenge: {challenge}. They are paying extra to watch you try.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "New challenge from the sponsors: {challenge}. No pressure. All pressure.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "A sponsor wants a show. Challenge: {challenge}.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Challenge posted: {challenge}. Win it and the crate is on them.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Today's dare, brought to you by deep pockets: {challenge}.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "The sponsors have a request: {challenge}. They tip well.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"}
+    ],
+    "challenge_won": [
+      {"text": "Challenge complete! The sponsors are pretending they never doubted you.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "You did it. The sponsor's crate is on its way, with a slightly bitter note.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Challenge won. The audience is chanting something. It might be your name.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Nailed it. A sponsor just signed a cheque out of pure surprise.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "'{challenge}': done. Somebody owes somebody money in the booth.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"}
+    ],
+    "challenge_failed": [
+      {"text": "Challenge failed. The sponsor is taking their crate and going home.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "taunt"},
+      {"text": "No dice on '{challenge}'. The audience is being polite about it.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "taunt"},
+      {"text": "So close. Well, not that close. The challenge is off.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "taunt"},
+      {"text": "Challenge lost. The sponsor has quietly unfollowed you.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "taunt"},
+      {"text": "That challenge is over. You may now go back to doing it your way.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "taunt"}
+    ],
+    "clock_critical": [
+      {"text": "{clock} left. That rumble is not applause.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"},
+      {"text": "Ten seconds, give or take. Mostly take.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"},
+      {"text": "{clock}! The ceiling has started its farewell tour.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"},
+      {"text": "Final seconds. Run now, reflect on your choices later.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"}
     ]
   }
 }

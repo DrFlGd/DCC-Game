@@ -1,108 +1,191 @@
 extends RefCounted
-## Pure, configuration-driven collapse clock rules (COLLAPSE_SYSTEM.md, clock v1).
+## Pure, configuration-driven collapse rules (COLLAPSE_SYSTEM.md, clock v2).
 ##
-## Instances wrap the `collapse` block of prototype_rules.json and price door
-## transitions (evaluate). Static functions cover the floor budget (D-04), the
-## cheapest mandatory route, and the zero-clock grace period (D-05).
+## Gameplay rework PR 5: the collapse clock is real time, in seconds. This
+## module holds the clock's numbers (starting time from the floor's route and
+## the room pace, per-kind drain rates, time bought back by clears, door
+## labels) and the zero-clock grace period (D-05). It also keeps the
+## generator's *route weights* (the PR 4 tick costs, renamed): the cheapest
+## start -> boss -> exit route by those weights is the floor's mandatory
+## route, which keeps special rooms optional and the guild hall reachable.
+## Route weights never touch the clock.
 ## No autoload references: tests may preload this script.
-## No cost is a claim about the book canon. Costs are deliberate prototype defaults.
+## No number is a claim about the book canon. They are prototype defaults.
 
 const RunRules = preload("res://scripts/core/run_rules.gd")
 ## Kinds that must never lie on the cheapest mandatory route (COLLAPSE_SYSTEM §9.3).
 const OPTIONAL_KINDS := ["elite", "trap", "shrine", "challenge"]
 ## OPTIONAL_KINDS plus the guild hall, which is kept off the cheapest route too
-## (§9.4 "not on the spine"): a free guild on an equal-length detour would
-## otherwise make the route, and so the budget, 2 ticks cheaper.
+## (§9.4 "not on the spine").
 const OFF_ROUTE_KINDS := ["elite", "trap", "shrine", "challenge", "guild_hall"]
 ## Tie-break weight so the route search prefers routes without optional kinds.
 const _SPECIAL_PENALTY := 1
 const _COST_SCALE := 1000
+## Route weights used when `collapse.route.weights` is missing (PR 4 costs).
+const DEFAULT_WEIGHTS := {"default": 2, "start": 0, "boss": 3, "guild_hall": 0, "exit": 1,
+    "treasure": 2, "elite": 3, "trap": 1, "shrine": 1, "challenge": 2, "secret": 0}
+## `collapse.clock` defaults (prototype_rules.json overrides each key).
+const CLOCK_DEFAULTS := {
+    "pace": {"default": [22, 4], "normal": [22, 4], "elite": [33, 6], "challenge": [33, 6],
+        "boss": [45, 8], "exit": [0, 0]},
+    "transit_seconds": 4.0, "route_factor": 1.15, "slack_seconds": 20.0, "slack_per_room": 2.0,
+    "round_to": 5.0, "max_start_seconds": 600.0,
+    "room_rates": {"default": 1.0, "start": 0.0, "guild_hall": 0.0, "shrine": 0.5},
+    "gains": {"room_clear": {"default": 8, "elite": 15, "challenge": 15, "boss": 0},
+        "wave_clear": 2, "secret_found": 10},
+    "amber_seconds": 60.0, "low_seconds": [30, 10]
+}
+## Kinds whose clear buys time back (rooms with enemies).
+const COMBAT_KINDS := ["normal", "elite", "challenge", "boss"]
 
 var settings: Dictionary
+## `settings.clock` merged over CLOCK_DEFAULTS.
+var clock: Dictionary
 
 
 func _init(config: Dictionary = {}) -> void:
     settings = config
+    clock = clock_config(config)
 
 
-## Prices a door transition. v1 semantics (D-03): a transition is never refused
-## for lack of ticks, so `allowed` is always true (a sealed exit is refused by
-## Game before this is called). The result is clamped at 0. `charged` is the
-## number of ticks actually removed (`cost` clamped by what was left), and
-## `reaches_zero` is true when this entry takes a positive clock to 0, which
-## starts the grace period unless the destination is the exit.
-## `collapses` is kept for older callers and is always false in v1.
-func evaluate(before: int, room_kind: String, first_visit: bool, room_id: int) -> Dictionary:
-    var cost: int = kind_value(room_kind, "first_entry_cost" if first_visit else "revisit_cost")
-    var grant: int = kind_value(room_kind, "first_entry_grant") if first_visit else 0
-    cost = maxi(0, cost)
-    grant = maxi(0, grant)
-    var charged: int = mini(maxi(0, before), cost)
-    var after: int = maxi(0, before - cost + grant)
-    return {
-        "room_id": room_id,
-        "room_kind": room_kind,
-        "first_visit": first_visit,
-        "before": before,
-        "cost": cost,
-        "charged": charged,
-        "grant": grant,
-        "after": after,
-        "allowed": true,
-        "collapses": false,
-        "reaches_zero": before > 0 and after == 0,
-        "source": "transition",
-        "modifiers": [],
-        "reason": "%s %s (cost %d, grant %d)" % [
-            room_kind, "first entry" if first_visit else "revisit", cost, grant
-        ]
-    }
+## `collapse.clock` with every default filled in.
+static func clock_config(collapse: Dictionary) -> Dictionary:
+    var result: Dictionary = CLOCK_DEFAULTS.duplicate(true)
+    var raw: Dictionary = collapse.get("clock", {})
+    for key in raw:
+        if String(key).begins_with("_"):
+            continue
+        if result.get(key) is Dictionary and raw[key] is Dictionary:
+            var merged: Dictionary = result[key].duplicate(true)
+            merged.merge(raw[key], true)
+            result[key] = merged
+        else:
+            result[key] = raw[key]
+    return result
 
 
-## A room-type policy value with the `default` block as fallback (0 if absent).
-func kind_value(room_kind: String, key: String) -> int:
-    var default_policy: Dictionary = settings.get("default", {})
-    var room_policy: Dictionary = settings.get("room_types", {}).get(room_kind, {})
-    return int(room_policy.get(key, default_policy.get(key, 0)))
+# --- Real-time clock (PR 5) -----------------------------------------------------
+
+## Expected seconds to clear a room of `kind` on floor `depth` (ENCOUNTER_RULES
+## §3.2 pace, a typical player): base + per_depth x (depth - 1).
+func pace_seconds(kind: String, depth: int) -> float:
+    var table: Dictionary = clock["pace"]
+    var row = table.get(kind, table.get("default", [22, 4]))
+    if not row is Array or row.size() < 2:
+        return 0.0
+    return float(row[0]) + float(row[1]) * float(maxi(0, depth - 1))
 
 
-## Net first-entry cost of a kind, clamped to >= 0 (grants never make a room
-## "pay" the player in route estimates, which keeps the estimate conservative).
-func net_first_entry(room_kind: String) -> int:
-    return maxi(0, maxi(0, kind_value(room_kind, "first_entry_cost"))
-        - maxi(0, kind_value(room_kind, "first_entry_grant")))
+## The drain multiplier in a room of `kind`: 0 pauses the clock (start room,
+## guild hall and its shop), 0.5 slows it (shrine), 1 elsewhere.
+func room_rate(kind: String) -> float:
+    var rates: Dictionary = clock["room_rates"]
+    return maxf(0.0, float(rates.get(kind, rates.get("default", 1.0))))
 
 
-## Ticks granted when a room of this kind is cleared: the kind's `clear_grant`
-## (elite +1) plus `default.clear_refund` (0 by default).
-func clear_grant(room_kind: String) -> int:
-    var room_policy: Dictionary = settings.get("room_types", {}).get(room_kind, {})
-    var refund: int = int(settings.get("default", {}).get("clear_refund", 0))
-    return maxi(0, int(room_policy.get("clear_grant", 0)) + refund)
+## Seconds bought back by clearing a room of `kind` (0 for kinds without a fight).
+func clear_seconds(kind: String) -> float:
+    if not COMBAT_KINDS.has(kind):
+        return 0.0
+    var table: Dictionary = clock["gains"].get("room_clear", {})
+    return maxf(0.0, float(table.get(kind, table.get("default", 0))))
 
 
-# --- Budget (D-04) -------------------------------------------------------------
-# The route cost and slack formulas live in core/run_rules.gd (Wave 2A); the
-# functions below delegate to it so there is exactly one implementation.
+## Seconds bought back by clearing a wave that is not the room's last.
+func wave_seconds() -> float:
+    return maxf(0.0, float(clock["gains"].get("wave_clear", 0)))
 
-## Ticks needed to walk the cheapest mandatory route start -> boss -> exit
-## (RunRules.mandatory_route_cost: Dijkstra over clamped net first-entry
-## costs, start free, exit sealed on the first leg, exit cost included).
-## No "+1 for exit ordering": Game resolves the exit before any zero-clock
-## handling (2A's ordering fix, kept by 2E's _enter_neighbor), so arriving at
-## the exit with exactly its cost succeeds. If that ordering is ever undone,
-## the +1 is needed again.
+
+## Seconds bought back by opening a secret wall.
+func secret_seconds() -> float:
+    return maxf(0.0, float(clock["gains"].get("secret_found", 0)))
+
+
+## Starting seconds for floor `floor_data` at `depth` (COLLAPSE_SYSTEM §4):
+##   expected = sum over the mandatory route (start excluded) of
+##              pace(kind, depth) + transit_seconds
+##   start    = round_up(route_factor x expected + slack_seconds
+##                       + slack_per_room x visible rooms, round_to)
+## clamped to max_start_seconds. Uses floor_data.mandatory_route when the
+## generator set it, else recomputes the route.
+func start_seconds(floor_data: Dictionary, depth: int) -> float:
+    var rooms: Array = floor_data.get("rooms", [])
+    if rooms.is_empty():
+        return float(clock["slack_seconds"])
+    var route: Array = floor_data.get("mandatory_route", [])
+    if route.is_empty():
+        route = mandatory_route(floor_data, self)["rooms"]
+    var start_id: int = int(floor_data.get("start_id", 0))
+    var expected := 0.0
+    for id in route:
+        if int(id) == start_id:
+            continue
+        expected += pace_seconds(String(rooms[int(id)]["kind"]), depth) + float(clock["transit_seconds"])
+    var raw: float = float(clock["route_factor"]) * expected + float(clock["slack_seconds"]) \
+        + float(clock["slack_per_room"]) * float(RunRules.visible_rooms(floor_data))
+    var step: float = maxf(1.0, float(clock["round_to"]))
+    return minf(float(clock["max_start_seconds"]), ceilf(snappedf(raw / step, 0.0001)) * step)
+
+
+## The amber / red colour band of `seconds` left: "normal", "amber" (<= 60 s)
+## or "red" (<= the first low threshold, 30 s).
+func band(seconds: float) -> String:
+    var lows: Array = clock["low_seconds"]
+    if not lows.is_empty() and seconds <= float(lows[0]):
+        return "red"
+    if seconds <= float(clock["amber_seconds"]):
+        return "amber"
+    return "normal"
+
+
+## The low-time thresholds (descending) that `before` -> `after` crossed downward.
+func crossed_low(before: float, after: float) -> Array:
+    var crossed: Array = []
+    for threshold in clock["low_seconds"]:
+        if before > float(threshold) and after <= float(threshold):
+            crossed.append(float(threshold))
+    return crossed
+
+
+## Door preview text for a room of `kind` (COLLAPSE_SYSTEM §8): what it does
+## to the clock. Rooms whose fight is still ahead show the seconds their clear
+## buys back ("+8s"); the start room and guild hall show "II" (paused), a
+## shrine "1/2" (half speed); everything else "" (no label).
+func door_label(kind: String, cleared: bool) -> String:
+    if room_rate(kind) <= 0.0:
+        return "II"
+    if room_rate(kind) < 1.0:
+        return "1/2"
+    var gain: float = clear_seconds(kind)
+    if gain > 0.0 and not cleared:
+        return "+%ds" % int(gain)
+    return ""
+
+
+## "m:ss" for `seconds` (rounded up, so 0.2 s shows 0:01 until it is really 0).
+static func format(seconds: float) -> String:
+    var whole: int = int(ceilf(maxf(0.0, seconds) - 0.0001))
+    return "%d:%02d" % [whole / 60, whole % 60]
+
+
+# --- Generator route weights (D-04 budget, generator checks only) ---------------
+
+## The route weight of `room_kind` (`collapse.route.weights`, `default` as
+## fallback). Never negative.
+func route_weight(room_kind: String) -> int:
+    var weights: Dictionary = settings.get("route", {}).get("weights", DEFAULT_WEIGHTS)
+    return maxi(0, int(weights.get(room_kind, weights.get("default", 2))))
+
+
+## Route weight of the cheapest mandatory route start -> boss -> exit
+## (RunRules.mandatory_route_cost).
 static func mandatory_route_cost(floor: Dictionary, policy) -> int:
     return RunRules.mandatory_route_cost(floor, policy)
 
 
-## Starting ticks for a floor (COLLAPSE_SYSTEM §4):
-## `mandatory_route_cost + max(budget.min_slack, ceil(budget.slack_ratio x room_count))`.
-## `room_count` <= 0 uses the floor's generated room count. Same value as
-## RunRules.floor_budget, which Game uses at floor start. Not capped; the
-## generator's feasibility check enforces `budget.max_start_ticks`.
-## Floor 1 / seed 424242 / 22 rooms -> 16 + 10 = 26. Typical depths 2-6
-## (26/30/34/40/44 rooms) -> 30/36/40/46/50.
+## The generator's route budget for a floor: route weight + slack(rooms).
+## Feasibility asserts budget - route >= min_slack, budget <= max_route_budget
+## and a guild hall within guild_max_ratio of it.
 static func budget_for(floor: Dictionary, room_count: int, policy) -> int:
     var count: int = room_count if room_count > 0 else Array(floor.get("rooms", [])).size()
     return mandatory_route_cost(floor, policy) + slack_for(count, policy)
@@ -113,20 +196,14 @@ static func slack_for(room_count: int, policy) -> int:
     return RunRules.slack(room_count, {"collapse": policy.settings})
 
 
-## Legacy prototype diagnostic name, kept for older callers. Fixed for v1: it
-## is now the cheapest route cost itself (no "+1"; see mandatory_route_cost).
-static func mandatory_budget_floor(floor: Dictionary, policy) -> int:
-    return maxi(1, mandatory_route_cost(floor, policy))
-
-
 static func floor_generator_path(rooms: Array, start_id: int, end_id: int) -> Array[int]:
     # Loaded at call time: floor_generator.gd preloads this script.
     return load("res://scripts/floor_generator.gd").path_between(rooms, start_id, end_id)
 
 
-## The rooms of the cheapest mandatory route, for the generator's checks:
-## {cost, rooms (ids, start first)}. Same cost as mandatory_route_cost; among
-## equally cheap routes it prefers ones without elite/trap/shrine/guild rooms.
+## The rooms of the cheapest mandatory route, for the generator's checks and
+## the clock's starting time: {cost, rooms (ids, start first)}. Among equally
+## cheap routes it prefers ones without elite/trap/shrine/guild rooms.
 ## Empty `rooms` means no route exists.
 static func mandatory_route(floor: Dictionary, policy) -> Dictionary:
     var rooms: Array = floor.get("rooms", [])
@@ -156,7 +233,7 @@ static func mandatory_route(floor: Dictionary, policy) -> Dictionary:
     return {"cost": _route_cost(rooms, route, start_id, policy), "rooms": route}
 
 
-## Cheapest first-entry cost from `from_id` to `to_id` as {cost, rooms}
+## Cheapest route weight from `from_id` to `to_id` as {cost, rooms}
 ## (`from_id` is free, `to_id` is paid). `blocked` ids are never entered.
 ## Empty `rooms` means unreachable.
 static func cheapest_path(rooms: Array, from_id: int, to_id: int, policy,
@@ -168,13 +245,13 @@ static func cheapest_path(rooms: Array, from_id: int, to_id: int, policy,
     return {"cost": _route_cost(rooms, found["path"], from_id, policy), "rooms": found["path"]}
 
 
-## Per-room Dijkstra weights: net cost x 1000, +1 for OFF_ROUTE_KINDS so ties
-## avoid them without ever changing which cost is cheapest.
+## Per-room Dijkstra weights: route weight x 1000, +1 for OFF_ROUTE_KINDS so
+## ties avoid them without ever changing which route is cheapest.
 static func _route_weights(rooms: Array, policy) -> Array[int]:
     var weights: Array[int] = []
     for room in rooms:
         var kind: String = String(room["kind"])
-        weights.append(policy.net_first_entry(kind) * _COST_SCALE
+        weights.append(policy.route_weight(kind) * _COST_SCALE
             + (_SPECIAL_PENALTY if OFF_ROUTE_KINDS.has(kind) else 0))
     return weights
 
@@ -183,7 +260,7 @@ static func _route_cost(rooms: Array, route: Array, free_id: int, policy) -> int
     var cost: int = 0
     for id in route:
         if int(id) != free_id:
-            cost += policy.net_first_entry(String(rooms[int(id)]["kind"]))
+            cost += policy.route_weight(String(rooms[int(id)]["kind"]))
     return cost
 
 
@@ -200,8 +277,8 @@ static func grace_initial() -> Dictionary:
 
 
 ## `collapse.grace` with defaults filled in.
-static func grace_config(settings: Dictionary) -> Dictionary:
-    var grace: Dictionary = settings.get("grace", {})
+static func grace_config(collapse: Dictionary) -> Dictionary:
+    var grace: Dictionary = collapse.get("grace", {})
     var waves: Array = grace.get("waves", [
         {"above": 7.0, "interval": 1.5, "markers": 1, "shake": 1},
         {"above": 3.5, "interval": 1.0, "markers": 2, "shake": 2},

@@ -23,7 +23,7 @@ PR 4 makes floors smaller and denser: fewer rooms, more of them worth entering. 
 
 **Room mix (kinds).**
 
-| Kind | Contents | Doors lock? | First-entry ticks |
+| Kind | Contents | Doors lock? | Route weight (first-entry ticks before PR 5) |
 | --- | --- | --- | ---: |
 | `normal` | 2–3 spawn waves ([ENCOUNTER_RULES §3.1](ENCOUNTER_RULES.md#31-waves-gameplay-rework-pr-4)), props, a room-clear reward | while hostiles remain | 2 |
 | `elite` | 3 waves at ×1.5 budget, the elite in the last wave | yes | 3 (+1 on clear) |
@@ -114,7 +114,7 @@ The existing algorithm stays. The changes below are **append-only to the RNG seq
 
 **Proposed default (D-06):** the test range is **22–44 rooms for the six slice floors**, and **50–80 for depth 7+**. The roadmap's original 40–80 hypothesis is therefore first tested at depths 5–9. Rooms stay single-cell 36×20 in the slice.
 
-| Depth | Band | Rooms | Spine | `link_probability` | Biome | Start ticks (see [collapse](COLLAPSE_SYSTEM.md#4-starting-budget-and-depth-scaling)) |
+| Depth | Band | Rooms | Spine | `link_probability` | Biome | Start ticks, clock v1 (PR 5 uses seconds: [collapse §4](COLLAPSE_SYSTEM.md#4-starting-time--d-04)) |
 | ---: | :---: | ---: | ---: | ---: | --- | ---: |
 | 1 | I | 22 | 8 | 1.00 | stone_crypt | 26 |
 | 2 | I | 26 | 9 | 1.00 | stone_crypt | 30 |
@@ -131,7 +131,7 @@ Config shape: `generation.depth_table[]` with the fields `{depth, room_count, li
 
 **PR 4:** challenge and secret rooms were added and the counts, contents and placement rules changed; see [PR 4 rules](#gameplay-rework-pr-4-current-rules). The tables below are the Wave 2E design.
 
-| Kind | Purpose | Contents | Locks? | Collapse (see [§5 of collapse](COLLAPSE_SYSTEM.md#5-room-type-policy-table)) |
+| Kind | Purpose | Contents | Locks? | Collapse (see [§5 of collapse](COLLAPSE_SYSTEM.md#3-what-the-clock-charges-for--d-03)) |
 | --- | --- | --- | --- | --- |
 | `start` | Spawn | none; stairs-up decal | no | 0 |
 | `normal` | Combat | encounter from the budget | yes | 2 |
@@ -140,7 +140,7 @@ Config shape: `generation.depth_table[]` with the fields `{depth, room_count, li
 | `guild_hall` | Safe service hub | heal, services (2E), time grant | no | 0, +3 |
 | `treasure` | Loot | 1 chest, which rolls the 1B `treasure_room` loot table (2 rewards skewed toward better rarities); no enemies | no | 2 |
 | `trap` | Hazard puzzle | 2–4 trap entities + optional light encounter (0.5× budget); up to 2 tick-drain plates | only with hostiles | 1 |
-| `shrine` | Risk/reward trade | 1 shrine: HP → ticks, or HP → a random passive | no | 1 |
+| `shrine` | Risk/reward trade | 1 shrine: HP → clock seconds, or HP → a random passive | no | 1 |
 | `elite` | Hard fight | encounter at 1.5× budget, including ≥ 1 elite | yes | 3, +1 on clear |
 
 ### 4.1 Counts per floor
@@ -156,7 +156,7 @@ Config shape: `generation.depth_table[]` with the fields `{depth, room_count, li
 
 ### 4.2 Placement constraints (in assignment order)
 
-1. **Every special kind goes on side rooms only** (ids > spine), as the guild hall already does. This is never relaxed, because it keeps the mandatory route made of normal rooms ([COLLAPSE_SYSTEM.md §9](COLLAPSE_SYSTEM.md#9-generator-feasibility-requirements)).
+1. **Every special kind goes on side rooms only** (ids > spine), as the guild hall already does. This is never relaxed, because it keeps the mandatory route made of normal rooms ([COLLAPSE_SYSTEM.md §9](COLLAPSE_SYSTEM.md#9-generator-feasibility-route-weights)).
 2. **guild_hall:** ≥ 2 hops from the start. The rest is as implemented.
 3. **treasure:** prefer dead ends. Never adjacent to the start.
 4. **elite:** ≥ 3 hops from the start. Rooms adjacent to a treasure room get 2× weight, which makes guarded vaults.
@@ -187,7 +187,7 @@ The generator runs every check. A failing floor is **re-rolled deterministically
 | --- | --- | --- |
 | F1 | Graph connected; a start → exit path exists | path test exists (smoke test, 8 seeds) |
 | F2 | A start → boss → exit path exists on the linked graph after `link_probability` | new |
-| F3 | Collapse budget minus the mandatory route cost is ≥ `min_slack` ([collapse §9](COLLAPSE_SYSTEM.md#9-generator-feasibility-requirements)) | diagnostic only today |
+| F3 | Collapse budget minus the mandatory route cost is ≥ `min_slack` ([collapse §9](COLLAPSE_SYSTEM.md#9-generator-feasibility-route-weights)) | diagnostic only today |
 | F4 | Special-room counts met, or a logged relaxation exists | new |
 | F5 | No special kind on the cheapest mandatory route | new |
 | F6 | Every room: each portal is reachable from the centre | implemented, per obstacle |
@@ -209,7 +209,7 @@ The generator runs every check. A failing floor is **re-rolled deterministically
 | Always revealed at floor start | start, boss, exit position | same |
 
 - **Links:** a link line is drawn between two rooms when at least one of them is visited.
-- **The full map** pauses simulation (as an overlay) and shows the cheapest path to the exit given the current ticks.
+- **The full map** pauses simulation (as an overlay) and shows the cheapest path to the exit given the current ticks. *(PR 5: the map shows the clock and the door labels; there is no path cost.)*
 
 ## 8. Biome assignment
 

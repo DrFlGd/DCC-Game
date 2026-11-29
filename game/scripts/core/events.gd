@@ -23,8 +23,10 @@ signal run_started(seed: int)
 ## (rooms, start_id, boss_id, exit_id, guild_id, seed).
 signal floor_started(depth: int, floor: Dictionary)
 ## The player entered `room_id` of type `kind` ("start", "normal", "boss",
-## "guild_hall", "exit", "treasure", "elite", "trap", "shrine"). `ledger_entry` is the CollapsePolicy.evaluate() result
-## that paid for the transition (empty for the floor's start room).
+## "guild_hall", "exit", "treasure", "elite", "trap", "shrine", "challenge",
+## "secret"). `ledger_entry` describes the door transition ({room_id,
+## room_kind, first_visit, source: "transition", clock}; empty for the floor's
+## start room). PR 5: doors cost no time; the real-time clock drains instead.
 ## `first_visit` is true the first time this room is entered on this floor.
 signal room_entered(room_id: int, kind: String, ledger_entry: Dictionary, first_visit: bool)
 ## Every enemy in `room_id` is dead, including every wave. Emitted once, when
@@ -38,9 +40,14 @@ signal wave_started(room_id: int, wave: int, total: int)
 ## Every enemy of wave `wave` (and its summons) in `room_id` is dead. Emitted
 ## before room_cleared for the last wave.
 signal wave_cleared(room_id: int, wave: int, total: int)
-## The collapse clock moved from `before` to `after` ticks. Only emitted when
-## the value actually changes; `reason` is human readable.
-signal ticks_changed(before: int, after: int, reason: String)
+## The collapse clock jumped from `before` to `after` seconds in one step
+## (RunState.add_time: clears, ratings, items, shrines, trap drains, the floor
+## budget). The continuous real-time drain does not emit it (gameplay rework
+## PR 5). `reason` is the ledger source.
+signal clock_changed(before: float, after: float, reason: String)
+## The clock drained past a low-time threshold (`collapse.clock.low_seconds`,
+## 30 s and 10 s by default). Once per threshold crossing.
+signal clock_low(threshold: float)
 ## The boss of the current floor died; the exit is now unlocked.
 signal boss_defeated(definition_id: String)
 ## The player took the unsealed exit of floor `depth`. Emitted before the
@@ -59,9 +66,9 @@ signal game_state_changed(previous: String, current: String)
 
 ## The clock reached 0 through a non-exit event and a grace period of
 ## `seconds` began (10 s the first time on a floor, 5 s the second). Doors
-## unlock, entries are free, debris falls. Emitted after RunState.grace is set.
+## unlock and debris falls. Emitted after RunState.grace is set.
 signal grace_started(seconds: float)
-## The grace period ended. `stabilised` is true when ticks were regained (the
+## The grace period ended. `stabilised` is true when time was regained (the
 ## floor is safe again); false when it ended by hard collapse, the exit or
 ## death (RunState.grace.outcome says which).
 signal grace_ended(stabilised: bool)
@@ -93,6 +100,35 @@ signal room_reward(room_id: int, reward: String)
 ## The crawler rested at a guild hall (full heal, once per floor).
 signal guild_rested()
 
+# --- The show: ratings, sponsors, challenges (gameplay rework PR 5) ------------
+
+## A style event scored: `kind` is a key of show.json `style.events`
+## (kill, multi_kill, crit, close_dodge, ...); `points` is the gain after the
+## combo multiplier; `info` carries the event's details (count, source, ...).
+signal style_scored(kind: String, points: float, info: Dictionary)
+## The ratings tier moved from `previous` to `tier` (0 Dead Air .. 4 Legendary).
+signal ratings_tier_changed(tier: int, previous: int)
+## The combo counter changed: `combo` style events in a row (0 = reset) and
+## the gain multiplier it gives.
+signal combo_changed(combo: int, multiplier: float)
+## The crawler dodged through an enemy attack or projectile (i-frames ate it)
+## or a projectile passed within `close_dodge.radius` px during a roll.
+signal close_dodge(source: String)
+## A sponsor crate is falling: its shadow telegraph started at world
+## `position`. `reason` is "tier_up", "threshold" or "challenge".
+signal sponsor_drop_incoming(position: Vector2, reason: String)
+## The sponsor crate landed at `position` and can be picked up.
+signal sponsor_drop_landed(position: Vector2, contents: Dictionary)
+## The crawler opened a sponsor crate: `contents` is {kind: "health" |
+## "credits" | "consumable" | "buff", ...}.
+signal sponsor_crate_opened(contents: Dictionary)
+## A sponsor challenge was posted for `room_id` (`challenge` is the
+## challenges.gd instance: id, type, text, target, ...).
+signal challenge_posted(room_id: int, challenge: Dictionary)
+## The room's challenge resolved: `success` true (bonus crate + ratings) or
+## false (just the toast).
+signal challenge_resolved(room_id: int, challenge: Dictionary, success: bool)
+
 # --- Combat ------------------------------------------------------------------
 
 ## An enemy instance (enemy["instance_id"], e.g. "3_1") lost `amount` HP.
@@ -109,7 +145,8 @@ signal enemy_killed(definition_id: String, xp: int, position: Vector2)
 ## source: "player", "status:<id>", "env:explosive", "trap:<kind>",
 ## "hazard:<kind>", an enemy id, ...), environment_kill (true for env:, trap:
 ## and hazard: sources), instance_id, position, room_id, wave (0-based), slot,
-## weapon_id, elite (bool), boss (bool)}.
+## weapon_id, elite (bool), boss (bool); PR 5 adds critical (bool),
+## overkill (damage past 0 HP) and max_hp, for the ratings}.
 signal enemy_killed_by(definition_id: String, flavour: Dictionary)
 ## The player lost `amount` HP. `source` describes the attacker or hazard.
 signal player_damaged(amount: int, source: String)

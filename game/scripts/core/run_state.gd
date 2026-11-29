@@ -15,15 +15,22 @@ const Collapse = preload("res://scripts/collapse_policy.gd")
 const CONFIG_PATH := "res://data/prototype_rules.json"
 const DEFAULT_SEED := 424242
 ## run_time_seconds only advances while Game is RUNNING (advance_clock).
-## ticks_granted = every floor budget assigned by reset_for_floor() plus every
-## in-floor grant (first-entry grants, positive add_ticks).
+## Gameplay rework PR 5 (real-time clock, seconds): time_spent = seconds the
+## collapse clock drained plus seconds taken by drains (trap plates);
+## time_earned = seconds bought back in a floor (clears, ratings, items,
+## shrines). Floor budgets are not counted as earned. PR 5 show counters:
+## style_events, sponsor_drops, challenges_won, challenges_failed.
 const TELEMETRY_KEYS := ["rooms_entered", "shots_fired", "melee_swings", "kills",
-    "damage_dealt", "damage_taken", "ticks_spent", "run_time_seconds",
-    "floors_cleared", "ticks_granted", "dodges", "failsafe_despawns", "items_collected",
-    "loot_boxes_opened", "credits_earned", "skills_learned", "skills_used", "companion_kills"]
+    "damage_dealt", "damage_taken", "time_spent", "run_time_seconds",
+    "floors_cleared", "time_earned", "dodges", "failsafe_despawns", "items_collected",
+    "loot_boxes_opened", "credits_earned", "skills_learned", "skills_used", "companion_kills",
+    "style_events", "sponsor_drops", "challenges_won", "challenges_failed"]
+## Telemetry counters kept as floats (seconds).
+const FLOAT_KEYS := ["run_time_seconds", "time_spent", "time_earned"]
 ## Telemetry keys snapshotted per floor for the intermission recap.
 const FLOOR_KEYS := ["rooms_entered", "kills", "damage_dealt", "damage_taken",
-    "ticks_spent", "ticks_granted", "run_time_seconds"]
+    "time_spent", "time_earned", "run_time_seconds", "style_events", "sponsor_drops",
+    "challenges_won", "challenges_failed"]
 
 ## Parsed prototype_rules.json (see game/README.md for every key).
 var config: Dictionary = {}
@@ -38,10 +45,13 @@ var depth := 1
 @warning_ignore("shadowed_global_identifier")
 var floor: Dictionary = {}
 var current_room_id := 0
-## Remaining collapse budget.
-var ticks := 0
-## Starting budget of the current floor (RunRules.floor_budget; 0 until set).
-var floor_budget := 0
+## Seconds left on the collapse clock (gameplay rework PR 5: real time).
+var clock := 0.0
+## Starting seconds of the current floor (CollapsePolicy.start_seconds; 0 until set).
+var floor_budget := 0.0
+## Current drain multiplier (1 = real time, 0 = paused, 0.5 = slowed), set
+## every frame by the CollapseClock node for the HUD.
+var clock_rate := 1.0
 ## Zero-clock grace state for this floor (CollapsePolicy.grace_initial()
 ## shape: active, remaining, duration, count, wave_timer, elapsed, outcome).
 ## Driven by the CollapseClock node; reset by reset_for_floor().
@@ -69,8 +79,13 @@ var visited: Dictionary = {}
 ## room_id -> {"blocked": Dictionary, "props": Array, "enemies": Array}.
 ## Persisted so obstacles and enemy HP survive revisits.
 var room_states: Dictionary = {}
-## Every CollapsePolicy.evaluate() entry applied on this floor, in order.
-var tick_ledger: Array[Dictionary] = []
+## Every discrete clock change of this floor (add_time: gains and drains, not
+## the continuous drain), in order: {source, reason, before, after, amount}.
+var clock_ledger: Array[Dictionary] = []
+## Ratings and sponsors (gameplay rework PR 5, show_rules.gd new_state()):
+## the meter, combo, peaks, style counts and per-room / per-floor records.
+## Owned by the ShowDirector node; reset per run (the meter per floor).
+var show: Dictionary = {}
 ## The crawler's inventory (Wave 2B). Read and change it through
 ## scripts/inventory.gd, which documents the shape: melee, ranged, active,
 ## active_state, passives [{id, count}], consumables [{id, count}], selected,
@@ -152,13 +167,15 @@ func ensure_config() -> bool:
 
 ## Resets every per-run field and announces `run_started`. Floor generation is
 ## Game's job; it calls reset_for_floor(depth, budget) and fills `floor`
-## afterwards. `start_ticks` is only a provisional clock until that budget is
-## set (and the value RunState alone uses, e.g. in unit tests).
+## afterwards. `collapse.clock.slack_seconds` is only a provisional clock until
+## that budget is set (and the value RunState alone uses, e.g. in unit tests).
 func start_run(new_seed: int) -> void:
     ensure_config()
     seed = new_seed
     rng.seed = new_seed
-    ticks = int(config.get("start_ticks", 26))
+    clock = float(config.get("collapse", {}).get("clock", {}).get("slack_seconds", 20.0))
+    clock_rate = 1.0
+    show = {}
     xp = 0
     pending_stat_points = 0
     ability_scores = config.get("player_ability_scores", RPG.player_base_scores()).duplicate(true)
@@ -167,7 +184,7 @@ func start_run(new_seed: int) -> void:
     outcome = "running"
     cause = ""
     floor_history.clear()
-    floor_budget = 0
+    floor_budget = 0.0
     inventory = {}
     statuses = {}
     stat_modifiers = []
@@ -180,34 +197,34 @@ func start_run(new_seed: int) -> void:
     skill_cooldowns = {}
     companion_enabled = bool(config.get("companion", {}).get("enabled", false)) != companion_toggled
     companion_pickup_bonus = 0.0
-    tick_ledger.clear()
+    clock_ledger.clear()
     _reset_telemetry()
     reset_for_floor(1)
     Events.run_started.emit(seed)
 
 
-## Clears per-floor state (visited rooms, room states, boss flag, tick ledger).
-## XP, level, ability scores, HP, inventory, skills, skill points and skill
-## slots persist; skill cooldowns are cleared like the stamina refill. With
-## `budget` >= 0 the clock is set to that fresh floor budget (leftover ticks do
-## not carry over) and counted as ticks_granted; with the default -1 the clock
-## is left alone.
-func reset_for_floor(new_depth: int, budget: int = -1) -> void:
+## Clears per-floor state (visited rooms, room states, boss flag, clock
+## ledger). XP, level, ability scores, HP, inventory, skills, skill points and
+## skill slots persist; skill cooldowns are cleared like the stamina refill.
+## With `budget` >= 0 the clock is set to that fresh floor budget in seconds
+## (leftover time does not carry over); with the default -1 the clock is left
+## alone.
+func reset_for_floor(new_depth: int, budget: float = -1.0) -> void:
     depth = maxi(1, new_depth)
     floor = {}
     current_room_id = 0
     visited.clear()
     room_states.clear()
     boss_defeated = false
-    tick_ledger.clear()
+    clock_ledger.clear()
     statuses = {}
     skill_cooldowns = {}
-    # Before the budget is set, so its ticks_changed never reads as a stabilise.
+    # Before the budget is set, so its clock_changed never reads as a stabilise.
     grace = Collapse.grace_initial()
-    if budget >= 0:
+    clock_rate = 1.0
+    if budget >= 0.0:
         floor_budget = budget
-        _bump("ticks_granted", budget)
-        _set_ticks(budget, "floor %d budget" % depth)
+        _set_clock(budget, "floor %d budget" % depth)
     refill_stamina()
     _floor_closed = false
     _floor_baseline = {}
@@ -394,33 +411,39 @@ func heal_player(amount: int) -> int:
     return healed
 
 
-## Records a CollapsePolicy entry for a door transition and applies its result.
-## Only ticks actually removed (`charged`, the cost clamped at 0) count as spent.
-func apply_tick_entry(entry: Dictionary) -> void:
-    tick_ledger.append(entry)
-    telemetry["ticks_spent"] = int(telemetry["ticks_spent"]) \
-        + int(entry.get("charged", entry.get("cost", 0)))
-    _bump("ticks_granted", maxi(0, int(entry.get("grant", 0))))
-    _set_ticks(int(entry["after"]), String(entry.get("reason", "")))
-
-
-## Adds (or with a negative value removes) ticks outside door transitions,
-## e.g. items, shrines or hazards. Clamped at 0. `reason` doubles as the
-## ledger source (`item:<id>`, `skill:<id>`, `shrine`, `hazard:<id>`,
-## `room_clear`). Zero-clock handling stays with the CollapseClock node, which
-## listens to `ticks_changed`: reaching 0 starts grace, and any positive
-## amount during grace stabilises the floor.
-func add_ticks(amount: int, reason: String) -> void:
-    var before: int = ticks
-    var next: int = maxi(0, ticks + amount)
-    if next < ticks:
-        telemetry["ticks_spent"] = int(telemetry["ticks_spent"]) + ticks - next
+## Adds (or with a negative value removes) `seconds` on the collapse clock in
+## one step: clears, ratings, items, shrines, trap drains. Clamped at 0.
+## `reason` doubles as the ledger source (`room_clear`, `wave_clear`,
+## `ratings`, `item:<id>`, `skill:<id>`, `shrine`, `hazard:<id>`, ...).
+## Emits Events.clock_changed; the CollapseClock node listens: reaching 0
+## starts grace, and any gain during grace stabilises the floor. Returns the
+## change actually applied.
+func add_time(seconds: float, reason: String) -> float:
+    var before: float = clock
+    var next: float = maxf(0.0, clock + seconds)
+    if is_equal_approx(next, before):
+        return 0.0
+    if next < before:
+        _bump_float("time_spent", before - next)
     else:
-        _bump("ticks_granted", next - ticks)
-    if next != before:
-        tick_ledger.append({"source": reason, "reason": reason, "before": before,
-            "after": next, "amount": amount, "modifiers": []})
-    _set_ticks(next, reason)
+        _bump_float("time_earned", next - before)
+    clock_ledger.append({"source": reason, "reason": reason, "before": before,
+        "after": next, "amount": next - before})
+    _set_clock(next, reason)
+    return next - before
+
+
+## The continuous real-time drain (CollapseClock, RUNNING frames only):
+## removes `seconds` (already scaled by the room rate), clamped at 0, counts
+## them as time_spent and returns the new clock. No signal and no ledger entry
+## (it happens every frame); CollapseClock detects the zero itself.
+func drain_clock(seconds: float) -> float:
+    if seconds <= 0.0 or clock <= 0.0:
+        return clock
+    var drained: float = minf(clock, seconds)
+    clock -= drained
+    _bump_float("time_spent", drained)
+    return clock
 
 
 ## Game calls this only while RUNNING, so menus and screens never count.
@@ -428,20 +451,23 @@ func advance_clock(delta: float) -> void:
     telemetry["run_time_seconds"] = float(telemetry["run_time_seconds"]) + delta
 
 
-## Recap of the current floor: rooms explored / total, budget, ticks left,
-## and the FLOOR_KEYS telemetry gained since reset_for_floor().
+## Recap of the current floor: rooms explored / total, budget (seconds), the
+## clock left (seconds), the PR 5 show record (show_rules.floor_record: peak
+## tier, best combo, ratings per room) and the FLOOR_KEYS telemetry gained
+## since reset_for_floor().
 func floor_stats() -> Dictionary:
     var result: Dictionary = {
         "depth": depth, "rooms_explored": visited.size(),
         "rooms_total": int(floor.get("room_count", floor.get("rooms", []).size())), "budget": floor_budget,
-        "ticks_left": ticks, "boss_defeated": boss_defeated,
+        "clock_left": clock, "boss_defeated": boss_defeated,
         "grace_triggered": int(grace.get("count", 0)),
         "grace_outcome": String(grace.get("outcome", "")),
         "grace_time_used": float(grace.get("elapsed", 0.0))
     }
     for key in FLOOR_KEYS:
         var gained = telemetry.get(key, 0) - _floor_baseline.get(key, 0)
-        result[key] = float(gained) if key == "run_time_seconds" else int(gained)
+        result[key] = float(gained) if FLOAT_KEYS.has(key) else int(gained)
+    result["show"] = Dictionary(show.get("floor", {})).duplicate(true)
     return result
 
 
@@ -478,7 +504,7 @@ func end_run(new_outcome: String, new_cause: String = "") -> Dictionary:
 func progression_context() -> Dictionary:
     return {
         "depth": depth, "target_depth": int(config.get("run", {}).get("target_depth", 6)),
-        "room_id": current_room_id, "ticks": ticks,
+        "room_id": current_room_id, "clock": clock,
         "level": level, "xp": xp,
         "next_xp": RPG.next_level_xp(level) if level < 20 else "MAX",
         "hp": hp, "max_hp": max_hp, "ac": ac, "proficiency": proficiency,
@@ -489,7 +515,7 @@ func progression_context() -> Dictionary:
 
 
 ## Snapshot for the run summary screen, telemetry export and tests: every
-## TELEMETRY_KEYS counter (floors_cleared, ticks_granted, run_time_seconds, ...)
+## TELEMETRY_KEYS counter (floors_cleared, time_earned, run_time_seconds, ...)
 ## plus the fields below. `floors` is floor_history (one record per floor).
 func summary() -> Dictionary:
     var result: Dictionary = telemetry.duplicate(true)
@@ -498,13 +524,14 @@ func summary() -> Dictionary:
         "target_depth": int(config.get("run", {}).get("target_depth", 6)),
         "floor_budget": floor_budget, "floors": floor_history.duplicate(true),
         "rooms_total": int(floor.get("room_count", floor.get("rooms", []).size())), "level": level,
-        "xp": xp, "hp": hp, "max_hp": max_hp, "ticks": ticks,
+        "xp": xp, "hp": hp, "max_hp": max_hp, "clock": clock,
         "rooms_visited": visited.size(), "boss_defeated": boss_defeated,
         "ability_scores": ability_scores.duplicate(true),
         "inventory": inventory.duplicate(true), "skills": skills.duplicate(true),
         "skill_points": skill_points, "skill_points_earned": skill_points_earned,
         "skill_slots": skill_slots.duplicate(),
-        "ledger_entries": tick_ledger.size(),
+        "ledger_entries": clock_ledger.size(),
+        "show": Dictionary(show.get("run", {})).duplicate(true),
         "grace_triggered": int(grace.get("count", 0)),
         "grace_outcome": String(grace.get("outcome", "")),
         "grace_time_used": float(grace.get("elapsed", 0.0))
@@ -512,21 +539,25 @@ func summary() -> Dictionary:
     return result
 
 
-func _set_ticks(value: int, reason: String) -> void:
-    var before: int = ticks
-    ticks = value
-    if before != ticks:
-        Events.ticks_changed.emit(before, ticks, reason)
+func _set_clock(value: float, reason: String) -> void:
+    var before: float = clock
+    clock = value
+    if not is_equal_approx(before, clock):
+        Events.clock_changed.emit(before, clock, reason)
 
 
 func _reset_telemetry() -> void:
     telemetry = {}
     for key in TELEMETRY_KEYS:
-        telemetry[key] = 0.0 if key == "run_time_seconds" else 0
+        telemetry[key] = 0.0 if FLOAT_KEYS.has(key) else 0
 
 
 func _bump(key: String, amount: int = 1) -> void:
     telemetry[key] = int(telemetry.get(key, 0)) + amount
+
+
+func _bump_float(key: String, amount: float) -> void:
+    telemetry[key] = float(telemetry.get(key, 0.0)) + amount
 
 
 func _connect(event: Signal, handler: Callable) -> void:

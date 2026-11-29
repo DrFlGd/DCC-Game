@@ -2,7 +2,8 @@ extends CanvasLayer
 ## The dungeon "system" (GAME_DESIGN.md §8): a presentation-only announcer.
 ##
 ## Listens to `Events`, picks flavour lines from data/announcer.json through
-## the pure AnnouncerBrain, and shows them as toasts at the top centre plus a
+## the pure AnnouncerBrain, and shows them as a compact toast feed (PR 5: at
+## most two, top-right under the minimap, never over the room centre) plus a
 ## scrolling system log (Input Map action `toggle_log`, L / L3). It also runs
 ## achievements (data/achievements.json -> Events.achievement_unlocked), keeps
 ## the profile (user://profile.json) and writes a telemetry report per run
@@ -19,6 +20,8 @@ const Achievements = preload("res://scripts/core/achievements.gd")
 const Profile = preload("res://scripts/core/profile.gd")
 const Telemetry = preload("res://scripts/core/telemetry.gd")
 const Enemies = preload("res://scripts/enemy_system.gd")
+const Collapse = preload("res://scripts/collapse_policy.gd")
+const ShowRules = preload("res://scripts/show/show_rules.gd")
 ## Wave 3C: toasts and the log follow text_scale and high_contrast; the hint
 ## names the live toggle_log binding for the last-used device.
 const Accessibility = preload("res://scripts/core/accessibility.gd")
@@ -35,14 +38,25 @@ const MODAL_STATES := ["LEVEL_UP", "PAUSED", "MAP", "DIALOG"]
 const OPTIONAL_SIGNALS := ["grace_started", "grace_ended", "hazard_spawned", "chest_opened",
     "shrine_used", "guild_rested", "game_state_changed"]
 const VICTORY_OUTCOMES := ["victory", "escaped"]
-## Toasts stack from just under the 40 px HUD strip, over the room's north
-## wall and top rows, never over the middle of the room (D-16, 640x360).
-const TOAST_TOP := 43.0
-const TOAST_GAP := 3.0
-const TOAST_FONT := 9
-const TOAST_PADDING := Vector2(8, 3)
+## PR 5: the toast feed stacks down from just under the minimap at the right
+## edge (over the room's north-east corner), never over the middle of the
+## room (D-16, 640x360). Achievement toasts use the smaller font.
+const TOAST_TOP := 42.0
+const TOAST_RIGHT := 3.0
+const TOAST_GAP := 2.0
+const TOAST_FONT := 8
+const ACHIEVEMENT_FONT := 7
+const TOAST_PADDING := Vector2(5, 2)
 ## Widest toast text (logical px) before it wraps.
-const TOAST_MAX_WIDTH := 380.0
+const TOAST_MAX_WIDTH := 190.0
+## Panel screens keep centred toasts this wide.
+const PANEL_TOAST_MAX_WIDTH := 380.0
+## Combo counts that get an announcer line (PR 5).
+const COMBO_CALLOUTS := [8, 12, 16, 24]
+## Style events (show.json) that get their own trigger (PR 5).
+const STYLE_TRIGGERS := {"multi_kill": "multi_kill", "close_dodge": "close_dodge",
+    "environment_kill": "environment_kill", "chain_explosion": "chain_explosion",
+    "speed_room": "speed_clear", "no_hit_room": "no_hit_room"}
 const LOG_FONT := 8
 ## Game states whose screens are centred panels: toasts stack from the bottom
 ## and sit on PANEL_LAYER, under those panels (12) and settings (20, 21), so a
@@ -80,7 +94,6 @@ var _state_modal := false
 var _game_state := ""
 var _last_input_at := 0.0
 var _low_hp_armed := true
-var _ticks_low_armed := true
 var _killer := ""
 var _canvas: Control
 var _log_panel: PanelContainer
@@ -112,7 +125,8 @@ func _ready() -> void:
     Events.floor_started.connect(_on_floor_started)
     Events.room_entered.connect(_on_room_entered)
     Events.room_cleared.connect(_on_room_cleared)
-    Events.ticks_changed.connect(_on_ticks_changed)
+    Events.clock_changed.connect(_on_clock_changed)
+    Events.clock_low.connect(_on_clock_low)
     Events.enemy_killed.connect(_on_enemy_killed)
     Events.player_damaged.connect(_on_player_damaged)
     Events.player_healed.connect(_on_player_healed)
@@ -124,6 +138,13 @@ func _ready() -> void:
     Events.achievement_unlocked.connect(_on_achievement_unlocked)
     Events.announcement_requested.connect(_on_announcement_requested)
     Events.critical_hit.connect(_on_critical_hit)
+    Events.ratings_tier_changed.connect(_on_ratings_tier_changed)
+    Events.combo_changed.connect(_on_combo_changed)
+    Events.style_scored.connect(_on_style_scored)
+    Events.sponsor_drop_incoming.connect(_on_sponsor_drop_incoming)
+    Events.sponsor_crate_opened.connect(_on_sponsor_crate_opened)
+    Events.challenge_posted.connect(_on_challenge_posted)
+    Events.challenge_resolved.connect(_on_challenge_resolved)
     for signal_name in OPTIONAL_SIGNALS:
         _connect_optional(signal_name)
     Events.settings_changed.connect(func(_values): apply_accessibility())
@@ -194,7 +215,6 @@ func _on_run_started(run_seed: int) -> void:
     brain.reset_run(run_seed)
     _track("run_started", {"seed": run_seed})
     _low_hp_armed = true
-    _ticks_low_armed = true
     _killer = ""
     _last_input_at = clock
     announce("run_started")
@@ -202,7 +222,6 @@ func _on_run_started(run_seed: int) -> void:
 
 func _on_floor_started(depth: int, _floor: Dictionary) -> void:
     _track("floor_started", {"depth": depth})
-    _ticks_low_armed = true
     if depth > 1:
         announce("floor_started")
 
@@ -222,14 +241,78 @@ func _on_room_cleared(room_id: int) -> void:
     _track("room_cleared", {"room_id": room_id})
 
 
-func _on_ticks_changed(before: int, after: int, reason: String) -> void:
-    _track("ticks_changed", {"before": before, "after": after, "reason": reason})
-    var limit: int = int(brain.settings["ticks_low"])
-    if after > limit:
-        _ticks_low_armed = true
-    elif _ticks_low_armed and after > 0 and after < before:
-        _ticks_low_armed = false
-        announce("ticks_low")
+func _on_clock_changed(before: float, after: float, reason: String) -> void:
+    _track("clock_changed", {"before": before, "after": after, "reason": reason})
+
+
+## PR 5: the real-time clock drained past a low-time threshold; the first
+## (clock_low_seconds, 30 s) gets a warning line, a lower one (10 s) the
+## critical warning.
+func _on_clock_low(threshold: float) -> void:
+    _track("clock_low", {"threshold": threshold})
+    if threshold >= float(brain.settings["clock_low_seconds"]) - 0.01:
+        announce("clock_low")
+    else:
+        announce("clock_critical")
+
+
+# --- The show (PR 5) ------------------------------------------------------------
+
+func _on_ratings_tier_changed(tier: int, previous: int) -> void:
+    _track("ratings_tier_changed", {"tier": tier, "previous": previous})
+    var context := {"tier": ShowRules.tier_name(tier, ShowRules.default_config())}
+    if tier > previous:
+        announce("ratings_legendary" if tier >= ShowRules.tiers(ShowRules.default_config()).size() - 1
+            else "ratings_up", context)
+    elif tier < previous:
+        announce("ratings_down", context)
+
+
+func _on_combo_changed(combo: int, multiplier: float) -> void:
+    _track("combo_changed", {"combo": combo, "multiplier": multiplier})
+    if COMBO_CALLOUTS.has(combo):
+        announce("combo_big", {"combo": combo})
+
+
+func _on_style_scored(kind: String, points: float, info: Dictionary) -> void:
+    var fields: Dictionary = {"kind": kind, "points": points}
+    for key in ["count", "combo", "challenge"]:
+        if info.has(key):
+            fields[key] = info[key]
+    _track("style_scored", fields)
+    if not STYLE_TRIGGERS.has(kind):
+        return
+    var context := {}
+    if info.has("count"):
+        context["count"] = int(info["count"])
+    if info.has("enemy"):
+        context["enemy"] = enemy_name(String(info["enemy"]))
+    else:
+        context["enemy"] = "enemy"
+    announce(String(STYLE_TRIGGERS[kind]), context)
+
+
+func _on_sponsor_drop_incoming(_position: Vector2, reason: String) -> void:
+    _track("sponsor_drop_incoming", {"reason": reason})
+    if reason != "challenge":  # challenge_won already speaks for the prize
+        announce("sponsor_drop")
+
+
+func _on_sponsor_crate_opened(contents: Dictionary) -> void:
+    _track("sponsor_crate_opened", {"kind": String(contents.get("kind", ""))})
+    announce("sponsor_crate", {"contents": String(contents.get("label", "a mystery"))})
+
+
+func _on_challenge_posted(room_id: int, challenge: Dictionary) -> void:
+    _track("challenge_posted", {"room_id": room_id, "id": String(challenge.get("id", ""))})
+    announce("challenge_posted", {"challenge": String(challenge.get("text", ""))})
+
+
+func _on_challenge_resolved(room_id: int, challenge: Dictionary, success: bool) -> void:
+    _track("challenge_resolved", {"room_id": room_id, "id": String(challenge.get("id", "")),
+        "success": success})
+    announce("challenge_won" if success else "challenge_failed",
+        {"challenge": String(challenge.get("text", ""))})
 
 
 func _on_enemy_killed(definition_id: String, xp: int, _position: Vector2) -> void:
@@ -306,7 +389,7 @@ func _on_run_ended(outcome: String, summary: Dictionary) -> void:
         return
     Profile.save_current()
     var unix: int = int(Time.get_unix_time_from_system())
-    var report: Dictionary = telemetry.build_report(summary, RunState.tick_ledger,
+    var report: Dictionary = telemetry.build_report(summary, RunState.clock_ledger,
         brain.history, unix)
     last_report_path = Telemetry.write_report(report, telemetry_dir)
 
@@ -377,7 +460,7 @@ func _track(type: String, fields: Dictionary) -> void:
 func _context(extra: Dictionary) -> Dictionary:
     var context := {
         "depth": RunState.depth, "kills": int(RunState.telemetry.get("kills", 0)),
-        "ticks": RunState.ticks, "seed": RunState.seed, "level": RunState.level,
+        "clock": Collapse.format(RunState.clock), "seed": RunState.seed, "level": RunState.level,
         "hp": maxi(0, RunState.hp), "max_hp": RunState.max_hp, "xp": RunState.xp,
         "room": RunState.current_room_id
     }
@@ -386,7 +469,7 @@ func _context(extra: Dictionary) -> Dictionary:
 
 
 func _live() -> Dictionary:
-    return {"hp": RunState.hp, "max_hp": RunState.max_hp, "ticks": RunState.ticks,
+    return {"hp": RunState.hp, "max_hp": RunState.max_hp, "clock": RunState.clock,
         "depth": RunState.depth, "level": RunState.level, "outcome": RunState.outcome,
         "seed": RunState.seed, "run_time": _run_clock()}
 
@@ -519,41 +602,47 @@ func _refresh_log() -> void:
         _log_text.newline()
 
 
+## PR 5 feed: in play the toasts stack down from TOAST_TOP at the right edge
+## (left-aligned text, at most TOAST_MAX_WIDTH wide); over the title,
+## intermission and summary panels they stay centred and stack up from the
+## bottom edge so they do not hide the panel's top.
 func _draw_toasts() -> void:
     var font: Font = ThemeDB.fallback_font
     var view: Vector2 = _canvas.size
-    var max_text: float = minf(TOAST_MAX_WIDTH, view.x - 40.0) - TOAST_PADDING.x * 2.0
-    var font_size: int = Accessibility.px(TOAST_FONT)
     var contrast: bool = Accessibility.high_contrast()
+    var from_bottom: bool = BOTTOM_TOAST_STATES.has(_game_state)
+    var limit: float = PANEL_TOAST_MAX_WIDTH if from_bottom else TOAST_MAX_WIDTH
+    var max_text: float = minf(limit, view.x - 40.0) - TOAST_PADDING.x * 2.0
+    var align: int = HORIZONTAL_ALIGNMENT_CENTER if from_bottom else HORIZONTAL_ALIGNMENT_LEFT
     # Larger text makes the HUD strip taller; the toasts move down with it.
     var y: float = TOAST_TOP + 24.0 * (Accessibility.text_scale() - 1.0)
-    # Over the title, intermission and summary panels (centred), toasts stack
-    # up from the bottom edge instead, so they do not hide the panel's top.
-    var from_bottom: bool = BOTTOM_TOAST_STATES.has(_game_state)
     if from_bottom:
         y = view.y - 4.0
     for entry in brain.on_screen:
         var text: String = String(entry["text"])
         var alpha: float = brain.alpha_for(entry, clock)
-        var natural: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER,
-            -1, font_size)
+        var font_size: int = Accessibility.px(ACHIEVEMENT_FONT if String(entry["category"])
+            == "achievement" else TOAST_FONT)
+        var natural: Vector2 = font.get_multiline_string_size(text, align, -1, font_size)
         var text_width: float = minf(natural.x, max_text)
-        var text_size: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER,
-            text_width, font_size)
-        var box := Rect2(Vector2((view.x - text_width) * 0.5 - TOAST_PADDING.x, y),
-            Vector2(text_width, text_size.y) + TOAST_PADDING * 2.0)
+        var text_size: Vector2 = font.get_multiline_string_size(text, align, text_width, font_size)
+        var box_size: Vector2 = Vector2(text_width, text_size.y) + TOAST_PADDING * 2.0
+        var box := Rect2(Vector2(view.x - TOAST_RIGHT - box_size.x, y), box_size)
         if from_bottom:
-            box.position.y = y - box.size.y
+            box.position = Vector2((view.x - box_size.x) * 0.5, y - box_size.y)
         var accent: Color = CATEGORY_COLORS.get(entry["category"], Color.WHITE)
+        var strong: bool = int(entry["priority"]) >= 4 or contrast
         _canvas.draw_rect(box, Color(0.0, 0.0, 0.0, alpha) if contrast
-            else Color(0.03, 0.05, 0.09, 0.9 * alpha))
-        _canvas.draw_rect(box, Color(accent, alpha * (1.0 if int(entry["priority"]) >= 4 or contrast
-            else 0.55)), false, 2.0 if int(entry["priority"]) >= 4 or contrast else 1.0)
+            else Color(0.03, 0.05, 0.09, 0.86 * alpha))
+        if strong:
+            _canvas.draw_rect(box, Color(accent, alpha), false, 1.0)
+        # A category stripe on the left edge keeps the feed scannable.
+        _canvas.draw_rect(Rect2(box.position, Vector2(2.0, box.size.y)), Color(accent, alpha))
         var text_at: Vector2 = box.position + Vector2(TOAST_PADDING.x,
             TOAST_PADDING.y + font.get_ascent(font_size))
         if contrast:
-            _canvas.draw_multiline_string_outline(font, text_at, text, HORIZONTAL_ALIGNMENT_CENTER,
+            _canvas.draw_multiline_string_outline(font, text_at, text, align,
                 text_width, font_size, -1, Accessibility.OUTLINE, Color(0, 0, 0, alpha))
-        _canvas.draw_multiline_string(font, text_at, text, HORIZONTAL_ALIGNMENT_CENTER,
+        _canvas.draw_multiline_string(font, text_at, text, align,
             text_width, font_size, -1, Color(accent, alpha))
         y += -(box.size.y + TOAST_GAP) if from_bottom else box.size.y + TOAST_GAP

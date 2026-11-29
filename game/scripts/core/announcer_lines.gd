@@ -19,29 +19,38 @@ const ROOM_KINDS := ["start", "normal", "boss", "guild_hall", "exit", "treasure"
     "shrine", "elite"]
 ## Every trigger with a fixed name. Required unless listed in OPTIONAL_TRIGGERS.
 const FIXED_TRIGGERS := ["run_started", "floor_started", "first_blood", "level_up", "low_hp",
-    "player_damaged_big", "boss_room_entered", "boss_defeated", "floor_cleared", "ticks_low",
+    "player_damaged_big", "boss_room_entered", "boss_defeated", "floor_cleared", "clock_low",
     "grace_started", "grace_stabilised", "run_ended.defeated", "run_ended.collapsed",
     "run_ended.victory", "run_ended.abandoned", "idle", "chest_opened", "shrine_used",
-    "guild_rested", "achievement_unlocked", "hazard_spawned", "room_cleared", "critical_hit"]
+    "guild_rested", "achievement_unlocked", "hazard_spawned", "room_cleared", "critical_hit",
+    # PR 5, the show layer: ratings, style moments, sponsor drops and challenges.
+    "ratings_up", "ratings_legendary", "ratings_down", "combo_big", "multi_kill", "close_dodge",
+    "environment_kill", "chain_explosion", "speed_clear", "no_hit_room", "sponsor_drop",
+    "sponsor_crate", "challenge_posted", "challenge_won", "challenge_failed", "clock_critical"]
 const OPTIONAL_TRIGGERS := ["run_ended.abandoned", "hazard_spawned", "critical_hit"]
 ## Triggers that fire often enough to need at least COMMON_MINIMUM variants.
 ## Every other required trigger needs REQUIRED_MINIMUM.
 const COMMON_TRIGGERS := ["run_started", "floor_started", "room_entered.normal", "first_blood",
     "level_up", "low_hp", "player_damaged_big", "boss_room_entered", "boss_defeated",
-    "floor_cleared", "ticks_low", "grace_started", "grace_stabilised", "run_ended.defeated",
+    "floor_cleared", "clock_low", "grace_started", "grace_stabilised", "run_ended.defeated",
     "run_ended.collapsed", "run_ended.victory", "idle", "chest_opened", "shrine_used",
-    "guild_rested", "achievement_unlocked"]
+    "guild_rested", "achievement_unlocked", "ratings_up", "ratings_down", "combo_big",
+    "sponsor_drop", "challenge_posted", "challenge_won", "challenge_failed"]
 const COMMON_MINIMUM := 5
 const REQUIRED_MINIMUM := 3
 ## Placeholders every trigger may use (filled from RunState by the Announcer).
-const GLOBAL_PLACEHOLDERS := ["depth", "kills", "ticks", "seed", "level", "hp", "max_hp", "xp",
+const GLOBAL_PLACEHOLDERS := ["depth", "kills", "clock", "seed", "level", "hp", "max_hp", "xp",
     "room"]
 ## Extra placeholders, by trigger or trigger prefix (the part before the dot).
 const TRIGGER_PLACEHOLDERS := {
     "first_blood": ["enemy"], "enemy_killed": ["enemy"], "boss_defeated": ["enemy"],
     "player_damaged_big": ["enemy", "damage"], "run_ended.defeated": ["enemy"],
     "kill_streak": ["streak"], "achievement_unlocked": ["achievement", "quip"],
-    "idle": ["idle"], "critical_hit": ["enemy", "damage"]
+    "idle": ["idle"], "critical_hit": ["enemy", "damage"],
+    "ratings_up": ["tier"], "ratings_legendary": ["tier"], "ratings_down": ["tier"],
+    "combo_big": ["combo"], "multi_kill": ["count"], "environment_kill": ["enemy"],
+    "sponsor_crate": ["contents"], "challenge_posted": ["challenge"],
+    "challenge_won": ["challenge"], "challenge_failed": ["challenge"]
 }
 const LINE_KEYS := ["text", "weight", "priority", "cooldown_seconds", "once_per_run", "category"]
 const MAX_SEGMENTS := 2
@@ -53,7 +62,7 @@ const DEFAULT_SETTINGS := {
     "seconds_per_char": 0.04, "fade_seconds": 0.4, "queue_size": 8, "queue_ttl_seconds": 4.0,
     "log_size": 50, "idle_seconds": 25.0, "kill_streak_thresholds": [3, 5, 8, 12],
     "low_hp_fraction": 0.3, "low_hp_rearm_fraction": 0.5, "big_hit_fraction": 0.25,
-    "ticks_low": 4
+    "clock_low_seconds": 30
 }
 ## Inclusive numeric range for each scalar setting.
 const SETTING_RANGES := {
@@ -62,7 +71,7 @@ const SETTING_RANGES := {
     "toast_max_seconds": [0.5, 20.0], "seconds_per_char": [0.0, 0.5], "fade_seconds": [0.0, 2.0],
     "queue_size": [1, 64], "queue_ttl_seconds": [0.5, 60.0], "log_size": [1, 500],
     "idle_seconds": [5.0, 600.0], "low_hp_fraction": [0.01, 0.99],
-    "low_hp_rearm_fraction": [0.01, 1.0], "big_hit_fraction": [0.01, 1.0], "ticks_low": [1, 50]
+    "low_hp_rearm_fraction": [0.01, 1.0], "big_hit_fraction": [0.01, 1.0], "clock_low_seconds": [1, 300]
 }
 
 

@@ -57,11 +57,11 @@ static func default_config() -> Dictionary:
 
 ## Generates floor `options.depth` (default 1) for `seed_value`.
 ## options: depth (int), config (prototype_rules dictionary; default: the file),
-## budget (int > 0: test feasibility against this fixed budget instead of
-## CollapsePolicy.budget_for).
+## budget (int > 0: test feasibility against this fixed route budget instead
+## of CollapsePolicy.budget_for).
 ## Returns {seed, generation_seed, depth, rooms, start_id, boss_id, exit_id,
 ## guild_id, specials {kind: [ids]}, relaxations [..], mandatory_route [ids],
-## mandatory_route_cost, budget, feasibility {ok, attempt, attempts, checks},
+## mandatory_route_cost, route_budget, feasibility {ok, attempt, attempts, checks},
 ## biome}; every room also carries `biome` (Biomes.for_room).
 static func generate(seed_value: int, requested_count: int, options: Dictionary = {}) -> Dictionary:
     var depth: int = maxi(1, int(options.get("depth", 1)))
@@ -104,7 +104,7 @@ static func generate(seed_value: int, requested_count: int, options: Dictionary 
 static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dictionary:
     var budget_settings: Dictionary = policy.settings.get("budget", {})
     var min_slack: int = int(budget_settings.get("min_slack", 8))
-    var cap: int = int(budget_settings.get("max_start_ticks", 70))
+    var cap: int = int(budget_settings.get("max_route_budget", 70))
     var guild_ratio: float = float(budget_settings.get("guild_max_ratio", 0.5))
     var route: Dictionary = Collapse.mandatory_route(floor, policy)
     var rooms: Array = floor["rooms"]
@@ -113,7 +113,7 @@ static func feasibility(floor: Dictionary, policy, fixed_budget: int = 0) -> Dic
         else Collapse.budget_for(floor, visible_count(floor), policy)
     floor["mandatory_route"] = route["rooms"]
     floor["mandatory_route_cost"] = route_cost
-    floor["budget"] = budget
+    floor["route_budget"] = budget
     var checks := {
         "route": not Array(route["rooms"]).is_empty(),
         "slack": budget - route_cost >= min_slack,

@@ -15,6 +15,20 @@ extends SceneTree
 ## at --cap seconds. Prints one line per depth: rooms, waves, mean, median,
 ## p10 and p90 seconds. The starting loadout and level 1 stats are used at
 ## every depth, so deeper numbers are an upper bound on a real run.
+##
+## PR 5 adds --floors: whole floors on the real-time collapse clock.
+##   godot --headless --path game --script ../tools/room_pace.gd -- --floors [--seeds N]
+##       [--depths 1-3] [--passive]
+## For each seed and depth the bot walks the floor's mandatory route (start ->
+## the route rooms -> boss -> exit) through real door transitions, spends
+## transit_seconds of clock in each room on the way to the next door, fights
+## every combat room with the clock, the ratings meter and the sponsor drops
+## running (CollapseClock and ShowDirector step with the world), and records
+## the clock left at the exit (or the collapse). --passive plays a cautious
+## crawler: it hangs back at 180-260 px and only shoots in short bursts (0.8 s
+## of every 2.4 s), which is also what the ratings call passive. Prints one
+## line per depth: start seconds, clock left at the exit (mean / min), how many
+## floors collapsed or went into grace, the mean peak tier and seconds earned.
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const FRAME := 1.0 / 60.0
@@ -34,6 +48,11 @@ var human := true
 var _rng := RandomNumberGenerator.new()
 var _retarget := 0.0
 var _target: Dictionary = {}
+## --floors (PR 5): whole floors on the real clock; --passive: the cautious bot.
+var floors := false
+var _room_times: Array = []
+var passive := false
+var _burst := 0.0
 ## Degrees of aim error per frame and the retarget delay of the human-ish bot.
 const AIM_ERROR := 9.0
 const REACTION := 0.3
@@ -47,6 +66,10 @@ func _initialize() -> void:
             seeds = maxi(1, int(args[i + 1]))
         elif args[i] == "--perfect":
             human = false
+        elif args[i] == "--floors":
+            floors = true
+        elif args[i] == "--passive":
+            passive = true
         elif args[i] == "--kind" and has_value:
             kind = args[i + 1]
         elif args[i] == "--rooms" and has_value:
@@ -70,6 +93,11 @@ func _run() -> void:
     # Kills award XP; level-ups would open a modal, so XP is not awarded here.
     events.enemy_killed.disconnect(game._on_enemy_killed)
     _rng.seed = 1
+    if floors:
+        _run_floors()
+        game.queue_free()
+        quit(0)
+        return
     print("room pace: kind %s, %d seeds, up to %d rooms per floor, %s bot (seconds)" % [kind, seeds,
         rooms_per_floor, "human-ish" if human else "perfect"])
     for depth in depths:
@@ -102,6 +130,117 @@ func _run() -> void:
             times[int(count * 0.1)], times[mini(count - 1, int(count * 0.9))]])
     game.queue_free()
     quit(0)
+
+
+## PR 5: every depth's floors on the real-time clock (see the class comment).
+func _run_floors() -> void:
+    print("floor pace: %d seeds, %s bot, real-time clock (seconds)" % [seeds,
+        "passive" if passive else "competent"])
+    rs.ensure_config()
+    var transit: float = float(load("res://scripts/collapse_policy.gd").clock_config(
+        rs.config.get("collapse", {})).get("transit_seconds", 4.0))
+    for depth in depths:
+        var lefts: Array[float] = []
+        var starts: Array[float] = []
+        var collapsed := 0
+        var died := 0
+        var graces := 0
+        var peaks := 0.0
+        var earned := 0.0
+        for seed_value in range(1, seeds + 1):
+            game.start_run(seed_value * 977)
+            if depth > 1:
+                game._start_floor(depth)
+            starts.append(rs.clock)
+            var route: Array = rs.floor["mandatory_route"]
+            var outcome := "exit"
+            for index in range(1, route.size()):
+                var next_id: int = int(route[index])
+                # Walking to the next door costs transit seconds in this room.
+                _advance_clock(transit)
+                if rs.outcome != "running":
+                    outcome = rs.outcome
+                    break
+                var direction := ""
+                var here: Dictionary = rs.floor["rooms"][rs.current_room_id]
+                for side in here["neighbors"]:
+                    if int(here["neighbors"][side]) == next_id:
+                        direction = side
+                if direction == "":
+                    outcome = "stuck"  # the room hit --cap, so its doors stayed shut
+                    break
+                if String(rs.floor["rooms"][next_id]["kind"]) == "exit":
+                    lefts.append(rs.clock)
+                    game._enter_neighbor(direction)
+                    break
+                game._enter_neighbor(direction)
+                var state: Dictionary = rs.current_room()
+                if Array(state.get("enemies", [])).is_empty() and Array(state.get("waves", [])).is_empty() \
+                        and Array(state.get("incoming", [])).is_empty():
+                    continue
+                if not bool(state.get("armed", true)):
+                    game.waves.arm_room()
+                _fight(state)
+                if rs.outcome != "running":
+                    outcome = rs.outcome
+                    break
+                if String(rs.floor["rooms"][next_id]["kind"]) == "boss":
+                    rs.boss_defeated = true
+            if OS.get_environment("PACE_DEBUG") != "":
+                print("  seed %d: %s, clock %.1f, grace %d, room times %s" % [seed_value * 977, outcome,
+                    rs.clock, int(rs.grace.get("count", 0)), _room_times])
+            _room_times = []
+            if outcome == "collapsed":
+                collapsed += 1
+                lefts.append(0.0)
+            elif outcome == "defeated":
+                # The HP top-up runs once per frame, so a burst bigger than
+                # max HP can still kill the bot; such floors are left out of
+                # the clock numbers and counted on their own.
+                died += 1
+            if int(rs.grace.get("count", 0)) > 0:
+                graces += 1
+            peaks += float(rs.show.get("floor", {}).get("peak_tier", 0))
+            earned += float(rs.telemetry.get("time_earned", 0.0))
+        var total := 0.0
+        var lowest := INF
+        for left in lefts:
+            total += left
+            lowest = minf(lowest, left)
+        var count: int = maxi(1, lefts.size())
+        print("depth %d: start %.0f s, clock left at exit mean %.1f s, min %.1f s, %d/%d collapsed, %d died, %d graces, peak tier %.1f, earned %.1f s" % [
+            depth, starts[0], total / float(count), lowest, collapsed, seeds, died, graces,
+            peaks / float(seeds), earned / float(seeds)])
+
+
+## Runs `seconds` of clock-only frames (the walk to a door).
+func _advance_clock(seconds: float) -> void:
+    var left: float = seconds
+    while left > 0.0 and rs.outcome == "running":
+        game.clock.update(FRAME)
+        game.show_director.update(FRAME)
+        game.combat.update_hazards(FRAME)
+        left -= FRAME
+
+
+## Fights the current room with the clock and the show running until it is
+## clear, the run ends or `cap` seconds pass.
+func _fight(state: Dictionary) -> void:
+    cleared = false
+    Input.action_press("fire")
+    var seconds := 0.0
+    while not cleared and seconds < cap and rs.outcome == "running":
+        rs.hp = rs.max_hp
+        var step: float = game.combat.advance_feedback(FRAME)
+        if step <= 0.0:
+            continue
+        seconds += step
+        _bot(step, state)
+        game.show_director.update(step)
+        game.clock.update(step)
+    _room_times.append(snappedf(seconds, 0.1))
+    Input.action_release("fire")
+    Input.action_release("melee")
 
 
 ## Plays room `id` with the bot until it is cleared (or `cap` s pass).
@@ -172,10 +311,15 @@ func _bot(step: float, state: Dictionary) -> void:
             threat = foe["pos"]
     player.tick_timers(step)
     var axis := Vector2.ZERO
+    # --passive: shoot in short bursts only (0.8 s of every 2.4 s).
+    _burst = fmod(_burst + step, 2.4)
+    var holding: bool = passive and _burst > 0.8
+    if holding:
+        Input.action_release("fire")
     if threat != Vector2.INF and human:
         axis = (at - threat).normalized().orthogonal()
         Input.action_release("fire")
-    else:
+    elif not holding:
         Input.action_press("fire")
     if nearest != Vector2.INF and axis == Vector2.ZERO:
         var gap: float = at.distance_to(nearest)
@@ -187,11 +331,11 @@ func _bot(step: float, state: Dictionary) -> void:
             var path: Array = Contents.find_path(blocked, Contents.cell_of(at), Contents.cell_of(nearest))
             if path.size() > 1:
                 axis = (Contents.cell_center(path[1]) - at).normalized()
-        elif gap < 70.0:
+        elif gap < (180.0 if passive else 70.0):
             axis = (at - nearest).normalized()
-        elif gap > 150.0:
+        elif gap > (260.0 if passive else 150.0):
             axis = (nearest - at).normalized()
-        if gap < 36.0:
+        if gap < 36.0 and not holding:
             Input.action_press("melee")
         else:
             Input.action_release("melee")

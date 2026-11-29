@@ -149,43 +149,40 @@ func _test_twin_shot() -> void:
 
 
 func _test_boss_phases() -> void:
+    # PR 7: scripted thresholds (bosses.json): brute 60 % / 30 %, warden 65 % / 30 %.
     var brute: Dictionary = _spawn("armored_brute", Enemies.MID, 1, "", "boss_test")
     _arena([brute], Vector2(40, 40))
     game.combat.projectiles.append({"pos": Vector2(50, 50), "velocity": Vector2.ZERO, "ttl": 5.0,
         "owner": "enemy", "die": 4, "bonus": 0, "attack_bonus": 0, "source": "test"})
-    # PR 4 HP: the brute has 110 HP at band I (was 42).
-    check(game.combat.apply_damage(brute, 55) == 55 and int(brute["phase"]) == 0,
-        "brute stays in phase 1 at exactly 50 %")
+    check(game.combat.apply_damage(brute, 260) == 260 and int(brute["phase"]) == 0,
+        "brute stays in phase 1 at exactly 60 %")
     game.combat.apply_damage(brute, 1)
-    check(int(brute["phase"]) == 1, "brute enters phase 2 below 50 %")
+    check(int(brute["phase"]) == 1, "brute enters phase 2 below 60 %")
     check(float(brute["invulnerable"]) > 0.0 and game.combat.projectiles.is_empty(),
         "phase change roars and clears hostile projectiles")
-    check(messages.back().contains("charging"), "phase announcement: %s" % messages.back())
-    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 54, "roar is invulnerable")
-    check(Enemies.active_attack_ids(brute, game.catalogue["enemies"]["armored_brute"])[0]
-        == "shoulder_charge", "phase 2 adds the shoulder charge")
+    check(messages.back().contains("redecorating"), "phase announcement: %s" % messages.back())
+    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 389, "roar is invulnerable")
+    check(String(brute["boss_state"]["mode"]) == "roar", "the boss roars")
     var warden: Dictionary = _spawn("sump_warden", Enemies.MID, 2, "", "warden_test")
     _arena([warden], Vector2(40, 40))
-    # PR 4 HP: the warden has 220 HP at band II (was 90).
-    game.combat.apply_damage(warden, 88)
-    check(int(warden["phase"]) == 0, "warden phase 1 at 60 %")
+    game.combat.apply_damage(warden, 252)
+    check(int(warden["phase"]) == 0, "warden phase 1 at 65 %")
     game.combat.apply_damage(warden, 1)
-    check(int(warden["phase"]) == 1, "warden phase 2 below 60 %")
+    check(int(warden["phase"]) == 1, "warden phase 2 below 65 %")
     warden["invulnerable"] = 0.0
-    game.combat.apply_damage(warden, 77)
-    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 54, "warden phase 3 below 25 %")
+    game.combat.apply_damage(warden, 252)
+    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 215, "warden phase 3 below 30 %")
 
 
 func _test_elites() -> void:
-    var guard: Dictionary = _spawn("rat_scavenger", Vector2(300, 300), 3, "bulwark")
+    # PR 7: a ward pool (support casts) still absorbs damage first.
+    var guard: Dictionary = _spawn("rat_scavenger", Vector2(300, 300), 3, "overclocked")
     _arena([guard], Vector2(40, 40))
+    guard["ward"] = 3
+    guard["ward_time"] = 4.0
     var hp: int = int(guard["hp"])
-    check(game.combat.apply_damage(guard, 5) == 0 and int(guard["hp"]) == hp and int(guard["shield"]) == 3,
-        "bulwark shield absorbs damage first")
-    game.combat.apply_damage(guard, 5)
-    check(int(guard["hp"]) == hp - 2 and int(guard["shield"]) == 0, "overflow reaches HP")
-    _simulate(4.2)
-    check(int(guard["shield"]) == 8, "bulwark shield regenerates after 4 s without damage")
+    check(game.combat.apply_damage(guard, 3, {"direction": Vector2.RIGHT}) == 0 and int(guard["hp"]) == hp
+        and int(guard["ward"]) == 0, "a ward absorbs damage first")
     var bomb: Dictionary = _spawn("rat_scavenger", Vector2(300, 300), 3, "volatile")
     _arena([bomb], Vector2(40, 40))
     game.combat.apply_damage(bomb, 999)
@@ -288,8 +285,8 @@ func _test_support_and_knockback() -> void:
 
 
 func _test_boss_defeated() -> void:
-    for boss_id in ["armored_brute", "sump_warden"]:
-        var boss: Dictionary = _spawn(boss_id, Enemies.MID, 2 if boss_id == "sump_warden" else 1)
+    for boss_id in ["armored_brute", "sump_warden", "grand_marquee"]:
+        var boss: Dictionary = _spawn(boss_id, Enemies.MID, {"armored_brute": 1, "sump_warden": 2}.get(boss_id, 3))
         _arena([boss], Vector2(40, 40))
         rs.boss_defeated = false
         game.combat.apply_damage(boss, 9999)

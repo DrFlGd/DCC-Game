@@ -323,17 +323,55 @@ It runs, failing fast with a summary: the import step, `tests/scripts_parse_test
 | `combat_feel_test.gd` | Wave 2D: dodge distance, timing and i-frames, stamina cost/delay/regen and the two-chain rule, dodge refusals, knockback (resist, walls, interrupts, boss cap, crawler), hit-stop freeze and budget, damage numbers and the setting, movement penalties, door lock timing/kinds/grace/clear, locked-door dodge, 15 s failsafe |
 | `companion_test.gd` | Wave 3E: `companions.json` validation, flag off (no node, no enemy keys, `RunState.rng` untouched), spawn beside the crawler, follow / leash / stuck teleports, target selection and the crawler's mark, bites on cooldown through `apply_damage` (source `companion`), XP and credits but no `on_kill`, the retarget rule, strikes and bullets on the companion, downed / channel / auto / floor-start revive, room-entry teleport, stay command, F8, per-seed determinism |
 | `achievements_test.gd` | Achievements on scripted event sequences (never twice), profile save/load and corrupt-file recovery, telemetry report keys and 50-file retention |
-| `release_test.gd` | Wave 3D: `version.json` keys and agreement with `config/version`, project name and 128×128 icon, `export_presets.cfg` (Linux / Windows presets: embedded PCK, x86_64, no console wrapper, paths under `../builds/`; unsigned macOS), the title screen's bottom-right `v<version> · <commit>` label |
+| `release_test.gd` | Wave 3D: `version.json` keys and agreement with `config/version`, project name and 128×128 icon, `export_presets.cfg` (Linux / Windows presets: embedded PCK, x86_64, no console wrapper, paths under `../builds/`; unsigned macOS; the Web preset single-threaded, no COOP/COEP, no PWA, adaptive canvas, exported by `web-preview.yml`), the title screen's bottom-right `v<version> · <commit>` label |
 
 ## Builds and versions
 
 Wave 3D. Usage, the release workflow and how to cut a tag are in the [root README](../README.md#run-test-and-build); the details:
 
-- **Presets** ([`export_presets.cfg`](export_presets.cfg)): `Linux x86_64` → `../builds/linux/dcc-game`, `Windows x86_64` → `../builds/windows/dcc-game.exe` (both embed the PCK, no console wrapper; Windows resources are set by Godot's built-in PE editing, no rcedit) and `macOS` → `../builds/macos/dcc-game.zip` (universal, `codesign/codesign=0`, unsigned; users must allow it in Gatekeeper). All presets exclude `tests/*` and include `*.json`. `builds/` is git-ignored; create the folder before exporting. The universal macOS export needs `rendering/textures/vram_compression/import_etc2_astc=true`, which is set in `project.godot` (no 2D texture here uses VRAM compression, so nothing re-imports).
-- **Templates:** Godot 4.7.2 export templates (`linux_release.x86_64`, `windows_release_x86_64.exe`, `macos.zip`) in `~/.local/share/godot/export_templates/4.7.2.stable/` (or `$XDG_DATA_HOME/godot/...`). CI installs them through `chickensoft-games/setup-godot` (`include-templates: true`), falling back to the official `.tpz`.
+- **Presets** ([`export_presets.cfg`](export_presets.cfg)): `Linux x86_64` → `../builds/linux/dcc-game`, `Windows x86_64` → `../builds/windows/dcc-game.exe` (both embed the PCK, no console wrapper; Windows resources are set by Godot's built-in PE editing, no rcedit) and `macOS` → `../builds/macos/dcc-game.zip` (universal, `codesign/codesign=0`, unsigned; users must allow it in Gatekeeper). `Web` → `../builds/web/index.html` (plus `index.js`, `index.wasm`, `index.pck` and icons beside it; see [Browser build](#browser-build)). All presets exclude `tests/*` and include `*.json`. `builds/` is git-ignored; create the folder before exporting. The universal macOS export needs `rendering/textures/vram_compression/import_etc2_astc=true`, which is set in `project.godot` (no 2D texture here uses VRAM compression, so nothing re-imports).
+- **Templates:** Godot 4.7.2 export templates (`linux_release.x86_64`, `windows_release_x86_64.exe`, `macos.zip`, and `web_nothreads_release.zip` for the browser) in `~/.local/share/godot/export_templates/4.7.2.stable/` (or `$XDG_DATA_HOME/godot/...`). CI installs them through `chickensoft-games/setup-godot` (`include-templates: true`), falling back to the official `.tpz`.
 - **Version:** `application/config/version` in `project.godot` (semver) is the single source. [`version.json`](version.json) holds `{version, commit, built_at}`; the committed file says `commit: "dev"`. [`tools/stamp_version.py`](../tools/stamp_version.py) rewrites it from `config/version` and `git rev-parse --short=7 HEAD` (`--commit`, `--built-at` override; `--reset` restores the committed default). [`scripts/core/version_info.gd`](scripts/core/version_info.gd) reads both (`VersionInfo.info()`, `label_text()`), and the title screen shows the label bottom-right.
 - **Icon:** `config/icon` is [`assets/ui/icon.png`](assets/ui/icon.png), a 128×128 placeholder from [`tools/gen_icon.py`](../tools/gen_icon.py).
-- **Screenshots:** [`tools/screenshot.gd`](../tools/screenshot.gd) captures the README screenshots at 1× from the live game: `xvfb-run -a godot --path game --rendering-driver opengl3 --script ../tools/screenshot.gd -- [--seed N] [--out DIR]` (default `docs/art/screenshots/`). It needs a display with OpenGL; it does not run under `--headless`.
+- **Screenshots:** see [Capture screenshots](#capture-screenshots). The README set is `tools/capture.sh --set readme --out docs/art/screenshots`.
+
+### Browser build
+
+The **Web** preset is single-threaded (`variant/thread_support=false`): it needs no `SharedArrayBuffer` and no COOP/COEP headers, so any static host works, GitHub Pages included. The canvas follows the browser window (`html/canvas_resize_policy=2`, Adaptive), the renderer is Compatibility (WebGL 2), and there is no PWA. Export it locally (with the 4.7.2 web templates installed) and serve the folder with any static server:
+
+```sh
+mkdir -p builds/web
+godot --headless --path game --export-release "Web" ../builds/web/index.html
+python3 -m http.server -d builds/web 8060    # then open http://127.0.0.1:8060/
+```
+
+Browser-only behaviour is guarded with `OS.has_feature("web")`: the title screen has no **Quit** button (closing the tab quits), the settings page and pause menu hide the window-resolution controls, and `Settings.apply_window()` never resizes or moves the window (a saved fullscreen setting is still requested; the browser may refuse it outside a click). `user://` (settings, profile, telemetry) lives in the browser's IndexedDB. Audio starts after the first click or key press, as browsers require. Text uses Godot's built-in font only (the browser has no system font fallback), so UI strings should stay within its glyphs: `→` showed as a box and became `->`.
+
+**Previews.** [`.github/workflows/web-preview.yml`](../.github/workflows/web-preview.yml) exports the preset on every push to `main` and every pull request and deploys it to the `gh-pages` branch: `main` at https://drflgd.github.io/dcc-game/ and pull request *N* at https://drflgd.github.io/dcc-game/pr-N/. It posts (and then updates) one comment on the pull request with the link, boots the page in headless Chromium and uploads those screenshots as the `web-shots` artifact, and removes `pr-N/` when the pull request closes. Pull requests from forks are built but not deployed. **One-time setup (a repository admin, in the browser):** Settings → Pages → Build and deployment → Source **Deploy from a branch**, branch **gh-pages**, folder **/ (root)**. The branch appears after the first deploy.
+
+## Capture screenshots
+
+[`tools/capture.sh`](../tools/capture.sh) takes 1× (960×540) screenshots of key moments of one seed from the real game, so a pull request can show before/after shots. It runs Godot under Xvfb with the OpenGL renderer (Mesa's llvmpipe is enough; no GPU) and drives [`tools/screenshot.gd`](../tools/screenshot.gd).
+
+```sh
+tools/capture.sh                                  # seed 5150 -> captures/seed-5150/
+tools/capture.sh --seed 424242 --out /tmp/before  # any seed, any folder
+tools/capture.sh --clip-frames 90                 # also clip/frame-*.png and combat.mp4 (ffmpeg)
+tools/capture.sh --web                            # also web-01..04 from builds/web in headless Chromium
+tools/capture.sh --set readme --out docs/art/screenshots   # regenerate the README screenshots
+```
+
+| File | Moment |
+| --- | --- |
+| `01-title.png` | Title screen |
+| `02-first-room.png` | The start room of floor 1, half a second after `start_run(seed)` |
+| `03-combat.png` | The first normal room next to the start room, 50 frames after entering, auto-aiming at the nearest enemy and firing |
+| `04-pause.png` | The pause menu, opened with the real `pause` action |
+| `05-level-up.png` | The level-up overlay, opened with the `debug_level_up` (F9) action |
+| `clip/`, `combat.mp4` | With `--clip-frames N`: N frames of that fight from the door (every second frame), and an MP4 at 30 fps when `ffmpeg` is installed |
+| `web-01-title.png` … `web-04-level-up.png`, `web-console.log` | With `--web`: the browser build booted in headless Chromium, a seeded run typed on the title screen, Esc, F9; the engine's console output |
+
+Requirements: Godot 4.7.2 on `PATH` (or `GODOT=...`), `xvfb-run` (package `xvfb`) unless a `DISPLAY` is set; for `--web`, Node with Playwright's Chromium and an exported `builds/web/`. `captures/` is git-ignored. Each capture uses a fresh temporary `user://` (through `XDG_DATA_HOME`), so saved settings, the profile and old telemetry do not leak into the shots. The crawler's HP is topped up during the fight so a shot never lands on the death screen; nothing else is staged. The same seed gives the same rooms, enemies and menus, but the shots are not pixel-identical between runs (frame timing and announcer lines vary), so compare them by eye. The script fails (exit 1) when the game logs `SCRIPT ERROR` or a file cannot be written. [`tools/web_capture.js`](../tools/web_capture.js) also runs on its own against any deployed build: `node tools/web_capture.js --url https://drflgd.github.io/dcc-game/pr-N/ --out DIR`.
 
 **Writing tests that touch autoloads.** In `--script` mode (Godot 4.7.2) the `Events` and `RunState` autoload nodes already exist under `/root` when `_initialize()` runs (their `_ready()` runs a frame later), but their global identifiers are **not** visible to the test script or anything it `preload`s, because those compile before autoloads are registered. A compile error there makes Godot hang instead of exiting. So: fetch autoloads with `get_root().get_node("RunState")`, and `load()` game scripts or `res://scenes/Main.tscn` at runtime instead of `preload`ing them. Pure-logic modules that never mention an autoload can still be preloaded.
 
@@ -344,7 +382,7 @@ The runtime is event-driven. Two autoloads hold shared state and messaging; `Gam
 ```text
 game/
 ├── project.godot               # name, config/version, icon, autoloads (Events, RunState), audio bus layout, Input Map
-├── export_presets.cfg          # Linux / Windows / macOS export presets (Wave 3D)
+├── export_presets.cfg          # Linux / Windows / macOS (Wave 3D) and Web export presets
 ├── version.json                # build stamp {version, commit, built_at}; "dev" when unstamped
 ├── default_bus_layout.tres     # Master -> Music, SFX, Ambient, UI
 ├── README.md
@@ -437,5 +475,7 @@ This is a **vertical slice**, not a finished game. It supports a six-floor desce
 - If an edited JSON file is invalid, the game reports an error and exits; use the headless smoke-test command after making rule changes.
 - If the import step or a test crashes with exit code 139 after pulling new audio, delete `game/.godot` (or run `tests/run_all.sh --clean`).
 - An export that fails with "The given export path doesn't exist" needs its `builds/<platform>/` folder created first.
+- A browser build that stays on the loading bar: open the browser console. Opening `index.html` from disk (`file://`) does not work; serve the folder over HTTP. The Web preset needs no special headers.
+- A PR comment links a preview that returns 404: GitHub Pages is not enabled yet (see [Browser build](#browser-build)), or Pages is still publishing; wait a minute and hard-refresh.
 
 **Asset distribution note:** The sampler README does not include an explicit redistribution license. Before publicly distributing builds or source asset files, confirm the permissions associated with the supplied pack.

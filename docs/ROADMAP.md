@@ -1,7 +1,7 @@
 # DCC Game — Roadmap
 
 **Status:** Playable vertical slice (Waves 1–3 of the [full-game plan](plans/2026-10-25-full-game-plan.md) merged); next is balance and playtesting  
-**Last updated:** 2026-10-26  
+**Last updated:** 2026-11-29  
 **Owner:** Project team  
 **Scope:** An original top-down roguelite built on the "the dungeon is a game show" premise, made in Godot 4.7.2 + GDScript for desktop PC.
 
@@ -24,7 +24,7 @@ Build a **top-down, single-player roguelite dungeon crawler** that has the room-
 
 | ID | Decision | Status |
 | --- | --- | --- |
-| D-01 | Engine and platform | **Accepted and implemented** ([ADR-001](decisions/ADR-001-engine-and-platform.md)): Godot 4.7.2 stable, GDScript, desktop PC first. There are export presets for Linux, Windows and unsigned macOS (Wave 3D). |
+| D-01 | Engine and platform | **Accepted and implemented** ([ADR-001](decisions/ADR-001-engine-and-platform.md)): Godot 4.7.2 stable, GDScript, desktop PC first. There are export presets for Linux, Windows and unsigned macOS (Wave 3D). **Browser build (2026-11-29):** a single-threaded Web preset, published to GitHub Pages for `main` (site root) and every pull request (`/pr-<number>/`) by `web-preview.yml` ([ADR-001 update](decisions/ADR-001-engine-and-platform.md#update--2026-11-29-browser-build)). |
 | D-02 | Aiming and input | **Implemented (Wave 3C)** ([COMBAT_AND_RPG §2](design/COMBAT_AND_RPG.md#2-input--d-02)): mouse or right-stick aim, chosen by the last-used device, with 8° gamepad aim assist. Controls are remappable, and there are text scale, high-contrast, reduced-flash and patterned-telegraph options. |
 | D-03 | What the collapse clock charges for | **Implemented (Wave 2E)** ([COLLAPSE_SYSTEM §3](design/COLLAPSE_SYSTEM.md#3-tick-unit-and-triggers--d-03)): a room costs ticks on first entry and nothing on revisits. Room kinds can override this, events can grant or drain ticks, and a door is never refused. |
 | D-04 | Clock unit and starting budget | **Implemented (Waves 2A, 2E)** ([COLLAPSE_SYSTEM §4](design/COLLAPSE_SYSTEM.md#4-starting-budget-and-depth-scaling)): integer ticks. Budget = cheapest mandatory route + max(8, ⌈0.45 × rooms⌉), which gives 26 / 30 / 36 / 40 / 46 / 50 on floors 1–6. |
@@ -39,7 +39,7 @@ Build a **top-down, single-player roguelite dungeon crawler** that has the room-
 | D-13 | Tile size | **Accepted and implemented**: 16×16 native tiles. The crypt's missing corners, south wall and door states were generated in Wave 3B ([BIOMES §0](design/BIOMES_AND_TILESETS.md#0-implementation-status-wave-3b)). |
 | D-14 | Melee rules | **Implemented (Waves 2B, 2D)** ([COMBAT_AND_RPG §4](design/COMBAT_AND_RPG.md#4-melee--d-14)): arc, thrust and spin patterns per weapon, with wind-up, active and recovery frames, multi-target hits and knockback. Playtest pending. |
 | D-15 | Biome catalogue and tilesets | **Implemented (Wave 3B)** ([BIOMES §0](design/BIOMES_AND_TILESETS.md#0-implementation-status-wave-3b)): six biomes catalogued and assigned by depth. Stone crypt, fungal cavern and guild interior have art and hazards; the other three use a tinted fallback. |
-| D-16 | Room geometry vs screen scaling | **Accepted and implemented**: every room is 24×24 tiles (384×384 px). Changing the window size only changes the render scale. |
+| D-16 | Room geometry vs screen scaling | **Accepted, pending PR 2** ([gameplay rework](plans/2026-11-29-gameplay-rework-plan.md)): rooms become 36×20 tiles (34×18 walkable) at 16 px on a 640×360 internal resolution with `viewport` stretch and integer scaling. *Until PR 2 lands:* every room is 24×24 tiles (384×384 px) and changing the window size only changes the render scale. |
 | D-17 | Enemies, AI and navigation in data | **Implemented (Wave 2C)** ([ENEMY_TIERS §0](design/ENEMY_TIERS.md#0-implementation-status-wave-2c), [ENCOUNTER_RULES §0](design/ENCOUNTER_RULES.md#0-implementation-status-wave-2c)): schema v2 with 12 enemies, two elite modifiers, two phased bosses, depth budgets and per-band guardrails. |
 | D-18 | Six-stat d20 RPG | **Implemented (Waves 1A, 2F)** ([COMBAT_AND_RPG §11](design/COMBAT_AND_RPG.md#11-rpg-progression-and-skills)): six abilities, AC, proficiency, XP and levels, and an 8-skill tree. **Open:** classes, saving throws, spells. |
 | D-19 | Level-up and pause UI | **Implemented (Waves 1A, 2A, 3C)**: level-up allocation, a pause menu with stats, inventory, skills and achievements pages, settings, resolution presets, and full gamepad navigation. |
@@ -64,10 +64,12 @@ The game can be played from the title screen to a win on floor 6. The run ends i
 | **Audio** | 38 generated WAVs (effects, ambience, music); four buses with volume settings; state-driven crossfades. | [Audio](../game/README.md#audio) |
 | **Input and accessibility** | Switches between keyboard and gamepad by the last-used device; gamepad aim assist and reticle; remappable controls; text scale, high contrast, reduced flash, patterned telegraphs. | [Input and accessibility](../game/README.md#input-and-accessibility) |
 | **Companion** | The Scrap Hound prototype behind a flag: follows, targets, bites, can be downed and revived, and can be told to stay. | [Companion](../game/README.md#companion-prototype) |
-| **Release pipeline** | Export presets for Linux, Windows and macOS; a version stamp shown on the title screen; a tag-driven export workflow that creates draft releases; CI with a clean import. | [Run tests](../game/README.md#run-tests), [root README](../README.md#run-test-and-build) |
+| **Release pipeline** | Export presets for Linux, Windows, macOS and the browser; a version stamp shown on the title screen; a tag-driven export workflow that creates draft releases; browser builds on GitHub Pages for `main` and every PR; CI with a clean import; a screenshot harness for PRs. | [Run tests](../game/README.md#run-tests), [root README](../README.md#run-test-and-build) |
 | **Tests** | `run_all.sh` runs the import, a compile check, 23 headless suites and a scene launch. Seed 424242 is pinned by the determinism fixtures. | [Run tests](../game/README.md#run-tests) |
 
 ## 4. Next milestones
+
+**Gameplay rework (2026-11-29).** The owner approved an eight-PR rework that comes before the list below: [plan](plans/2026-11-29-gameplay-rework-plan.md). In order: (1) browser build and capture harness, (2) 640×360 playfield with 36×20-tile rooms, (3) combat feel, (4) room structure, (5) the show layer (real-time clock, ratings, sponsors), (6) build overhaul, (7) bosses and elites, (8) balance and the v0.2.0 release. PR 1 adds the Web preset, the [`web-preview.yml`](../.github/workflows/web-preview.yml) GitHub Pages deploy (`/` for `main`, `/pr-<number>/` per pull request) and the screenshot harness (`tools/capture.sh`, see [Capture screenshots](../game/README.md#capture-screenshots)); every later PR attaches before/after shots and links its browser build. Several items below (balance, content, bosses) are folded into that plan.
 
 In rough priority order. Each item should become one or more pull requests with tests, like the waves in the [plan](plans/2026-10-25-full-game-plan.md).
 
@@ -89,7 +91,7 @@ In rough priority order. Each item should become one or more pull requests with 
 | **Balance has never been playtested.** The clock may be trivial or punishing, and fights too long or too short. | Milestone 1: telemetry-driven tuning and a short playtest checklist per change. |
 | Big floors may get repetitive. | Track decision density and seconds per room in telemetry; add room features and events per biome. |
 | The collapse clock may make seeds unwinnable or discourage exploring. | The feasibility re-roll and route sweep are tested; keep watching skip rates and collapse rates in telemetry. |
-| **Asset rights.** The crypt sampler tiles have no explicit licence. | Keep releases as drafts; switch to `tileset_16x16_original.png` or licensed art before any public build. |
+| **Asset rights.** The crypt sampler tiles have no explicit licence. | Keep releases as drafts; switch to `tileset_16x16_original.png` or licensed art before any public build. Note that the GitHub Pages browser build (2026-11-29) is publicly reachable, like the now-public repository. |
 | **IP and distribution (D-12)** are undecided. | All game-facing expression is original; get an owner decision and review before publishing. |
 | CI has never run on GitHub since the billing block. | Local `run_all.sh --clean` and local exports are the gate until Actions is restored. |
 | Content becomes hard to tune as it grows. | Shared JSON schemas, validators in tests, and deterministic seeds. |

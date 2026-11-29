@@ -123,6 +123,7 @@ func _ready() -> void:
     Events.run_ended.connect(_on_run_ended)
     Events.achievement_unlocked.connect(_on_achievement_unlocked)
     Events.announcement_requested.connect(_on_announcement_requested)
+    Events.critical_hit.connect(_on_critical_hit)
     for signal_name in OPTIONAL_SIGNALS:
         _connect_optional(signal_name)
     Events.settings_changed.connect(func(_values): apply_accessibility())
@@ -244,6 +245,12 @@ func _on_enemy_killed(definition_id: String, xp: int, _position: Vector2) -> voi
         announce(streak_key, context)
     else:
         announce("enemy_killed." + definition_id, context)
+
+
+## PR 3: a critical hit by the crawler. Low priority with long per-line
+## cooldowns in the data, so crits colour the feed without flooding it.
+func _on_critical_hit(definition_id: String, amount: int, _killed: bool) -> void:
+    announce("critical_hit", {"enemy": enemy_name(definition_id), "damage": amount})
 
 
 func _on_player_damaged(amount: int, source: String) -> void:

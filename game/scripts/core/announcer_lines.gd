@@ -22,8 +22,8 @@ const FIXED_TRIGGERS := ["run_started", "floor_started", "first_blood", "level_u
     "player_damaged_big", "boss_room_entered", "boss_defeated", "floor_cleared", "ticks_low",
     "grace_started", "grace_stabilised", "run_ended.defeated", "run_ended.collapsed",
     "run_ended.victory", "run_ended.abandoned", "idle", "chest_opened", "shrine_used",
-    "guild_rested", "achievement_unlocked", "hazard_spawned", "room_cleared"]
-const OPTIONAL_TRIGGERS := ["run_ended.abandoned", "hazard_spawned"]
+    "guild_rested", "achievement_unlocked", "hazard_spawned", "room_cleared", "critical_hit"]
+const OPTIONAL_TRIGGERS := ["run_ended.abandoned", "hazard_spawned", "critical_hit"]
 ## Triggers that fire often enough to need at least COMMON_MINIMUM variants.
 ## Every other required trigger needs REQUIRED_MINIMUM.
 const COMMON_TRIGGERS := ["run_started", "floor_started", "room_entered.normal", "first_blood",
@@ -41,7 +41,7 @@ const TRIGGER_PLACEHOLDERS := {
     "first_blood": ["enemy"], "enemy_killed": ["enemy"], "boss_defeated": ["enemy"],
     "player_damaged_big": ["enemy", "damage"], "run_ended.defeated": ["enemy"],
     "kill_streak": ["streak"], "achievement_unlocked": ["achievement", "quip"],
-    "idle": ["idle"]
+    "idle": ["idle"], "critical_hit": ["enemy", "damage"]
 }
 const LINE_KEYS := ["text", "weight", "priority", "cooldown_seconds", "once_per_run", "category"]
 const MAX_SEGMENTS := 2

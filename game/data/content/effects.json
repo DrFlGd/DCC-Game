@@ -25,6 +25,7 @@
     "knockback",
     "range",
     "crit_threshold",
+    "crit_range",
     "dodge_cooldown",
     "damage_taken_mult",
     "heal_mult",

@@ -615,9 +615,12 @@ func _draw_prompt(view: Vector2) -> void:
     _text(text, at, 9, Color("#fff1a7"))
 
 
-## Top-right minimap: the visited rooms (and the exit once known) around the
-## current room, which sits in the middle, at a fixed MAP_UNIT per grid step
-## in the room's 36:20 proportions; links between visited rooms as lines.
+## Top-right minimap: the rooms around the current room, which sits in the
+## middle, at a fixed MAP_UNIT per grid step in the room's 36:20 proportions.
+## Visited rooms are filled in their kind colour (current room white), rooms
+## next to a visited room are outlines (in their kind colour when the floor map
+## reveals it: boss, exit, guild hall), the exit is always shown, and lines
+## mark the doors of visited rooms (PROCEDURAL_GENERATION §7).
 func _draw_minimap(view: Vector2) -> void:
     var floor_data: Dictionary = RunState.floor
     var map_origin := Vector2(view.x - MAP_SIZE.x - 2.0, 2.0)
@@ -627,8 +630,12 @@ func _draw_minimap(view: Vector2) -> void:
     var here: Vector2i = rooms[RunState.current_room_id]["grid"]
     var centre: Vector2 = (box.get_center() - MAP_UNIT * 0.5).floor()
     var inner: Rect2 = box.grow(-2.0)
-    var known := func(id: int) -> bool:
-        return RunState.visited.has(id) or id == int(floor_data["exit_id"])
+    var exit_id: int = int(floor_data["exit_id"])
+    var scouted: Dictionary = {}
+    for id in RunState.visited.keys():
+        for neighbor in rooms[int(id)]["neighbors"].values():
+            if not RunState.visited.has(int(neighbor)):
+                scouted[int(neighbor)] = true
     for room in rooms:
         var id: int = int(room["id"])
         if not RunState.visited.has(id):
@@ -636,23 +643,30 @@ func _draw_minimap(view: Vector2) -> void:
         var from: Vector2 = centre + Vector2(Vector2i(room["grid"]) - here) * MAP_UNIT + MAP_UNIT * 0.5
         for neighbor in room["neighbors"].values():
             var other: int = int(neighbor)
-            if known.call(other) and (other > id or not RunState.visited.has(other)):
+            if other > id or not RunState.visited.has(other):
                 var to: Vector2 = centre + Vector2(Vector2i(rooms[other]["grid"]) - here) \
                     * MAP_UNIT + MAP_UNIT * 0.5
                 if inner.has_point(from) and inner.has_point(to):
                     canvas.draw_line(from.floor(), to.floor(), Color("#4a5869"), 1.0)
     for room in rooms:
         var id: int = int(room["id"])
-        if not known.call(id):
+        var visited: bool = RunState.visited.has(id)
+        if not visited and not scouted.has(id) and id != exit_id:
             continue
         var at: Vector2 = centre + Vector2(Vector2i(room["grid"]) - here) * MAP_UNIT
         var rect: Rect2 = Rect2(at + Vector2(1, 1), MAP_UNIT - Vector2(2, 2)).intersection(inner)
         if rect.size.x <= 0.0 or rect.size.y <= 0.0:
             continue
-        var color: Color = FloorMap.KIND_COLORS.get(String(room["kind"]), Color("#788b9d"))
+        var kind: String = String(room["kind"])
+        var color: Color = FloorMap.KIND_COLORS.get(kind, Color("#788b9d"))
         if id == RunState.current_room_id:
             color = Color.WHITE
-        canvas.draw_rect(rect, color)
+        if visited or id == exit_id:
+            canvas.draw_rect(rect, color)
+        else:
+            var revealed: bool = FloorMap.REVEALED_WHEN_SCOUTED.has(kind)
+            canvas.draw_rect(Rect2(rect.position + Vector2(0.5, 0.5), rect.size - Vector2.ONE),
+                color if revealed else Color("#5d6b7b"), false, 1.0)
 
 
 ## HUD text at `font_size` x text_scale, outlined in high contrast (3C).

@@ -55,12 +55,14 @@ extends SceneTree
 ## to the impact with a `timing_sd` s error, in the direction (of 8, plus the
 ## escape direction) whose landing spot is safest and open. Stamina, the
 ## dodge cooldown and recovery are the real ones.
-##   competent  reaction 0.18 s, aim +-9 deg, retarget 0.3 s, dodge skill 0.85
-##   average    reaction 0.32 s, aim +-16 deg, retarget 0.45 s, dodge skill 0.5,
-##              avoid 0.6 (a newer player: misses more, rolls late or not at all)
+##   competent  reaction 0.2 s, aim +-9 deg, retarget 0.3 s, dodge skill 0.8,
+##              timing error 0.05 s, avoid 0.85
+##   average    reaction 0.3 s, aim +-14 deg, retarget 0.45 s, dodge skill 0.6,
+##              timing error 0.08 s, avoid 0.7 (a newer player: misses more,
+##              rolls late or not at all)
 ##   passive    the PR 5 cautious bot: hangs back at 180-260 px and only shoots
 ##              0.8 s of every 2.4 s (what the ratings call passive), reaction
-##              0.3 s, aim +-12 deg, dodge skill 0.5
+##              0.3 s, aim +-12 deg, dodge skill 0.5, avoid 0.7
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const FRAME := 1.0 / 60.0
@@ -72,12 +74,12 @@ const THREAT_SLOP := 5.0
 const LEAD := 0.09
 
 const PROFILES := {
-    "competent": {"reaction": 0.18, "aim_error": 9.0, "retarget": 0.3, "dodge_skill": 0.85,
-        "timing_sd": 0.04, "avoid": 1.0, "passive": false},
-    "average": {"reaction": 0.32, "aim_error": 16.0, "retarget": 0.45, "dodge_skill": 0.5,
-        "timing_sd": 0.09, "avoid": 0.6, "passive": false},
+    "competent": {"reaction": 0.2, "aim_error": 9.0, "retarget": 0.3, "dodge_skill": 0.8,
+        "timing_sd": 0.05, "avoid": 0.85, "passive": false},
+    "average": {"reaction": 0.3, "aim_error": 14.0, "retarget": 0.45, "dodge_skill": 0.6,
+        "timing_sd": 0.08, "avoid": 0.7, "passive": false},
     "passive": {"reaction": 0.3, "aim_error": 12.0, "retarget": 0.4, "dodge_skill": 0.5,
-        "timing_sd": 0.07, "avoid": 0.8, "passive": true},
+        "timing_sd": 0.07, "avoid": 0.7, "passive": true},
 }
 
 var seeds := 8
@@ -110,9 +112,9 @@ var _burst := 0.0
 var perks := ""
 ## Level on arrival at depth 1..6 for --perks in the room and floor modes,
 ## from PR 8 full runs (competent bot, greedy perks; BALANCE.md).
-const LEVEL_AT_DEPTH := [1, 3, 4, 5, 6, 7]
+const LEVEL_AT_DEPTH := [1, 2, 3, 4, 5, 5]
 ## The level a crawler usually has at the floor's boss (PR 8 full runs).
-const BOSS_LEVEL_AT_DEPTH := [2, 4, 5, 6, 7, 8]
+const BOSS_LEVEL_AT_DEPTH := [2, 3, 4, 5, 5, 6]
 ## Hits and damage the crawler took in the current room (--kind boss).
 var _hits := 0
 var _damage := 0
@@ -126,6 +128,11 @@ var _blind := 0.0
 var _rolls := 0
 var _topped := true
 var _last_plan := ""
+var _dbg_stacks := 0
+## Seconds since the bot last damaged an enemy: past FRUSTRATED it walks
+## through status patches to reach the last enemies (a player would too).
+var _since_hit := 0.0
+const FRUSTRATED := 3.0
 ## --run: fight seconds seen so far by room kind (the explore budget).
 var _seen_pace: Dictionary = {}
 var BossBrain
@@ -189,12 +196,18 @@ func _run() -> void:
     game = load("res://scenes/Main.tscn").instantiate()
     get_root().add_child(game)
     events.room_cleared.connect(func(_id): cleared = true)
+    events.enemy_damaged.connect(func(_id, _amount, _crit): _since_hit = 0.0)
     events.player_damaged.connect(func(amount, source):
         _hits += 1
         _damage += int(amount)
         if OS.get_environment("PACE_HITS") != "":
             print("    hit %s %d at %.2f, planned %.2f, stamina %.0f, dodging %s, blind %.2f, %s" % [source, amount, _now,
-                _dodge_at, rs.stamina, game.player.is_dodging(), _blind, _last_plan]))
+                _dodge_at, rs.stamina, game.player.is_dodging(), _blind, _last_plan])
+            if String(source).begins_with("status:") or String(source).begins_with("hazard"):
+                for entry in game.combat.hazards:
+                    print("      hz %s %s r %.0f d %.0f tel %.2f" % [entry.get("kind", ""), entry.get("source", ""),
+                        float(entry.get("radius", 0)), Vector2(entry["pos"]).distance_to(game.player.world_position),
+                        float(entry.get("telegraph_remaining", 0))]))
     # PR 7: no intro card (the bot walks straight into the fight).
     game.boss_director.intro_enabled = false
     _rng.seed = 1
@@ -423,6 +436,11 @@ func _fight(state: Dictionary, top_up: bool = true) -> float:
             game.show_director.update(step)
         game.clock.update(step)
     _room_times.append(snappedf(seconds, 0.1))
+    if OS.get_environment("PACE_ROOMS") != "":
+        print("    room %d [%s] %.1f s, hp %d/%d, clock %.0f" % [rs.current_room_id,
+            String(rs.current_room().get("kind", "")), seconds, rs.hp, rs.max_hp, rs.clock])
+    if not cleared and rs.outcome == "running":
+        _debug_capped(rs.current_room_id, state)
     Input.action_release("fire")
     Input.action_release("melee")
     return seconds
@@ -459,15 +477,27 @@ func _play(id: int) -> Dictionary:
         _bot(step, state)
     Input.action_release("fire")
     Input.action_release("melee")
-    if OS.get_environment("PACE_DEBUG") != "" and not cleared:
-        var alive: Array = []
-        for foe in state.get("enemies", []):
-            if int(foe.get("hp", 0)) > 0:
-                alive.append([foe["definition"], int(foe["hp"]), Vector2(foe["pos"]).round(), foe.get("state", ""), float(foe.get("dormant", 0.0))])
-        print("  capped room %d: alive %s, waves %d, incoming %d, crawler %s" % [id, alive,
-            Array(state.get("waves", [])).size(), Array(state.get("incoming", [])).size(), game.player.world_position.round()])
+    if not cleared:
+        _debug_capped(id, state)
     return {"seconds": seconds, "waves": int(state.get("wave_total", 0)), "hits": _hits, "damage": _damage,
         "rolls": _rolls}
+
+
+## PACE_DEBUG=1: what was left in a room that hit the time cap.
+func _debug_capped(id: int, state: Dictionary) -> void:
+    if OS.get_environment("PACE_DEBUG") == "":
+        return
+    var alive: Array = []
+    for foe in state.get("enemies", []):
+        if int(foe.get("hp", 0)) > 0:
+            alive.append([foe["definition"], int(foe["hp"]), Vector2(foe["pos"]).round(), foe.get("state", ""),
+                float(foe.get("dormant", 0.0)), foe.get("elite", ""),
+                _clear_line(game.player.world_position, foe["pos"], game.combat.blocked()),
+                Contents.find_path(game.combat.blocked(), Contents.cell_of(game.player.world_position),
+                    Contents.cell_of(foe["pos"])).size()])
+    print("  capped room %d: alive %s, waves %d, incoming %d, crawler %s, armed %s" % [id, alive,
+        Array(state.get("waves", [])).size(), Array(state.get("incoming", [])).size(),
+        game.player.world_position.round(), state.get("armed", true)])
 
 
 ## True when a shot from `from` would reach `to` without hitting an obstacle.
@@ -485,6 +515,7 @@ func _bot(step: float, state: Dictionary) -> void:
     var player = game.player
     var at: Vector2 = player.world_position
     _now += step
+    _since_hit += step
     # Human-ish: the target is re-picked every `retarget` s, not every frame.
     _retarget -= step
     if _retarget <= 0.0 or _target.is_empty() or int(_target.get("hp", 0)) <= 0:
@@ -502,6 +533,22 @@ func _bot(step: float, state: Dictionary) -> void:
         if int(foe.get("hp", 0)) > 0 and String(foe.get("state", "")) == "winding_up" \
                 and at.distance_to(foe["pos"]) < 90.0 and not foe.has("boss_state"):
             threat = foe["pos"]
+    if OS.get_environment("PACE_POISON") != "":
+        var stacks: int = int(rs.statuses.get("poisoned", {}).get("stacks", 0))
+        if stacks > _dbg_stacks:
+            var near: Array = []
+            for foe in state.get("enemies", []):
+                if int(foe.get("hp", 0)) > 0:
+                    near.append("%s %s %.0f" % [foe["definition"], foe.get("state", ""), at.distance_to(foe["pos"])])
+            var pd := INF
+            for patch in state.get("patches", []):
+                for cell in patch.get("cells", []):
+                    pd = minf(pd, at.distance_to(Contents.cell_center(cell)))
+            var hz: Array = []
+            for entry in game.combat.hazards:
+                hz.append("%s %.0f" % [entry.get("source", ""), at.distance_to(entry["pos"])])
+            print("   +poison %d at %.2f: foes %s patch %.0f hz %s" % [stacks, _now, near, pd, hz])
+        _dbg_stacks = stacks
     rs.regen_stamina(step)
     player.tick_timers(step)
     var axis := Vector2.ZERO
@@ -542,7 +589,10 @@ func _bot(step: float, state: Dictionary) -> void:
             # Far from the boss (out of its shots' reach) the approach weighs
             # more, or tracking hazards can pin the bot in a corner for good.
             var far: bool = nearest != Vector2.INF and at.distance_to(nearest) > 190.0
-            axis = (away + axis * (0.9 if far else 0.25)).normalized()
+            var pull: float = 0.9 if far else 0.25
+            if _since_hit >= FRUSTRATED:
+                pull = 2.0
+            axis = (away + axis * pull).normalized()
     if dodging:
         _plan_dodge(at, state)
     var can_act: bool = game.items.player_can_act()
@@ -822,14 +872,17 @@ func _avoid(at: Vector2, state: Dictionary) -> Vector2:
         var center: Vector2 = entry["pos"]
         var reach: float = float(entry.get("radius", 10.0)) + 9.0
         if at.distance_to(center) < reach and (int(entry.get("damage", 0)) > 0 \
-                or String(entry.get("status", "")) != ""):
+                or (String(entry.get("status", "")) != "" and _since_hit < FRUSTRATED)):
             push += (at - center).normalized() * (1.5 if at.distance_to(center) > 0.5 else 0.0) \
                 + (Vector2.RIGHT if at.distance_to(center) <= 0.5 else Vector2.ZERO)
     # Biome floor patches (spore clouds, puddles) are visible: stay off them.
     for patch in state.get("patches", []):
-        var middle: Vector2 = patch.get("center", Vector2.INF)
-        if middle != Vector2.INF and at.distance_to(middle) < float(patch.get("radius", 18.0)) + 10.0:
-            push += (at - middle).normalized() * 1.2
+        if not bool(patch.get("armed", true)) or _since_hit >= FRUSTRATED:
+            continue
+        for cell in patch.get("cells", []):
+            var middle: Vector2 = Contents.cell_center(cell)
+            if at.distance_to(middle) < 18.0:
+                push += (at - middle).normalized() * 1.2
     for bullet in game.combat.projectiles:
         if String(bullet["owner"]) != "enemy":
             continue
@@ -889,7 +942,15 @@ func _run_full() -> void:
     for seed_value in range(first, first + seeds):
         var run_seed: int = seed_value * 977
         game.start_run(run_seed)
+        # The bot's own dice restart per seed, so one seed replays alone
+        # (--seeds 1 --first K) exactly as it played in a batch.
+        _rng.seed = run_seed
         _dodge_at = -1.0
+        _blind = 0.0
+        _since_hit = 0.0
+        _retarget = 0.0
+        _target = {}
+        _burst = 0.0
         _seen_pace.clear()
         var record := {"seed": run_seed, "outcome": "running", "death_depth": 0, "death_room": "",
             "floors": []}
@@ -983,6 +1044,13 @@ func _play_floor() -> Dictionary:
     record["graces"] = int(last.get("grace_triggered", 0))
     record["peak_tier"] = int(last.get("show", {}).get("peak_tier", 0))
     record["earned"] = float(last.get("time_earned", 0.0))
+    record["capped"] = float(last.get("time_capped", 0.0))
+    var by_reason := {}
+    for entry in rs.clock_ledger:
+        if float(entry.get("amount", 0.0)) > 0.0:
+            var why: String = String(entry.get("reason", "")).split(":")[0]
+            by_reason[why] = snappedf(float(by_reason.get(why, 0.0)) + float(entry["amount"]), 0.1)
+    record["earned_by"] = by_reason
     record["hp_exit"] = float(rs.hp) / float(rs.max_hp)
     record["level"] = rs.level
     record["rolls"] = _rolls - rolls_before
@@ -1013,16 +1081,24 @@ func _affordable(id: int, cost: float) -> bool:
         rs.config.get("collapse", {})).get("transit_seconds", 4.0))
     var there: Array = _path_to(id)
     var spend: float = cost + transit * float(there.size())
+    var clears := 1
     for step_id in there.slice(0, there.size() - 1):
         if not rs.visited.has(int(step_id)):
             spend += _pace(String(rs.floor["rooms"][int(step_id)]["kind"]))
+            clears += 1
     # From there to the boss: the unvisited rooms on the way and the boss.
     var route: Array = rs.floor["mandatory_route"]
     var reserve: float = 0.0
     for step_id in route:
         if not rs.visited.has(int(step_id)) and int(step_id) != id:
             reserve += transit + _pace(String(rs.floor["rooms"][int(step_id)]["kind"]))
-    return rs.clock - spend - reserve > 20.0
+            if ["normal", "elite", "challenge"].has(String(rs.floor["rooms"][int(step_id)]["kind"])):
+                clears += 1
+    # A player learns that clears buy time back: about 6 s a room, up to the
+    # floor's earned-time cap (PR 8).
+    var cap_left: float = rs.earned_cap_left() if rs.has_method("earned_cap_left") else INF
+    var gains: float = minf(cap_left, 6.0 * float(clears))
+    return rs.clock - spend - reserve + gains > 20.0
 
 
 ## Expected fight length of a room kind for the explore budget: the bot's own

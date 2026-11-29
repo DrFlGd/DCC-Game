@@ -11,8 +11,10 @@ extends SceneTree
 ##
 ## Sets:
 ##   readme  (default here) 01-title.png, 02-stone-crypt-fight.png,
-##           03-fungal-cavern.png, 04-level-up-skills.png into DIR (default
-##           docs/art/screenshots/): the README screenshots.
+##           03-fungal-cavern.png, 04-level-up-cards.png (PR 8: the 1-of-3
+##           perk cards) and 05-grand-marquee.png (PR 8: the floor 5 boss
+##           mid-pattern) into DIR (default docs/art/screenshots/): the
+##           README screenshots.
 ##   moments (the default of tools/capture.sh) 01-title.png, 02-first-room.png,
 ##           03-combat.png, 04-pause.png, 05-level-up.png: key moments of one
 ##           seed, for before/after comparisons in pull requests.
@@ -161,7 +163,29 @@ func _readme() -> void:
     Input.action_release("fire")
     run_state.award_xp(300)
     await _frames(20)
-    await _shot("04-level-up-skills.png")
+    await _shot("04-level-up-cards.png")
+    # Pick the first card, then the floor 5 boss mid-pattern (staged like the
+    # bosses set: no intro wait, the crawler in the open lower half).
+    var guard := 0
+    while run_state.pending_perk_picks > 0 and game.state == game.State.LEVEL_UP and guard < 10:
+        guard += 1
+        game._on_perk_picked(0)
+        await _frames(4)
+    untouchable = true
+    game._start_floor(5)
+    await _frames(5)
+    if _jump_to("boss", 5):
+        for _i in range(300):
+            if game.state == game.State.RUNNING and game.boss_director.intro.is_empty():
+                break
+            await _frames(1)
+        var boss: Dictionary = game.boss_director.live_boss()
+        game.player.world_position = Vector2(272, 236)
+        if not boss.is_empty():
+            await _fight_until_pattern(boss, 150, 300)
+        await _shot("05-grand-marquee.png")
+    Input.action_release("fire")
+    untouchable = false
 
 
 ## Title (already taken), first room, a fight, the pause menu, the level-up.

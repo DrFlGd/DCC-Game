@@ -5,7 +5,9 @@ Each sheet is one row of 8 frames in the order E, SE, S, SW, W, NW, N, NE
 (see game/assets/README.md). Rat-family enemies are palette swaps of the
 supplied rat sheet; every other archetype gets a simple silhouette whose shape
 reads its role (charger wedge, zoner puffball, support bell-bearer, tank boulder,
-artillery bomb-carrier, boss warden). These are placeholders, not final art.
+artillery bomb-carrier, boss warden, PR 7: the Grand Marquee stage boss and
+the Spore Matriarch / Brass Usher mini-bosses). These are placeholders, not
+final art.
 
 It also writes the Wave 3E companion sheet
 game/assets/characters/companion/facing_4.png: one row of 5 frames of 24x24
@@ -148,6 +150,70 @@ def warden(draw, size, a):
              (30, 70, 80, 255))
 
 
+def marquee(draw, size, a):
+    """Grand Marquee (PR 7 boss, floors 5-6): a drowned stage on the move, a
+    gilded proscenium with velvet curtains, a row of marquee bulbs along its
+    front edge, a dark stage mouth with two footlight eyes and spotlight rigs
+    on both flanks."""
+    c = size / 2
+    for side in (-1, 1):  # spotlight rigs
+        rig = [(-8, side * 30), (8, side * 34), (6, side * 42), (-10, side * 38)]
+        poly(draw, rotate(rig, a, c, c), (70, 70, 84, 255))
+        poly(draw, ellipse(c, c, 4, 4, a, (9, side * 38), 10), (255, 244, 176, 255), None)
+    frame = [(-30, -30), (22, -32), (36, -18), (38, 18), (22, 32), (-30, 30), (-36, 0)]
+    poly(draw, rotate(frame, a, c, c), (196, 150, 58, 255))  # gilded frame
+    inner = [(-24, -24), (18, -25), (28, -14), (30, 14), (18, 25), (-24, 24), (-28, 0)]
+    poly(draw, rotate(inner, a, c, c), (128, 24, 40, 255), None)  # velvet
+    for side in (-1, 1):  # curtain folds
+        for k in range(3):
+            y = side * (8 + k * 5)
+            draw.line(rotate([(-20, y), (24, y * 0.9)], a, c, c), fill=(92, 14, 30, 255), width=2)
+    mouth = [(4, -10), (24, -8), (26, 8), (4, 10), (0, 0)]
+    poly(draw, rotate(mouth, a, c, c), (24, 14, 30, 255))  # stage mouth
+    for side in (-1, 1):  # footlight eyes
+        poly(draw, ellipse(c, c, 3, 3, a, (20, side * 4), 10), (255, 236, 120, 255), None)
+    for k in range(-3, 4):  # marquee bulbs on the front edge
+        bulb = rotate([(33, k * 6.5)], a, c, c)[0]
+        draw.ellipse([bulb[0] - 2, bulb[1] - 2, bulb[0] + 2, bulb[1] + 2],
+                     fill=(255, 226, 96, 255), outline=(90, 56, 20, 255))
+    crest = [(-34, -6), (-44, 0), (-34, 6)]
+    poly(draw, rotate(crest, a, c, c), (226, 180, 70, 255))  # crest at the back
+
+
+def matriarch(draw, size, a):
+    """Spore Matriarch (PR 7 mini-boss): a squat mushroom mother, a spotted
+    violet cap over trailing root tendrils and glowing spore sacs."""
+    c = size / 2
+    for k in (-2, -1, 0, 1, 2):  # root tendrils at the back
+        pts = [(-10, k * 6 - 2), (-28, k * 9), (-27, k * 9 + 3), (-10, k * 6 + 2)]
+        poly(draw, rotate(pts, a, c, c), (88, 64, 54, 255))
+    poly(draw, ellipse(c, c, 22, 20, a), (128, 72, 156, 255))  # cap
+    poly(draw, ellipse(c, c, 15, 13, a, (2, 0)), (164, 96, 190, 255), None)
+    for ox, oy, r in ((6, -8, 3.5), (-6, 7, 3), (10, 6, 2.5), (-4, -10, 2.5), (0, 0, 3)):
+        poly(draw, ellipse(c, c, r, r, a, (ox, oy), 10), (236, 214, 246, 255), None)
+    for side in (-1, 1):  # spore sacs
+        poly(draw, ellipse(c, c, 4.5, 4.5, a, (16, side * 13), 12), (182, 255, 90, 255))
+    poly(draw, rotate([(18, -4), (25, 0), (18, 4)], a, c, c), (70, 40, 84, 255))  # gill mouth
+
+
+def usher(draw, size, a):
+    """Brass Usher (PR 7 mini-boss): a theatre usher in a maroon coat with
+    brass epaulettes and a pillbox cap, a torch held out front."""
+    c = size / 2
+    poly(draw, ellipse(c, c, 14, 18, a), (120, 28, 44, 255))  # coat
+    for side in (-1, 1):  # epaulettes
+        poly(draw, ellipse(c, c, 5, 6, a, (0, side * 15), 12), (214, 170, 72, 255))
+    for k in (-1, 0, 1):  # brass buttons
+        draw.point(rotate([(6, k * 4)], a, c, c)[0], fill=(240, 206, 110, 255))
+    poly(draw, ellipse(c, c, 8, 8, a, (-1, 0), 14), (226, 190, 150, 255))  # head
+    poly(draw, ellipse(c, c, 6, 7, a, (-2, 0), 12), (150, 30, 46, 255))  # pillbox cap
+    poly(draw, rotate([(-6, -2), (-2, -8), (2, -2)], a, c, c), (214, 170, 72, 255), None)
+    torch = rotate([(10, 9), (24, 8), (24, 12), (10, 13)], a, c, c)
+    poly(draw, torch, (80, 80, 90, 255))
+    beam = rotate([(24, 6), (31, 2), (31, 18), (24, 14)], a, c, c)
+    poly(draw, beam, (255, 240, 160, 255), None)
+
+
 SILHOUETTES = {
     "shellback_charger": (32, charger),
     "spore_puffer": (32, puffer),
@@ -155,6 +221,9 @@ SILHOUETTES = {
     "lobber": (32, lobber),
     "rubble_golem": (48, golem),
     "sump_warden": (96, warden),
+    "grand_marquee": (96, marquee),
+    "spore_matriarch": (64, matriarch),
+    "brass_usher": (64, usher),
 }
 
 

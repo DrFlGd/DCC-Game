@@ -64,7 +64,7 @@ func _hint_text() -> String:
 
 ## Adds the device-dependent hint line to `content`.
 func _add_hint(content: VBoxContainer) -> Label:
-    hint_label = _text(_hint_text(), 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+    hint_label = _text(_hint_text(), 8, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
     content.add_child(hint_label)
     return hint_label
 
@@ -116,19 +116,31 @@ func _begin(min_size: Vector2, backdrop_alpha: float) -> VBoxContainer:
     var contrast: bool = Accessibility.high_contrast()
     style.bg_color = Color("#000000") if contrast else Color("#172333")
     style.border_color = Color.WHITE if contrast else Color("#d5b978")
-    style.set_border_width_all(2)
-    style.set_corner_radius_all(8)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(4)
     panel.add_theme_stylebox_override("panel", style)
     center.add_child(panel)
     var padding := MarginContainer.new()
     for side in ["left", "right"]:
-        padding.add_theme_constant_override("margin_" + side, 24)
+        padding.add_theme_constant_override("margin_" + side, 14)
     for side in ["top", "bottom"]:
-        padding.add_theme_constant_override("margin_" + side, 16)
+        padding.add_theme_constant_override("margin_" + side, 8)
     panel.add_child(padding)
     var content := VBoxContainer.new()
-    content.add_theme_constant_override("separation", 7)
-    padding.add_child(content)
+    content.add_theme_constant_override("separation", 4)
+    # D-16: at 125 % / 150 % text a screen can outgrow the 360 px canvas, so
+    # the whole page scrolls inside a panel as tall as the screen allows.
+    if Accessibility.text_scale() > 1.0 and is_inside_tree():
+        var page_scroll := ScrollContainer.new()
+        page_scroll.name = "page_scroll"
+        page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+        page_scroll.follow_focus = true
+        page_scroll.custom_minimum_size = Vector2(0, get_viewport().get_visible_rect().size.y - 24.0)
+        content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        padding.add_child(page_scroll)
+        page_scroll.add_child(content)
+    else:
+        padding.add_child(content)
     overlay.visible = true
     return content
 
@@ -136,8 +148,8 @@ func _begin(min_size: Vector2, backdrop_alpha: float) -> VBoxContainer:
 func _button(label: String, callback: Callable) -> Button:
     var button := Button.new()
     button.text = label
-    button.custom_minimum_size.y = roundf(34.0 * Accessibility.text_scale())
-    button.add_theme_font_size_override("font_size", Accessibility.px(15))
+    button.custom_minimum_size.y = roundf(20.0 * Accessibility.text_scale())
+    button.add_theme_font_size_override("font_size", Accessibility.px(10))
     button.pressed.connect(callback)
     return button
 
@@ -159,11 +171,11 @@ func _text(value: String, font_size: int, color: Color,
 func _rows(content: VBoxContainer, rows: Array) -> GridContainer:
     var grid := GridContainer.new()
     grid.columns = 2
-    grid.add_theme_constant_override("h_separation", 28)
-    grid.add_theme_constant_override("v_separation", 4)
+    grid.add_theme_constant_override("h_separation", 18)
+    grid.add_theme_constant_override("v_separation", 1)
     for row in rows:
-        grid.add_child(_text(String(row[0]), 15, MUTED))
-        grid.add_child(_text(String(row[1]), 15, Color.WHITE))
+        grid.add_child(_text(String(row[0]), 10, MUTED))
+        grid.add_child(_text(String(row[1]), 10, Color.WHITE))
     content.add_child(grid)
     return grid
 

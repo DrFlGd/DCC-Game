@@ -48,22 +48,22 @@ func open(target_settings) -> void:
 
 
 func _build_page(focus_name: String) -> void:
-    var content := _begin(Vector2(560, 0), 0.75)
-    content.add_child(_text("SETTINGS", 28, GOLD))
+    var content := _begin(Vector2(380, 0), 0.75)
+    content.add_child(_text("SETTINGS", 18, GOLD))
     var scroll := ScrollContainer.new()
-    var view_height: float = 540.0
+    var view_height: float = 360.0
     if is_inside_tree():
         view_height = get_viewport().get_visible_rect().size.y
-    scroll.custom_minimum_size = Vector2(540, clampf(view_height - 200.0 * Accessibility.text_scale(),
-        150.0, 420.0))
+    scroll.custom_minimum_size = Vector2(370, clampf(view_height - 130.0 * Accessibility.text_scale(),
+        100.0, 280.0))
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.follow_focus = true
     content.add_child(scroll)
     var grid := GridContainer.new()
     grid.columns = 2
     grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    grid.add_theme_constant_override("h_separation", 20)
-    grid.add_theme_constant_override("v_separation", 8)
+    grid.add_theme_constant_override("h_separation", 12)
+    grid.add_theme_constant_override("v_separation", 4)
     scroll.add_child(grid)
 
     # The browser build fills the page, so it has no window resolution row.
@@ -132,9 +132,9 @@ func _build_page(focus_name: String) -> void:
     _update_labels()
 
     var note := _text("Music also sets the ambience; effects also set menu sounds. Reduced flashing"
-        + " also caps hit-stop and screen shake. Saved to user://settings.cfg.", 11, MUTED)
+        + " also caps hit-stop and screen shake. Saved to user://settings.cfg.", 8, MUTED)
     note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    note.custom_minimum_size.x = 540
+    note.custom_minimum_size.x = 370
     content.add_child(note)
     back_button = _button("Back", close)
     back_button.name = "back"
@@ -197,7 +197,7 @@ func _on_controls_closed() -> void:
 
 
 func _label(value: String) -> Label:
-    return _text(value, 15, MUTED)
+    return _text(value, 10, MUTED)
 
 
 func _toggle(key: String) -> CheckButton:
@@ -210,7 +210,7 @@ func _toggle(key: String) -> CheckButton:
 
 
 func _style_control(control: Control) -> void:
-    control.add_theme_font_size_override("font_size", Accessibility.px(15))
+    control.add_theme_font_size_override("font_size", Accessibility.px(10))
 
 
 func _slider(value: float, key: String) -> HSlider:
@@ -220,7 +220,7 @@ func _slider(value: float, key: String) -> HSlider:
     slider.max_value = 100
     slider.step = 5
     slider.value = round(value * 100.0)
-    slider.custom_minimum_size = Vector2(200, 28)
+    slider.custom_minimum_size = Vector2(140, 16)
     slider.value_changed.connect(func(v: float): change(key, v / 100.0))
     return slider
 

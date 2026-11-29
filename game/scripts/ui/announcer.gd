@@ -34,11 +34,17 @@ const MODAL_STATES := ["LEVEL_UP", "PAUSED", "MAP", "DIALOG"]
 const OPTIONAL_SIGNALS := ["grace_started", "grace_ended", "hazard_spawned", "chest_opened",
     "shrine_used", "guild_rested", "game_state_changed"]
 const VICTORY_OUTCOMES := ["victory", "escaped"]
-const TOAST_TOP := 90.0
-const TOAST_GAP := 6.0
-const TOAST_FONT := 15
-const TOAST_PADDING := Vector2(14, 6)
-const LOG_FONT := 12
+## Toasts stack from just under the 40 px HUD strip, over the room's north
+## wall and top rows, never over the middle of the room (D-16, 640x360).
+const TOAST_TOP := 43.0
+const TOAST_GAP := 3.0
+const TOAST_FONT := 9
+const TOAST_PADDING := Vector2(8, 3)
+## Widest toast text (logical px) before it wraps.
+const TOAST_MAX_WIDTH := 380.0
+const LOG_FONT := 8
+## Game states whose screens are centred panels: toasts stack from the bottom.
+const BOTTOM_TOAST_STATES := ["TITLE", "SUMMARY", "INTERMISSION"]
 const CATEGORY_COLORS := {
     "flavour": Color("#e5eafa"), "warning": Color("#ffb36b"), "celebration": Color("#f6d48d"),
     "sponsor": Color("#d2b6ff"), "taunt": Color("#bfe3ea"), "obituary": Color("#ff9a9a"),
@@ -126,11 +132,11 @@ func apply_accessibility() -> void:
         return
     var log_key: String = InputBindings.hint("toggle_log")
     _hint.text = "%s: system log" % log_key
-    _hint.add_theme_font_size_override("font_size", Accessibility.px(11))
+    _hint.add_theme_font_size_override("font_size", Accessibility.px(8))
     _hint.add_theme_constant_override("outline_size", Accessibility.outline())
     _hint.add_theme_color_override("font_outline_color", Accessibility.OUTLINE_COLOR)
     _log_title.text = "SYSTEM LOG  (%s to close)" % log_key
-    _log_title.add_theme_font_size_override("font_size", Accessibility.px(13))
+    _log_title.add_theme_font_size_override("font_size", Accessibility.px(9))
     _log_text.add_theme_font_size_override("normal_font_size", Accessibility.px(LOG_FONT))
     var style := _log_panel.get_theme_stylebox("panel") as StyleBoxFlat
     if style != null:
@@ -449,8 +455,8 @@ func _build_ui() -> void:
     style.bg_color = Color(0.03, 0.05, 0.09, 0.88)
     style.border_color = Color("#5fb3b3")
     style.set_border_width_all(1)
-    style.set_corner_radius_all(6)
-    style.set_content_margin_all(10)
+    style.set_corner_radius_all(3)
+    style.set_content_margin_all(6)
     _log_panel.add_theme_stylebox_override("panel", style)
     var column := VBoxContainer.new()
     column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -458,7 +464,7 @@ func _build_ui() -> void:
     var title := Label.new()
     _log_title = title
     title.text = "SYSTEM LOG  (L to close)"
-    title.add_theme_font_size_override("font_size", 13)
+    title.add_theme_font_size_override("font_size", 9)
     title.add_theme_color_override("font_color", Color("#f6d48d"))
     column.add_child(title)
     _log_text = RichTextLabel.new()
@@ -473,18 +479,21 @@ func _build_ui() -> void:
     _hint = Label.new()
     _hint.text = "L: system log"
     _hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _hint.add_theme_font_size_override("font_size", 11)
+    _hint.add_theme_font_size_override("font_size", 8)
     _hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.9, 0.55))
     add_child(_hint)
 
 
 func _layout_ui() -> void:
+    # D-16: the log docks on the right over the room (below the toasts'
+    # band); the "L: system log" hint left the HUD with the other control
+    # hints (they live on the controls screen and in the pause menu).
     var view: Vector2 = get_viewport().get_visible_rect().size
-    var width: float = clampf(view.x * 0.3, 220.0, 340.0)
-    _log_panel.position = Vector2(view.x - width - 12.0, 100.0)
-    _log_panel.size = Vector2(width, maxf(120.0, view.y - 170.0))
-    _hint.position = Vector2(view.x - _hint.get_minimum_size().x - 12.0, view.y - 38.0)
-    _hint.visible = not RunState.floor.is_empty() and _game_state != "TITLE"
+    var width: float = clampf(view.x * 0.34, 160.0, 240.0)
+    _log_panel.position = Vector2(view.x - width - 4.0, 100.0)
+    _log_panel.size = Vector2(width, maxf(80.0, view.y - 104.0))
+    _hint.position = Vector2(view.x - _hint.get_minimum_size().x - 4.0, view.y - 14.0)
+    _hint.visible = false
 
 
 func _refresh_log() -> void:
@@ -500,10 +509,16 @@ func _refresh_log() -> void:
 func _draw_toasts() -> void:
     var font: Font = ThemeDB.fallback_font
     var view: Vector2 = _canvas.size
-    var max_text: float = minf(640.0, view.x - 60.0) - TOAST_PADDING.x * 2.0
+    var max_text: float = minf(TOAST_MAX_WIDTH, view.x - 40.0) - TOAST_PADDING.x * 2.0
     var font_size: int = Accessibility.px(TOAST_FONT)
     var contrast: bool = Accessibility.high_contrast()
-    var y: float = TOAST_TOP
+    # Larger text makes the HUD strip taller; the toasts move down with it.
+    var y: float = TOAST_TOP + 24.0 * (Accessibility.text_scale() - 1.0)
+    # Over the title, intermission and summary panels (centred), toasts stack
+    # up from the bottom edge instead, so they do not hide the panel's top.
+    var from_bottom: bool = BOTTOM_TOAST_STATES.has(_game_state)
+    if from_bottom:
+        y = view.y - 4.0
     for entry in brain.on_screen:
         var text: String = String(entry["text"])
         var alpha: float = brain.alpha_for(entry, clock)
@@ -514,6 +529,8 @@ func _draw_toasts() -> void:
             text_width, font_size)
         var box := Rect2(Vector2((view.x - text_width) * 0.5 - TOAST_PADDING.x, y),
             Vector2(text_width, text_size.y) + TOAST_PADDING * 2.0)
+        if from_bottom:
+            box.position.y = y - box.size.y
         var accent: Color = CATEGORY_COLORS.get(entry["category"], Color.WHITE)
         _canvas.draw_rect(box, Color(0.0, 0.0, 0.0, alpha) if contrast
             else Color(0.03, 0.05, 0.09, 0.9 * alpha))
@@ -526,4 +543,4 @@ func _draw_toasts() -> void:
                 text_width, font_size, -1, Accessibility.OUTLINE, Color(0, 0, 0, alpha))
         _canvas.draw_multiline_string(font, text_at, text, HORIZONTAL_ALIGNMENT_CENTER,
             text_width, font_size, -1, Color(accent, alpha))
-        y += box.size.y + TOAST_GAP
+        y += -(box.size.y + TOAST_GAP) if from_bottom else box.size.y + TOAST_GAP

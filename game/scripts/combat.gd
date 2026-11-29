@@ -32,6 +32,10 @@ extends Node
 ## on_hit, spawn_shards() / chain_damage() serve the effect runner, enemy
 ## strikes pass their attacker and damage_kind to on_damage_taken (thorns), and
 ## perk_fx holds the blast / bolt / fire presentation the renderer draws.
+## Gameplay rework PR 7: scripted enemies (bosses and mini-bosses) are stepped
+## by `bosses` (boss_runtime.gd over boss_brain.gd) instead of
+## Enemies.step(); elite behaviour modifiers run in `elites`
+## (elite_behaviours.gd): both hook into the damage pipeline here.
 const Contents = preload("res://scripts/room_contents.gd")
 const Enemies = preload("res://scripts/enemy_system.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
@@ -44,6 +48,8 @@ const Fx = preload("res://scripts/fx.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Waves = preload("res://scripts/waves.gd")
 const ShowRules = preload("res://scripts/show/show_rules.gd")
+const BossRuntime = preload("res://scripts/boss/boss_runtime.gd")
+const EliteBehaviours = preload("res://scripts/boss/elite_behaviours.gd")
 
 ## The starting nail pistol's numbers (weapons.json is the source of truth;
 ## gameplay rework PR 3: 380 px/s over 600 px, every shot that touches lands).
@@ -128,6 +134,14 @@ var hitstop: float:
         fx.hitstop = maxf(0.0, value)
 ## `feel` from prototype_rules.json (knockback, attack movement multipliers).
 var feel: Dictionary = {}
+## PR 7: boss patterns, shockwaves and phases; elite behaviours.
+var bosses = null
+var elites = null
+
+
+func _init() -> void:
+    bosses = BossRuntime.new(self)
+    elites = EliteBehaviours.new(self)
 
 
 func _ready() -> void:
@@ -153,12 +167,10 @@ func _on_room_entered(_room_id: int, _kind: String, _entry: Dictionary, _first: 
     _last_player_pos = Vector2.INF
     player_velocity = Vector2.ZERO
     var dormancy: float = float(catalogue.get("encounters", {}).get("dormancy", 0.6))
+    bosses.clear()
     for foe in enemies():
         Enemies.on_room_entered(foe, dormancy)
-        if String(foe.get("elite", "")) != "" and not bool(foe.get("boss", false)):
-            Events.announcement_requested.emit("elite_spotted", {"enemy": String(foe["name"]),
-                "text": "Elite detected: %s. Its loot is nicer than yours." % foe["name"],
-                "priority": 3, "category": "warning"})
+        # PR 7: elites announce themselves when they wake (elites.update()).
 
 
 func enemies() -> Array:
@@ -175,6 +187,8 @@ func definition_of(foe: Dictionary) -> Dictionary:
 
 func clear_projectiles() -> void:
     projectiles.clear()
+    if bosses != null:
+        bosses.clear()
     pending_shots.clear()
     beams.clear()
     perk_fx.clear()
@@ -232,6 +246,7 @@ func player_fire() -> void:
     var profile: Dictionary = Loadout.attack_profile("ranged")
     var aim: Vector2 = player.aim_direction
     _fire_juice(profile, aim)
+    elites.on_player_fired()
     # PR 6 Closing Argument (last_shot_crit): the last projectile of a pull crits.
     var closer: bool = int(Loadout.player_stats().get("last_shot_crit", 0)) > 0
     match String(profile.get("pattern", "single")):
@@ -633,6 +648,8 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
         Events.say("%s is busy roaring and ignores that." % label, "combat")
         return 0
     amount = Enemies.mitigate(foe, definition, amount, context)
+    # PR 7: a boss stunned by a wall takes stun_vulnerable_mult x damage.
+    amount = bosses.adjust_damage(foe, amount)
     if amount <= 0:
         Events.say("%s is immune." % label, "combat")
         return 0
@@ -662,6 +679,7 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
         if bool(context.get("critical", false)):
             EffectRunner.fire(self, "on_crit", hit_extra, String(context.get("slot", "")),
                 String(context.get("weapon_id", "")))
+    elites.on_enemy_damaged(foe, context)
     if int(foe["hp"]) > 0:
         _feedback(foe, amount, context, false)
         _check_phase(foe, definition)
@@ -701,6 +719,9 @@ static func kill_flavour(foe: Dictionary, context: Dictionary) -> Dictionary:
         "wave": int(foe.get("wave", 0)), "slot": String(context.get("slot", "")),
         "weapon_id": String(context.get("weapon_id", "")), "elite": String(foe.get("elite", "")) != "",
         "boss": bool(foe.get("boss", false)), "critical": bool(context.get("critical", false)),
+        "miniboss": bool(foe.get("miniboss", false)), "phase": int(foe.get("phase", 0)),
+        "phase_time": float(foe.get("boss_state", {}).get("phase_time", 999.0)),
+        "phase_hurt": bool(foe.get("boss_state", {}).get("phase_hurt", true)),
         "overkill": maxi(0, -int(foe.get("hp", 0))), "max_hp": int(foe.get("max_hp", 1))}
 
 
@@ -731,6 +752,8 @@ static func _credits_player(context: Dictionary) -> bool:
 ## Death side effects: summons die with their summoner (0 XP), volatile elites
 ## leave a telegraphed blast that also hits enemies.
 func _on_enemy_death(foe: Dictionary) -> void:
+    bosses.on_death(foe)
+    elites.on_death(foe)
     var foes: Array = enemies()
     for i in range(foes.size() - 1, -1, -1):
         var minion: Dictionary = foes[i]
@@ -756,6 +779,10 @@ func _on_enemy_death(foe: Dictionary) -> void:
 ## Boss phase thresholds: entering a phase roars (1 s invulnerable), clears
 ## hostile projectiles and announces the phase line.
 func _check_phase(foe: Dictionary, definition: Dictionary) -> void:
+    # PR 7: scripted bosses take their thresholds from bosses.json.
+    if Enemies.is_scripted(definition):
+        bosses.check_phase(foe, definition)
+        return
     var phases: Array = definition.get("phases", [])
     if phases.is_empty():
         return
@@ -794,6 +821,8 @@ func _damage_player(amount: int, context: Dictionary) -> int:
         player.start_invulnerability()
     var applied: int = RunState.apply_damage_to_player(amount, source)
     if applied > 0:
+        bosses.on_player_damaged(source)
+        elites.on_player_hit(context.get("attacker"), applied)
         _feedback(player, applied, context, RunState.hp <= 0)
         if RunState.hp > 0:
             _apply_knockback(player, context)
@@ -883,7 +912,7 @@ func update_projectiles(delta: float) -> void:
                 String(bullet.get("source", "enemy")), float(bullet.get("mult", 1.0)),
                 {"status": String(bullet.get("status", "")),
                     "direction": Vector2(bullet["velocity"]).normalized(),
-                    "damage_kind": "projectile"})
+                    "damage_kind": "projectile", "attacker": _attacker(bullet)})
             collided = true
         elif companion != null and companion.is_hittable() and position.distance_to(
                 companion.position()) < companion.radius() + HIT_SLOP:
@@ -1060,6 +1089,7 @@ func update_enemies(delta: float) -> void:
         "blocked": blocked(), "allies": foes, "ai": catalogue.get("ai", {})}
     if companion != null:
         companion.add_to_world(world)
+    elites.update(delta)
     for foe in foes.duplicate():
         if int(foe["hp"]) <= 0:
             continue
@@ -1068,11 +1098,28 @@ func update_enemies(delta: float) -> void:
         var base_speed = foe.get("speed")
         if speed_mult != 1.0 and base_speed != null:
             foe["speed"] = float(base_speed) * speed_mult
+        if Enemies.is_scripted(definition):
+            bosses.step(foe, definition, delta, world)
+            if speed_mult != 1.0 and base_speed != null:
+                foe["speed"] = base_speed
+            continue
         var actions: Array[Dictionary] = Enemies.step(foe, definition, delta, world)
         if speed_mult != 1.0 and base_speed != null:
             foe["speed"] = base_speed
         for action in actions:
             _resolve_enemy_action(foe, definition, action)
+    bosses.update(delta)
+
+
+## PR 7: the live enemy that fired `bullet` (its attacker_id), or null.
+func _attacker(bullet: Dictionary):
+    var id: String = String(bullet.get("attacker_id", ""))
+    if id == "":
+        return null
+    for foe in enemies():
+        if String(foe.get("instance_id", "")) == id:
+            return foe
+    return null
 
 
 func _track_player(delta: float) -> void:
@@ -1128,7 +1175,8 @@ func _resolve_enemy_action(foe: Dictionary, definition: Dictionary, action: Dict
                     "owner": "enemy", "die": int(numbers["die"]),
                     "bonus": int(numbers["bonus"]), "attack_bonus": int(numbers["to_hit"]),
                     "source": source, "mult": float(numbers["mult"]),
-                    "status": String(attack.get("status", ""))
+                    "status": String(attack.get("status", "")),
+                    "attacker_id": String(foe["instance_id"])
                 }
                 projectiles.append(bullet)
                 Events.projectile_fired.emit("enemy", bullet)

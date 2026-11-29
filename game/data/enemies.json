@@ -118,8 +118,8 @@
         96
       ],
       "render": [
-        48,
-        48
+        54,
+        54
       ]
     },
     "sump_warden": {
@@ -129,8 +129,41 @@
         96
       ],
       "render": [
-        52,
-        52
+        56,
+        56
+      ]
+    },
+    "grand_marquee": {
+      "path": "res://assets/enemies/grand_marquee/facing_8.png",
+      "frame": [
+        96,
+        96
+      ],
+      "render": [
+        60,
+        60
+      ]
+    },
+    "spore_matriarch": {
+      "path": "res://assets/enemies/spore_matriarch/facing_8.png",
+      "frame": [
+        64,
+        64
+      ],
+      "render": [
+        38,
+        38
+      ]
+    },
+    "brass_usher": {
+      "path": "res://assets/enemies/brass_usher/facing_8.png",
+      "frame": [
+        64,
+        64
+      ],
+      "render": [
+        36,
+        36
       ]
     }
   },
@@ -169,8 +202,12 @@
         4
       ],
       "boss_hp": [
-        100,
-        160
+        450,
+        700
+      ],
+      "miniboss_hp": [
+        50,
+        90
       ]
     },
     "2": {
@@ -207,8 +244,12 @@
         5
       ],
       "boss_hp": [
-        180,
-        260
+        600,
+        900
+      ],
+      "miniboss_hp": [
+        70,
+        140
       ]
     },
     "3": {
@@ -245,8 +286,12 @@
         6
       ],
       "boss_hp": [
-        260,
-        360
+        700,
+        1000
+      ],
+      "miniboss_hp": [
+        100,
+        200
       ]
     },
     "4": {
@@ -283,8 +328,12 @@
         8
       ],
       "boss_hp": [
-        360,
-        500
+        900,
+        1300
+      ],
+      "miniboss_hp": [
+        150,
+        280
       ]
     },
     "5": {
@@ -321,8 +370,12 @@
         10
       ],
       "boss_hp": [
-        500,
-        700
+        1200,
+        1700
+      ],
+      "miniboss_hp": [
+        220,
+        400
       ]
     }
   },
@@ -373,7 +426,7 @@
       "normal": 1.0,
       "elite": 1.5,
       "challenge": 1.6,
-      "boss": 0.35
+      "boss": 0.0
     },
     "waves": {
       "_doc": "Gameplay rework PR 4 (ENCOUNTER_RULES §3.1): a combat room spends its threat budget in waves. count by intensity (kind_count overrides per kind), split = share of the budget per wave, min_per_wave non-summon enemies per wave. A later wave starts when at most trigger_alive non-summon enemies of the room are alive, or their remaining threat is at most trigger_threat_ratio of the current wave's, or trigger_seconds passed since the current wave started; never sooner than min_gap s after the previous wave landed, and breather s after a wave is wiped out. Every later spawn shows a telegraph of telegraph[0]..[1] s (harmless and invulnerable) at a precomputed candidate that is at least crawler_distance px from the crawler and later_portal_distance px from every door.",
@@ -420,7 +473,7 @@
       "normal": 2,
       "elite": 2,
       "challenge": 2,
-      "boss": 1
+      "boss": 0
     },
     "max_enemies": {
       "1": 4,
@@ -528,11 +581,7 @@
         "max_depth": 9999,
         "options": [
           {
-            "id": "sump_warden"
-          },
-          {
-            "id": "armored_brute",
-            "elite": "bulwark"
+            "id": "grand_marquee"
           }
         ]
       }
@@ -550,45 +599,176 @@
       0.4,
       1.0
     ],
-    "summon_room_cap": 6
+    "summon_room_cap": 6,
+    "elite_chance_by_depth": {
+      "_doc": "PR 7: chance that a normal room's final wave carries an elite, by floor depth (the last entry covers deeper floors). Replaces the per-band elite_chance for normal rooms.",
+      "1": 0.0,
+      "2": 0.06,
+      "3": 0.1,
+      "4": 0.14,
+      "5": 0.18,
+      "6": 0.22
+    },
+    "miniboss": {
+      "_doc": "PR 7: a challenge room's final wave on floor min_depth+ may bring a mini-boss (chance). The mini-boss takes `threat` of that wave's budget; pool entries by depth.",
+      "kinds": [
+        "challenge"
+      ],
+      "min_depth": 3,
+      "chance": 0.65,
+      "threat": 8,
+      "pool": [
+        {
+          "min_depth": 3,
+          "max_depth": 4,
+          "options": [
+            "spore_matriarch"
+          ]
+        },
+        {
+          "min_depth": 5,
+          "max_depth": 9999,
+          "options": [
+            "brass_usher",
+            "spore_matriarch"
+          ]
+        }
+      ]
+    }
   },
   "elites": {
     "base": {
-      "hp_mult": 1.75,
-      "damage_mult": 1.15,
+      "hp_mult": 1.3,
+      "damage_mult": 1.1,
       "xp_mult": 2.5,
       "threat_mult": 2
     },
     "modifiers": {
-      "bulwark": {
-        "name_prefix": "Bulwark",
-        "tint": "#5fa8ff",
-        "hp_mult": 1.5,
-        "shield": 8,
-        "shield_regen_delay": 4.0,
-        "knockback_resist_add": 0.25,
-        "ac_add": 1,
-        "tags": [
-          "warded"
-        ]
-      },
       "volatile": {
         "name_prefix": "Volatile",
         "tint": "#ff8a3d",
+        "icon": "flame",
+        "min_depth": 1,
+        "weight": 1.0,
+        "callout": "Volatile {enemy}! It explodes when it dies. Plan your exit.",
         "speed_mult": 1.1,
         "tags": [
           "volatile"
         ],
         "death_burst": {
-          "radius": 32,
+          "radius": 34,
           "telegraph": 0.8,
           "dice": 2,
           "die": 6,
           "damage_type": "fire",
           "hits_enemies": true
         }
+      },
+      "splitting": {
+        "name_prefix": "Splitting",
+        "tint": "#7dffb0",
+        "icon": "split",
+        "min_depth": 1,
+        "weight": 1.0,
+        "callout": "Splitting {enemy}. Kill it once, then kill it twice more.",
+        "split": {
+          "count": 2,
+          "hp_fraction": 0.35,
+          "radius_mult": 0.75,
+          "xp_fraction": 0.2,
+          "dormant": 0.45,
+          "spread": 14
+        }
+      },
+      "overclocked": {
+        "name_prefix": "Overclocked",
+        "tint": "#ffe14a",
+        "icon": "bolt",
+        "min_depth": 1,
+        "weight": 1.0,
+        "callout": "Overclocked {enemy}! Someone fed it the good batteries.",
+        "speed_mult": 1.35,
+        "cooldown_mult": 0.6,
+        "wind_up_mult": 0.85,
+        "afterimages": true
+      },
+      "riot_shield": {
+        "name_prefix": "Riot-Shielded",
+        "tint": "#5fa8ff",
+        "icon": "shield",
+        "min_depth": 1,
+        "weight": 1.0,
+        "callout": "Riot-Shielded {enemy}. Hitting the front is a hobby, not a plan. Flank it.",
+        "guard": {
+          "arc": 140,
+          "multiplier": 0.15,
+          "turn_rate": 110
+        },
+        "knockback_resist_add": 0.25
+      },
+      "leeching": {
+        "name_prefix": "Leeching",
+        "tint": "#e0445f",
+        "icon": "fang",
+        "min_depth": 2,
+        "weight": 1.0,
+        "callout": "Leeching {enemy}: every hit it lands heals it. Do not feed it.",
+        "leech": {
+          "heal_mult": 2.0,
+          "aura_radius": 70,
+          "ally_death_heal": 0.15
+        }
+      },
+      "blinking": {
+        "name_prefix": "Blinking",
+        "tint": "#c08cff",
+        "icon": "blink",
+        "min_depth": 2,
+        "weight": 1.0,
+        "callout": "Blinking {enemy}. It teleports. Watch for the purple mark.",
+        "blink": {
+          "every": [
+            3.2,
+            4.4
+          ],
+          "telegraph": 0.55,
+          "distance": [
+            56,
+            88
+          ],
+          "after_hit": true
+        }
+      },
+      "copycat": {
+        "name_prefix": "Copycat",
+        "tint": "#ff6fd8",
+        "icon": "mirror",
+        "min_depth": 3,
+        "weight": 0.9,
+        "callout": "Copycat {enemy}: it shoots back every time you do.",
+        "mirror": {
+          "cooldown": 0.9,
+          "speed": 135,
+          "die": 4,
+          "telegraph": 0.25
+        }
+      },
+      "rallying": {
+        "name_prefix": "Rallying",
+        "tint": "#ffb347",
+        "icon": "banner",
+        "min_depth": 3,
+        "weight": 0.9,
+        "callout": "Rallying {enemy}! Its friends hit harder while it lives. Take it out first.",
+        "rally": {
+          "radius": 96,
+          "speed_mult": 1.2,
+          "cooldown_mult": 0.75,
+          "damage_add": 1
+        }
       }
-    }
+    },
+    "_doc": "PR 7: elites change behaviour, not just HP. base applies to every elite; each modifier adds one behaviour (see docs/design/ENEMY_TIERS.md §6), an aura `tint`, an `icon` drawn above the head, an announcer `callout`, the depth it unlocks at and a pick weight."
   },
   "ai": {
     "_doc": "Gameplay rework PR 3: enemy movement feel. crawler_speed is the reference for the charge cap (2.5x). separation pushes overlapping enemies apart (px/s); flank spreads chasers around the crawler by a per-enemy angle from a hash of the instance id (no RNG); strafe moves ranged enemies sideways inside their preferred band; role_speeds are validated guardrails (px/s at the base band).",
@@ -1356,7 +1536,7 @@
       "role": "boss",
       "band": 1,
       "min_depth": 1,
-      "max_depth": 6,
+      "max_depth": 2,
       "threat": 10,
       "weight": 0.0,
       "tags": [
@@ -1372,15 +1552,10 @@
       },
       "sprite": "brute_boss",
       "level": 3,
-      "hp": 110,
-      "hp_by_band": {
-        "3": 280
-      },
+      "hp": 650,
       "ac": 15,
       "xp": 250,
-      "abilities": [
-        "dash"
-      ],
+      "abilities": [],
       "scores": {
         "STR": 18,
         "DEX": 9,
@@ -1389,7 +1564,7 @@
         "WIS": 10,
         "CHA": 7
       },
-      "speed": 55,
+      "speed": 62,
       "collision_radius": 14,
       "knockback_resist": 0.5,
       "dr": 0,
@@ -1397,67 +1572,18 @@
         "mode": "chase",
         "pathfinding": "grid_bfs",
         "repath_seconds": 0.3,
-        "preferred_distance": 22.5,
+        "preferred_distance": 24,
         "detection_range": 640
       },
-      "attacks": [
-        {
-          "id": "maul",
-          "type": "melee",
-          "telegraph": "arc",
-          "arc": 120,
-          "ability": "STR",
-          "proficient": true,
-          "range": 30,
-          "cooldown": 1.85,
-          "wind_up": 0.4,
-          "recovery": 0.6,
-          "damage_die": 8,
-          "damage_bonus": -2,
-          "knockback": 24
-        },
-        {
-          "id": "shoulder_charge",
-          "type": "dash",
-          "telegraph": "dash",
-          "ability": "STR",
-          "proficient": true,
-          "range": 190,
-          "min_range": 48,
-          "cooldown": 4.0,
-          "wind_up": 0.52,
-          "recovery": 0.6,
-          "dash_distance": 150,
-          "dash_speed": 320,
-          "stun_on_wall": 1.0,
-          "damage_die": 6,
-          "damage_bonus": -2,
-          "knockback": 50
-        }
-      ],
-      "phases": [
-        {
-          "below": 1.0,
-          "attacks": [
-            "maul"
-          ]
-        },
-        {
-          "below": 0.5,
-          "attacks": [
-            "shoulder_charge",
-            "maul"
-          ],
-          "announce": "The Armored Brute stops guarding and starts charging. Bold."
-        }
-      ]
+      "attacks": [],
+      "script": "armored_brute"
     },
     "sump_warden": {
       "name": "Sump Warden",
       "role": "boss",
       "band": 2,
       "min_depth": 3,
-      "max_depth": 6,
+      "max_depth": 4,
       "threat": 12,
       "weight": 0.0,
       "tags": [
@@ -1474,18 +1600,10 @@
       },
       "sprite": "sump_warden",
       "level": 5,
-      "hp": 220,
-      "hp_by_band": {
-        "3": 320
-      },
+      "hp": 720,
       "ac": 14,
       "xp": 450,
-      "abilities": [
-        "summon",
-        "puddle",
-        "enrage"
-      ],
-      "enrage_below": 0.25,
+      "abilities": [],
       "scores": {
         "STR": 14,
         "DEX": 12,
@@ -1494,9 +1612,103 @@
         "WIS": 12,
         "CHA": 8
       },
-      "speed": 40,
+      "speed": 48,
       "collision_radius": 16,
       "knockback_resist": 1.0,
+      "dr": 0,
+      "behavior": {
+        "mode": "kite",
+        "pathfinding": "grid_bfs",
+        "repath_seconds": 0.4,
+        "preferred_distance": 110,
+        "detection_range": 640
+      },
+      "attacks": [],
+      "script": "sump_warden"
+    },
+    "grand_marquee": {
+      "name": "Grand Marquee",
+      "role": "boss",
+      "band": 3,
+      "min_depth": 5,
+      "max_depth": 6,
+      "threat": 14,
+      "weight": 0.0,
+      "tags": [
+        "construct",
+        "stage",
+        "showbiz"
+      ],
+      "boss": true,
+      "resistances": {
+        "stunned": 0.0,
+        "rooted": 0.0,
+        "slowed": 0.0,
+        "fire": 0.5
+      },
+      "sprite": "grand_marquee",
+      "level": 7,
+      "hp": 820,
+      "ac": 14,
+      "xp": 700,
+      "abilities": [],
+      "scores": {
+        "STR": 14,
+        "DEX": 14,
+        "CON": 16,
+        "INT": 12,
+        "WIS": 10,
+        "CHA": 18
+      },
+      "speed": 50,
+      "collision_radius": 18,
+      "knockback_resist": 1.0,
+      "dr": 0,
+      "behavior": {
+        "mode": "stage",
+        "pathfinding": "grid_bfs",
+        "repath_seconds": 0.4,
+        "preferred_distance": 120,
+        "detection_range": 640
+      },
+      "attacks": [],
+      "script": "grand_marquee"
+    },
+    "spore_matriarch": {
+      "name": "Spore Matriarch",
+      "role": "miniboss",
+      "band": 2,
+      "min_depth": 3,
+      "max_depth": 4,
+      "threat": 8,
+      "weight": 0.0,
+      "tags": [
+        "fungal",
+        "miniboss"
+      ],
+      "boss": false,
+      "resistances": {
+        "stunned": 0.5,
+        "toxic": 0.0,
+        "poisoned": 0.0
+      },
+      "sprite": "spore_matriarch",
+      "level": 4,
+      "hp": 130,
+      "ac": 13,
+      "xp": 240,
+      "abilities": [],
+      "scores": {
+        "STR": 12,
+        "DEX": 12,
+        "CON": 14,
+        "INT": 6,
+        "WIS": 12,
+        "CHA": 6
+      },
+      "speed": 44,
+      "collision_radius": 14,
+      "knockback_resist": 0.75,
       "dr": 0,
       "behavior": {
         "mode": "kite",
@@ -1505,135 +1717,53 @@
         "preferred_distance": 90,
         "detection_range": 640
       },
-      "attacks": [
-        {
-          "id": "tide_spray",
-          "type": "ranged",
-          "telegraph": "line",
-          "ability": "DEX",
-          "proficient": true,
-          "range": 220,
-          "cooldown": 3.0,
-          "wind_up": 0.4,
-          "recovery": 0.4,
-          "count": 5,
-          "spread": 60,
-          "projectile_speed": 160,
-          "damage_die": 6,
-          "damage_bonus": 0
-        },
-        {
-          "id": "tide_spray_wide",
-          "type": "ranged",
-          "telegraph": "line",
-          "ability": "DEX",
-          "proficient": true,
-          "range": 220,
-          "cooldown": 3.0,
-          "wind_up": 0.4,
-          "recovery": 0.4,
-          "count": 7,
-          "spread": 72,
-          "projectile_speed": 160,
-          "damage_die": 6,
-          "damage_bonus": 0
-        },
-        {
-          "id": "flood_pulse",
-          "type": "puddle",
-          "telegraph": "circle",
-          "target": "player",
-          "range": 320,
-          "cooldown": 9.0,
-          "wind_up": 0.75,
-          "recovery": 0.4,
-          "aoe_radius": 56,
-          "requires_los": false,
-          "hazard": {
-            "telegraph": 0.0,
-            "duration": 6.0,
-            "tick": 1.0,
-            "damage": 1,
-            "status": "slowed"
-          }
-        },
-        {
-          "id": "drain_call",
-          "type": "summon",
-          "telegraph": "circle",
-          "range": 400,
-          "cooldown": 8.0,
-          "wind_up": 0.6,
-          "recovery": 0.4,
-          "aoe_radius": 24,
-          "requires_los": false,
-          "summon": {
-            "id": "rat_pup",
-            "count": 2,
-            "cap": 4,
-            "at_edges": true
-          }
-        },
-        {
-          "id": "undertow",
-          "type": "area",
-          "telegraph": "circle",
-          "target": "self",
-          "range": 70,
-          "cooldown": 7.0,
-          "wind_up": 0.6,
-          "recovery": 0.1,
-          "aoe_radius": 60,
-          "pull": 32,
-          "requires_los": false,
-          "then": "slam"
-        },
-        {
-          "id": "slam",
-          "type": "melee",
-          "telegraph": "arc",
-          "arc": 120,
-          "ability": "STR",
-          "proficient": true,
-          "range": 34,
-          "cooldown": 7.0,
-          "wind_up": 0.4,
-          "recovery": 0.8,
-          "damage_die": 10,
-          "damage_bonus": 1,
-          "knockback": 34,
-          "follow_up_only": true
-        }
+      "attacks": [],
+      "script": "spore_matriarch"
+    },
+    "brass_usher": {
+      "name": "Brass Usher",
+      "role": "miniboss",
+      "band": 3,
+      "min_depth": 5,
+      "max_depth": 6,
+      "threat": 10,
+      "weight": 0.0,
+      "tags": [
+        "construct",
+        "miniboss",
+        "showbiz"
       ],
-      "phases": [
-        {
-          "below": 1.0,
-          "attacks": [
-            "tide_spray",
-            "flood_pulse"
-          ]
-        },
-        {
-          "below": 0.6,
-          "attacks": [
-            "undertow",
-            "drain_call",
-            "tide_spray",
-            "flood_pulse"
-          ],
-          "announce": "The Sump Warden opens the drains. Something squeaks back."
-        },
-        {
-          "below": 0.25,
-          "attacks": [
-            "undertow",
-            "drain_call",
-            "tide_spray_wide",
-            "flood_pulse"
-          ],
-          "announce": "The Sump Warden is enraged. Please keep hands inside the arena."
-        }
-      ]
+      "boss": false,
+      "resistances": {
+        "stunned": 0.5
+      },
+      "sprite": "brass_usher",
+      "level": 6,
+      "hp": 190,
+      "ac": 15,
+      "xp": 360,
+      "abilities": [],
+      "scores": {
+        "STR": 15,
+        "DEX": 13,
+        "CON": 14,
+        "INT": 8,
+        "WIS": 10,
+        "CHA": 12
+      },
+      "speed": 58,
+      "collision_radius": 13,
+      "knockback_resist": 0.75,
+      "dr": 0,
+      "behavior": {
+        "mode": "chase",
+        "pathfinding": "grid_bfs",
+        "repath_seconds": 0.3,
+        "preferred_distance": 40,
+        "detection_range": 640
+      },
+      "attacks": [],
+      "script": "brass_usher"
     }
   }
 }

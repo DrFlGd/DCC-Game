@@ -43,6 +43,7 @@ const ShowRules = preload("res://scripts/show/show_rules.gd")
 const Challenges = preload("res://scripts/show/challenges.gd")
 const ContentDB = preload("res://scripts/content/content_db.gd")
 const SponsorDrops = preload("res://scripts/show/sponsor_drops.gd")
+const BossBrain = preload("res://scripts/boss/boss_brain.gd")
 ## Clock colour thresholds in seconds when the rules give none (COLLAPSE_SYSTEM §8).
 const CLOCK_AMBER := 60.0
 const CLOCK_RED := 30.0
@@ -102,6 +103,9 @@ var _pulse_time := 0.0
 const BANNER_QUEUE := 3
 ## Wave 3E: the Companion node while the prototype is on (set by Game), else null.
 var companion = null
+## PR 7: the boss card, phase pips and screen flash read these (Game sets them).
+var boss_director = null
+var fx = null
 const ROOM_CLEAR_SECONDS := 1.1
 const BANNER_SECONDS := 1.0
 const WaveDirector = preload("res://scripts/wave_director.gd")
@@ -137,7 +141,12 @@ func _process(delta: float) -> void:
 
 
 ## Starts the ~1 s "ROOM CLEAR" flourish (DoorLock calls it on a locking room's clear).
+## PR 7: a boss kill clears its room too; the BOSS DOWN banner (BossDirector)
+## is that room's clear moment, so ROOM CLEAR stays away.
 func show_room_clear() -> void:
+    if boss_director != null and bool(boss_director.get("down_moment")):
+        boss_director.down_moment = false
+        return
     room_clear_left = ROOM_CLEAR_SECONDS
     refresh()
 
@@ -224,6 +233,8 @@ func _draw_hud() -> void:
     _draw_prompt(view)
     _draw_room_clear(view)
     _draw_banner(view)
+    _draw_boss_intro(view)
+    _draw_screen_flash(view)
 
 
 # --- Top strip (D-16) -----------------------------------------------------------
@@ -515,29 +526,158 @@ func _draw_banner(view: Vector2) -> void:
             Color(1.0, 0.95, 0.85, alpha))
 
 
-## HP bar for a live boss in the current room (any enemy with "boss": true)
-## with its phase in Roman numerals, laid over the room's north wall.
-## Self-contained: reads RunState only.
+## PR 7: the boss bar across the top of the room (over the north wall): the
+## boss's title, its HP with a tick at every phase threshold, one pip per
+## phase (lit up to the current one), the roar / stunned state and the name
+## of the pattern it is winding up. A mini-boss gets a slimmer gold bar.
+## Self-contained: reads RunState (and the catalogue through boss_director).
 func _draw_boss_bar(view: Vector2) -> void:
     var boss: Dictionary = {}
+    var mini: Dictionary = {}
     for foe in RunState.current_room().get("enemies", []):
-        if bool(foe.get("boss", false)) and int(foe["hp"]) > 0:
+        if int(foe["hp"]) <= 0:
+            continue
+        if bool(foe.get("boss", false)) and boss.is_empty():
             boss = foe
-            break
-    if boss.is_empty():
-        return
-    var width := 220.0
-    var height: float = maxf(10.0, float(Accessibility.px(8)) + 2.0)
+        elif bool(foe.get("miniboss", false)) and mini.is_empty():
+            mini = foe
+    if not boss.is_empty():
+        _draw_boss_strip(view, boss, false)
+    elif not mini.is_empty():
+        _draw_boss_strip(view, mini, true)
+
+
+func _draw_boss_strip(view: Vector2, boss: Dictionary, mini: bool) -> void:
+    var script: Dictionary = _script_of(boss)
+    var phases: Array = script.get("phases", [])
+    var width: float = 200.0 if mini else 300.0
+    var height: float = maxf(8.0 if mini else 10.0, float(Accessibility.px(8)) + 2.0)
     var origin := Vector2(floorf(view.x * 0.5 - width * 0.5), Layout.HUD_TOP + 3.0)
     var ratio: float = clampf(float(boss["hp"]) / float(maxi(1, int(boss["max_hp"]))), 0.0, 1.0)
-    canvas.draw_rect(Rect2(origin - Vector2(1, 1), Vector2(width + 2, height + 2)), Color("#0b0f16"))
-    canvas.draw_rect(Rect2(origin, Vector2(width * ratio, height)), Color("#b8323c"))
-    if int(boss.get("shield", 0)) + int(boss.get("ward", 0)) > 0:
-        canvas.draw_rect(Rect2(origin + Vector2(0, height - 2), Vector2(width, 2)), Color("#7fc4ff"))
-    var phase: int = int(boss.get("phase", 0))
-    var label: String = "%s  %s" % [String(boss.get("name", "Boss")).to_upper(),
-        "I".repeat(phase + 1) if phase < 3 else str(phase + 1)]
-    _text_box(label, origin + Vector2(0, height - 2), width, 8, Color.WHITE, true)
+    var st: Dictionary = boss.get("boss_state", {})
+    var mode: String = String(st.get("mode", ""))
+    var roaring: bool = mode == "roar" or float(boss.get("invulnerable", 0.0)) > 0.0
+    var fill := Color("#c9a13a") if mini else Color("#c2303c")
+    if roaring:
+        fill = fill.lerp(Color.WHITE, Accessibility.steady(0.45 + 0.35 * sin(_pulse_time * 20.0), 0.5))
+    canvas.draw_rect(Rect2(origin - Vector2(2, 2), Vector2(width + 4, height + 4)), Color("#05070b"))
+    canvas.draw_rect(Rect2(origin, Vector2(width, height)), Color("#2a1016") if not mini else Color("#2a2210"))
+    canvas.draw_rect(Rect2(origin, Vector2(width * ratio, height)), fill)
+    canvas.draw_rect(Rect2(origin, Vector2(width * ratio, 2)), Color(1, 1, 1, 0.22))
+    # Threshold ticks: where the next phases begin.
+    for i in range(1, phases.size()):
+        var x: float = origin.x + width * float(phases[i].get("below", 0.0))
+        var reached: bool = int(boss.get("phase", 0)) >= i
+        canvas.draw_line(Vector2(x, origin.y - 2), Vector2(x, origin.y + height + 2),
+            Color("#ffe9a8") if not reached else Color(1, 1, 1, 0.35), 2.0)
+    var edge := Color("#ff9aa0") if not mini else Color("#ffd27a")
+    if roaring:
+        edge = Color.WHITE
+    canvas.draw_rect(Rect2(origin - Vector2(1, 1), Vector2(width + 2, height + 2)), edge, false, 1.0)
+    var title: String = String(script.get("title", String(boss.get("name", "Boss")).to_upper()))
+    if String(boss.get("elite", "")) != "":
+        title = String(boss.get("name", title)).to_upper()
+    _text_box(title, origin + Vector2(0, height - 1), width, 8, Color.WHITE, true)
+    # Phase pips right of the bar.
+    var pip_at := origin + Vector2(width + 9.0, height * 0.5)
+    for i in range(phases.size()):
+        var center := pip_at + Vector2(10.0 * i, 0)
+        var lit: bool = i <= int(boss.get("phase", 0))
+        canvas.draw_circle(center, 3.6, Color("#05070b"))
+        canvas.draw_circle(center, 2.6, (Color("#ffd86b") if lit else Color("#4a3a40")))
+    # Below the bar: what the boss is doing (roar / open / the pattern's name).
+    var status := ""
+    var status_color := Color("#ffd8d8")
+    if roaring:
+        status = "ROAR - INVULNERABLE"
+        status_color = Color.WHITE
+    elif mode == "stunned":
+        status = "STUNNED - HIT IT!"
+        status_color = Color("#ffe78b")
+    elif mode == "telegraph" or mode == "active":
+        status = String(BossBrain.pattern(script, String(st.get("pattern", ""))).get("name", "")).to_upper()
+    if status != "":
+        _text_box(status, origin + Vector2(0, height + 10), width, 7, status_color, true)
+    if not phases.is_empty():
+        var phase_name: String = String(phases[clampi(int(boss.get("phase", 0)), 0, phases.size() - 1)].get("name", ""))
+        _text(phase_name.to_upper(), origin + Vector2(-4.0 - float(ThemeDB.fallback_font.get_string_size(
+            phase_name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(7)).x) - 6.0, height - 1),
+            7, Color("#ffd86b") if not mini else Color("#ffe3a3"))
+
+
+func _script_of(foe: Dictionary) -> Dictionary:
+    if boss_director == null or boss_director.game == null:
+        return {}
+    var definition: Dictionary = boss_director.game.catalogue.get("enemies", {}).get(String(foe["definition"]), {})
+    return BossBrain.script_for(boss_director.game.catalogue, definition)
+
+
+## PR 7: the boss intro card (1.5 s, the world frozen): a band across the
+## room with the title sliding in, the epithet, the sponsor gag and a pip per
+## phase; a thin bar runs out as the card closes.
+func _draw_boss_intro(view: Vector2) -> void:
+    if boss_director == null or boss_director.intro.is_empty():
+        return
+    var card: Dictionary = boss_director.intro
+    var t: float = boss_director.intro_ratio()
+    var appear: float = clampf(t * 6.0, 0.0, 1.0)
+    var fade: float = clampf((1.0 - t) * 8.0, 0.0, 1.0)
+    var alpha: float = minf(appear, fade)
+    var band_h := 96.0
+    var top: float = roundf(view.y * 0.5 - band_h * 0.5 + 10.0)
+    canvas.draw_rect(Rect2(Vector2(0, Layout.HUD_TOP), Vector2(view.x, view.y - Layout.HUD_TOP)),
+        Color(0.0, 0.0, 0.0, 0.45 * alpha))
+    canvas.draw_rect(Rect2(Vector2(0, top), Vector2(view.x, band_h)), Color(0.12, 0.02, 0.05, 0.92 * alpha))
+    # Diagonal show stripes along the band edges.
+    var stripe := Color(1.0, 0.82, 0.35, 0.85 * alpha)
+    for edge_y in [top, top + band_h - 4.0]:
+        canvas.draw_rect(Rect2(Vector2(0, edge_y), Vector2(view.x, 4)), Color(0.05, 0.0, 0.02, alpha))
+        var x := -8.0 + fmod(Accessibility.steady(_pulse_time * 40.0, 0.0), 16.0)
+        while x < view.x:
+            canvas.draw_colored_polygon(PackedVector2Array([Vector2(x, edge_y + 4), Vector2(x + 4, edge_y),
+                Vector2(x + 10, edge_y), Vector2(x + 6, edge_y + 4)]), stripe)
+            x += 16.0
+    var font: Font = ThemeDB.fallback_font
+    var slide: float = (1.0 - clampf(t * 4.0, 0.0, 1.0))
+    slide = slide * slide * 120.0
+    var title: String = String(card.get("title", "BOSS"))
+    var size: int = Accessibility.px(26)
+    var width: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+    var at := Vector2(roundf((view.x - width) * 0.5 - slide), top + 40.0)
+    canvas.draw_string_outline(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 4, Color(0.05, 0.0, 0.02, alpha))
+    canvas.draw_string(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, Color(1.0, 0.42, 0.36, alpha))
+    var epithet: String = String(card.get("epithet", ""))
+    if epithet != "":
+        _card_line(view, epithet, top + 55.0, 9, Color(1.0, 0.92, 0.85, alpha), slide * 0.5)
+    var sponsor: String = String(card.get("sponsor", ""))
+    if sponsor != "":
+        _card_line(view, "SPONSORED BY " + sponsor.to_upper(), top + 72.0, 8, Color(1.0, 0.85, 0.4, alpha), -slide * 0.5)
+    var pips: int = int(card.get("phases", 0))
+    for i in range(pips):
+        var center := Vector2(view.x * 0.5 - float(pips - 1) * 6.0 + 12.0 * i, top + 84.0)
+        canvas.draw_circle(center, 3.0, Color(1.0, 0.85, 0.4, alpha))
+    canvas.draw_rect(Rect2(Vector2(view.x * 0.5 - 60.0, top + band_h - 9.0), Vector2(120.0 * (1.0 - t), 2)),
+        Color(1, 1, 1, 0.6 * alpha))
+
+
+func _card_line(view: Vector2, value: String, y: float, font_size: int, color: Color, shift: float) -> void:
+    var font: Font = ThemeDB.fallback_font
+    var size: int = Accessibility.px(font_size)
+    var width: float = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+    var at := Vector2(roundf((view.x - width) * 0.5 + shift), y)
+    canvas.draw_string_outline(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 2, Color(0.05, 0.0, 0.02, color.a))
+    canvas.draw_string(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
+
+
+## PR 7: the full-screen flash of a phase roar or a boss down (fx.gd; faint
+## with reduced_flash).
+func _draw_screen_flash(view: Vector2) -> void:
+    if fx == null:
+        return
+    var color: Color = fx.screen_flash_color()
+    if color.a <= 0.0:
+        return
+    canvas.draw_rect(Rect2(Vector2.ZERO, view), color)
 
 
 # --- Ability and item slots (D-16) ------------------------------------------------

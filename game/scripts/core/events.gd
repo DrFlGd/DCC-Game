@@ -129,6 +129,29 @@ signal challenge_posted(room_id: int, challenge: Dictionary)
 ## false (just the toast).
 signal challenge_resolved(room_id: int, challenge: Dictionary, success: bool)
 
+# --- Bosses, mini-bosses and elites (gameplay rework PR 7) ---------------------
+
+## A boss room's intro card opened (the clock and the fight are frozen for
+## `card.seconds`): card {title, epithet, sponsor, seconds, definition}.
+signal boss_intro_started(definition_id: String, card: Dictionary)
+## The intro card closed and the fight is on.
+signal boss_intro_ended(definition_id: String)
+## A boss or mini-boss crossed an HP threshold into phase `phase` (0-based).
+## info: {from, phase, name, announce, seconds (time spent in the previous
+## phase), no_hit (the crawler took no damage in it), crumbled, boss, final}.
+signal boss_phase_changed(instance_id: String, definition_id: String, phase: int, info: Dictionary)
+## A boss pattern finished. result: {name, danger (it could hurt), damaged
+## (it hurt the crawler), close (something passed within close_call_px),
+## boss (false for mini-bosses)}.
+signal boss_pattern_ended(instance_id: String, definition_id: String, pattern_id: String, result: Dictionary)
+## The boss-down sequence started (slow motion, payout): info {seconds
+## (fight length), time_bonus, ratings, clean_phases, melee}.
+signal boss_down(definition_id: String, info: Dictionary)
+## A mini-boss landed in the room.
+signal miniboss_spotted(instance_id: String, definition_id: String)
+## An elite became active in the room (`modifier` is its elite id).
+signal elite_spotted(instance_id: String, modifier: String)
+
 # --- Combat ------------------------------------------------------------------
 
 ## An enemy instance (enemy["instance_id"], e.g. "3_1") lost `amount` HP.

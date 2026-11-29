@@ -51,6 +51,7 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 - **Rooms in waves (gameplay rework PR 4):** every combat room plays 2–3 telegraphed spawn waves ("WAVE 2/3"), holds crates, barrels and explosive barrels, and pays a seeded room-clear reward. See [Rooms, waves and props](#rooms-waves-and-props).
 - **Collapse clock v2 (gameplay rework PR 5):** a real-time clock in seconds, frozen in every menu and modal, paused in safe rooms and slowed in shrines; free doors; time bought back by clears, waves, secrets, items and ratings; a zero-clock grace period with escalating debris, stabilising by gaining time, and a hard collapse when the grace runs out. See [The collapse clock](#the-collapse-clock).
 - **The show (PR 5):** a ratings meter (Dead Air → Legendary) fed by style events with a combo multiplier, sponsor crates with a 0.8 s telegraph and four 10 s buffs, ratings seconds on every clear, an end-of-floor bonus, and seeded sponsor challenges on about 35 % of combat rooms. See [The show](#the-show-ratings-and-sponsors).
+- **Bosses and elites (gameplay rework PR 7):** three scripted 3-phase bosses (Armored Brute on floors 1–2, Sump Warden on 3–4, Grand Marquee on 5–6). Each fight builds weighted patterns from telegraphed primitives, and every one leaves a dodge gap that a test checks. A phase starts with a roar (invulnerable, a screen flash, an arena change), and a boss bar shows phase pips. A 1.5 s sponsored intro card freezes the clock. The show pays boss ratings and runs boss sponsor challenges. Boss down brings slow motion, a loot box, a ratings payout and +20 s on the clock. Elites get 8 behaviour modifiers, and mini-bosses appear in challenge rooms from floor 3. See [Bosses, elites and mini-bosses](#bosses-elites-and-mini-bosses).
 - **Interactions** (E): treasure chests, shrine trade-offs, the challenge altar, the guild-hall rest station and shop; trap rooms are gauntlets (spike lines, rolling debris, timed plates, pressure plates) with a chest at the end.
 - **Floor map** (M): visited and scouted rooms by kind, the clock, and door labels from the current room.
 - Room transitions via matching cardinal doors, room discovery, and an exit locked until the boss is defeated.
@@ -58,7 +59,7 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 - HUD with HP, the m:ss clock, the ratings row and the challenge strip (`FLOOR d/6`), door labels for clear bonuses and paused rooms, and restart handling.
 - **Six-floor run loop:** title screen (random or typed seed), per-depth room counts and fresh clock starting times, between-floor intermission, victory on floor 6, run summary for every outcome, abandon from pause, and persisted settings.
 - Omnidirectional aim (mouse or right stick); weapon-pattern melee and ranged attacks; data-driven enemy AI; enemy health/state maintained across revisits.
-- 27 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
+- 29 headless test suites (`tests/run_all.sh`), including seeded determinism fixtures, run on CI.
 - **Release pipeline (Wave 3D):** Linux / Windows / macOS export presets, `config/version` plus a build stamp shown on the title screen, a tag-driven export workflow. See [Builds and versions](#builds-and-versions).
 - **16×16 dungeon sampler stone floors, masonry, torches, side edges, double-leaf doors and prop sprites**, completed by generated placeholder south walls, corners, thresholds and door states (Wave 3B).
 - **Biomes by depth (Wave 3B):** stone crypt (floors 1–2), fungal cavern (3–4, spore clouds and luminous puddles), guild interiors for every guild hall; flooded catacombs, maintenance tunnels and bone foundry render as tinted crypt art until their art lands. See [Biomes](#biomes).
@@ -66,7 +67,7 @@ Gameplay code reads **Input Map actions** (Project → Project Settings → Inpu
 - **Separate per-biome and per-character/enemy assets** rather than a master atlas. See [asset conventions](assets/README.md).
 - **Fixed 36×20-tile rooms (D-16)**: a 1-tile wall ring around a 34×18-tile (544×288 world px) walkable interior, on a 640×360 canvas with integer scaling and an overlay HUD. Window size and the 1280×720 / 1920×1080 / 2560×1440 presets (or fullscreen) change only the whole-number scale. Minimum window 640×360.
 - **Deterministic rubble and pillar obstacles**, tested for walkable routes from room center to every connected exit.
-- **Data-driven enemy roster** (12 enemies: 9 pool archetypes and the summoned rat pup across 7 roles, plus 2 phased bosses; 2 elite modifiers), depth-scaled threat budgets, telegraphed attacks, hazards and summons, and a six-ability d20-inspired XP/level system.
+- **Data-driven enemy roster** (15 enemies: 9 pool archetypes and the summoned rat pup across 7 roles, 3 scripted bosses and 2 mini-bosses; 8 elite modifiers), depth-scaled threat budgets, telegraphed attacks, hazards and summons, and a six-ability d20-inspired XP/level system.
 - **Level-up cards** when XP crosses a threshold (gameplay rework PR 6): two abilities rise by 1 automatically, then combat freezes while you pick 1 of 3 seeded cards (mostly perks weighted toward your build, sometimes a stat package or a skill rank), with one paid reroll.
 - **Esc pause menu and character-stat page** with HP, AC, level, XP, proficiency, six scores/modifiers, and derived melee/ranged attack bonuses.
 - **Perks and synergies** (PR 6): 38 behaviour-changing perks with build tags (ricochets, homing, orbiting blades, shrapnel, chain lightning, fire trails, bullet reflection, ...) and 12 named synergies that switch on when two or three tags come together, with a banner and a list on **Esc → Inventory**.
@@ -284,6 +285,35 @@ Gameplay rework PR 4. Design: [ENCOUNTER_RULES §3.1–3.2, §7.1](../docs/desig
 - **Room-clear rewards** ([`room_rewards.gd`](scripts/room_rewards.gd), `room_rewards`): one seeded roll per cleared normal, elite or challenge room, on top of the flat credits, placed where the last enemy fell. Normal rooms: nothing 30, credits 30 (4–8 + 2 per depth), health orb 17 (30 % of max HP), consumable 15, **pick 1 of 2** 8 (two items; taking one with E makes the other vanish). Elite rooms lean to choices, challenge rooms to credits and health. Same room, same reward (`LootRules.seed_for`), never `RunState.rng`.
 - **Pace.** [`tools/room_pace.gd`](../tools/room_pace.gd) plays rooms with a bot and prints clear times per depth (`godot --headless --path game --script ../tools/room_pace.gd -- --seeds 8 [--kind elite|challenge]`). Floor 1 normal rooms take the bot about 14 s (median), which we read as 20–30 s for a player; the table is in ENCOUNTER_RULES §3.2. `--perks none|greedy` (PR 6) levels the crawler on arrival through the real level-up flow and either takes only stat packages or lets a greedy picker build toward synergies; the comparison is in COMBAT_AND_RPG §11.
 
+## Bosses, elites and mini-bosses
+
+Gameplay rework PR 7. Design: [ENEMY_TIERS §0.2](../docs/design/ENEMY_TIERS.md#02-bosses-elites-and-mini-bosses-pr-7), [ENCOUNTER_RULES §3.3](../docs/design/ENCOUNTER_RULES.md#33-bosses-elites-and-mini-bosses-pr-7).
+
+- **Boss scripts** live in [`data/bosses.json`](data/bosses.json).
+  - `defaults` sets the roar, intro card, gap minimum, bullet styles and boss-down payout. `scripts` holds one script per boss or mini-boss: title, epithet, sponsor, `phases` (`below`, name, announce, `arena`, weighted `patterns`), `patterns` (telegraph, recovery, cooldown, move, `range`, timed `steps`) and sponsor `challenges`.
+  - An enemy uses a script with `"script": "<id>"` in `enemies.json`. It then needs no `attacks` or `phases`.
+  - Primitives: `ring`, `fan`, `spiral`, `beam`, `slam`, `swipe`, `charge`, `summon`, `debris`, `puddle`, `spotlight`, `pyro` and `move`. Their fields are listed in [`boss_brain.gd`](scripts/boss/boss_brain.gd).
+  - `BossBrain.validate()` runs at startup and in tests. It checks phase counts and thresholds, ≥ 2 patterns per phase, telegraphs ≥ 0.4 s, a dodge gap on every step (`gap_report`), bullet speed, the boss hit cap and summon ids.
+- **Code layout** (all under `scripts/boss/`):
+  - `boss_brain.gd`: pure; the state machine, pattern choice, shapes and gaps.
+  - `boss_runtime.gd`: `combat.bosses`; bullets, shockwaves, beams, hazards, summons through `room_state.incoming`, phase checks, the roar and the arena.
+  - `boss_director.gd`: `game.boss_director`; the intro card, banners, flashes, ratings and the boss-down payout.
+  - `elite_behaviours.gd`: `combat.elites`.
+  - `boss_render.gd`: telegraphs, bullet styles, shockwaves, beams, auras and icons.
+  - The HUD draws the boss bar and the intro card.
+- **Intro card:** entering the boss room puts Game in `State.BOSS_INTRO` for 1.5 s (`defaults.intro_seconds`). Confirm or interact skips it after 0.45 s.
+- **Signals:** `boss_intro_started` / `boss_intro_ended`, `boss_phase_changed(instance_id, definition_id, phase, info)`, `boss_pattern_ended`, `boss_down(definition_id, info)`, `miniboss_spotted`, `elite_spotted`.
+- **Ratings** (`show.json` style events):
+  - Boss events: `boss_no_hit_phase` 10, `boss_phase_speed` 8 (a phase in ≤ 18 s), `boss_perfect_dodge` 4 (a pattern dodged with a close call) and `boss_down` 12 (×1.5 per clean phase).
+  - Kills: `miniboss_kill` 12; `elite_kill` is now 10.
+- **Boss sponsor challenges:** each boss room posts one of its script's challenges. The types are `boss_no_hit_phase`, `boss_speed_phase`, `boss_dodges` and `boss_melee_finish`.
+- **Elites** (`enemies.json` `elites.modifiers`): volatile, splitting, overclocked, riot shield, leeching, blinking, copycat and rallying.
+  - Each modifier has an aura tint, an icon, a callout, a `min_depth` and a weight.
+  - Elites come in elite rooms' last wave and in normal rooms' final wave (`encounters.elite_chance_by_depth`).
+- **Mini-bosses** (`encounters.miniboss`): on floors 3+, a challenge room's final wave brings a mini-boss 65 % of the time.
+- **Sprites:** placeholder 8-direction sheets made by `tools/gen_placeholder_sprites.py`.
+- **Boss pace:** `godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks none|greedy`.
+
 ## The System
 
 The dungeon is narrated by an indifferent, game-show-flavoured **system** (design: [GAME_DESIGN.md §8](../docs/design/GAME_DESIGN.md#8-the-dungeon-system-announcer-presentation-layer)). It is presentation only: it listens to `Events`, never changes the run, and never writes the HUD message line, which stays terse gameplay status.
@@ -337,10 +367,11 @@ It runs, failing fast with a summary: the import step, `tests/scripts_parse_test
 | `playfield_test.gd` | D-16: 36×20 rooms (34×18 walkable, 16 px), the 640×360 canvas, integer scaling and presets, the web stretch rule, door cells and centres, and for every room of 12 seeds the full obstacle count, open centre and door-to-door reachability |
 | `smoke_test.gd` | Pure logic: layout, assets, RPG math, catalogue, generation, obstacles, encounters, facing, Input Map |
 | `biomes_test.gd` | `biomes.json` validation and depth bands, biome on every room (depths 1–8, guild halls → guild_interior), atlases 128×96 with complete `tiles.json`, renderer slot lookup and fallback tint, fungal patches as valid hazard entries, affinity weights (depth 1–2 unchanged), a live fungal floor |
-| `determinism_test.gd` | Seed 424242 floor signature, kind-masked geometry, obstacle maps, encounters and a scripted combat trace equal captured constants (regenerated in Wave 2E for the special rooms, and in gameplay rework PR 2 for the 36×20 rooms: obstacle maps, encounters and the combat trace changed, the floor signature and geometry did not; in PR 3, only the combat trace, for the hit rule, the tempo and the AI; and in PR 4, everything including the geometry, for the 11-room floor, props and waves. The obstacle probe includes destructibles and the encounter probe every wave) |
+| `determinism_test.gd` | Seed 424242 floor signature, kind-masked geometry, obstacle maps, encounters and a scripted combat trace equal captured constants (regenerated in Wave 2E for the special rooms, and in gameplay rework PR 2 for the 36×20 rooms: obstacle maps, encounters and the combat trace changed, the floor signature and geometry did not; in PR 3, only the combat trace, for the hit rule, the tempo and the AI; in PR 4, everything including the geometry, for the 11-room floor, props and waves; and in PR 7, the encounters only, because the boss room now holds the 650 HP scripted brute alone. The obstacle probe includes destructibles and the encounter probe every wave) |
 | `run_state_test.gd` | `RunState`: start_run, multi-level XP, auto stat growth and stat packages, damage/heal clamps, the clock (`add_time`, `drain_clock`, ledger), telemetry, summary |
 | `enemies_test.gd` | Enemy schema v2 (shipped and broken records), roster, budgets within 10 % and composition rules over 20 seeds × depths 1–6, boss/elite rooms, spawn constraints, veteran/elite scaling, phases, twin_shot geometry, dormancy and wind-up state machine, PR 3 tempo data within the role ranges, separation, flanking and strafing |
-| `enemy_combat_test.gd` | Live `Combat`: wind-up timing and dodging, dormancy on entry, twin_shot hits a still crawler, boss phase roars, bulwark/volatile elites, summon caps, hazards, support wards, knockback, `boss_defeated` for both bosses |
+| `enemy_combat_test.gd` | Live `Combat`: wind-up timing and dodging, dormancy on entry, twin_shot hits a still crawler, scripted boss phase thresholds and roars, wards and volatile elites, summon caps, hazards, support wards, knockback, `boss_defeated` for every boss |
+| `boss_test.gd` | PR 7, about 450 checks:<br>• **Pure:** the boss scripts validate, and broken scripts are rejected; the phase thresholds of every scripted enemy; pattern choice is seeded and replays, never repeats back to back, mixes ≥ 2 patterns per phase, and skips cooldowns; every pattern of every script runs, telegraphs for its time, draws its shapes and leaves a dodge gap in every volley it fires; bosses by depth; mini-boss and elite-modifier rules by depth.<br>• **Live:** roar invulnerability and the final-phase flag; the stunned ×1.25; each of the 8 elite modifiers in play, with one callout per elite; a mini-boss announcement, phase and kill rating; summons through `incoming`, with the cap and death cleanup; the intro card freezing the clock and the boss, and the boss challenge it posts; the boss-down payout (clock, ratings, slow motion, loot box); the boss challenge rules; bullet contrast on every biome palette |
 | `events_test.gd` | `Events` signals during scripted door transitions, kills, boss gate, death, collapse and floor clear |
 | `menu_integration_test.gd` | Live `Main.tscn`: level-up/pause modals, state machine, resolution, F9/R, Input-Map-driven physics loop; gamepad-only traversal (synthesized joypad events): title → Settings → Remap controls → B → B, Start → pause → Inventory → B → B, Back → map → B |
 | `input_test.gd` | Wave 3C: aim source rules (stick beats mouse, deadzone, movement fallback, hold), aim-assist geometry, event-string round trips, rebinding (apply, swap, refuse, reserved, movement arrows, pause), defaults, `[input]` and accessibility persistence, text-scale helper, high contrast, reduced flash in `fx`, device hints, controls screen capture / cancel / reset, choice-dialog B, settings rebuild, live gamepad aim and reticle |
@@ -401,6 +432,7 @@ tools/capture.sh --set rooms --out /tmp/rooms              # one shot per PR 4 r
 tools/capture.sh --set rooms --room secret                 # only one of them
 tools/capture.sh --set show --out /tmp/show                # PR 5: challenge strip, ratings and combo, drop telegraph, toast feed, low clock, summary
 tools/capture.sh --set builds --out /tmp/builds            # PR 6: slot column, level-up cards, synergy banner, perk fight, inventory, pickup card, controls
+tools/capture.sh --set bosses --out /tmp/bosses            # PR 7: intro cards, each boss in phase 1 and its final phase, a phase roar, boss down, elites, a mini-boss
 ```
 
 | File | Moment |
@@ -416,6 +448,14 @@ tools/capture.sh --set builds --out /tmp/builds            # PR 6: slot column, 
 `--set screens` saves `01-title` … `15-summary` (title, settings, controls, the HUD with a stocked loadout and a pickup tooltip, the floor map, a shrine dialog, every pause page, level-up, intermission, summary) and `16`–`22`, the same screens at 150 % text with high contrast. Use it to check that every screen fits the 640×360 canvas.
 
 `--set builds` (PR 6) saves `40-hud-slots`, `41-level-up-cards`, `42-synergy-banner`, `43-perk-fight`, `44-perk-fight-late`, `45-inventory-synergies`, `46-pickup-card`, `47-controls` and `48-controls-abilities`; perks are granted with `Inventory.acquire` and kills award no XP, so no level-up interrupts the fight.
+
+`--set bosses` (PR 7) saves the following shots:
+
+- Per boss (brute, warden, marquee): `50/53/56-intro-<boss>`, `51/54/57-<boss>-phase1` and `52/55/58-<boss>-final`.
+- `60-phase-transition` and `61-boss-down`.
+- `62-elite-riot-shield`, `63-elite-rallying`, `64-elite-copycat` and `65-miniboss`.
+
+The bot fights for real. HP is pushed across the phase thresholds with `Combat.apply_damage`. The elite and mini-boss rooms are staged by spawning those foes into a normal room.
 
 `--set rooms` jumps the crawler to each PR 4 room kind of the seed's floors 1–6 and saves `10-challenge-altar`, `11-challenge-waves`, `12-shrine`, `13-trap-gauntlet`, `14-elite`, `15-secret-wall`, `16-secret-revealed`, `17-secret-room`, `18-explosive-fuse`, `19-explosive-blast`, `20-room-reward` and `21-wave-two`. `--room KIND` (challenge, shrine, trap, elite, secret, explosive, reward, waves) takes only that one. Kills staged for these shots award no XP, so no level-up overlay gets in the way.
 

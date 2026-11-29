@@ -6,6 +6,7 @@ extends SceneTree
 const Enemies = preload("res://scripts/enemy_system.gd")
 const Generator = preload("res://scripts/floor_generator.gd")
 const Contents = preload("res://scripts/room_contents.gd")
+const BossBrain = preload("res://scripts/boss/boss_brain.gd")
 const SEEDS := 20
 var failures := 0
 var catalogue: Dictionary = {}
@@ -55,7 +56,9 @@ func _test_shipped_catalogue() -> void:
         var data: Dictionary = defs[enemy_id]
         if bool(data["boss"]):
             bosses.append(enemy_id)
-            check(data["phases"].size() >= 2, "%s has at least two phases" % enemy_id)
+            # PR 7: bosses are scripted (bosses.json phases and patterns).
+            check(BossBrain.script_for(catalogue, data).get("phases", []).size() >= 2,
+                "%s has at least two scripted phases" % enemy_id)
         elif not bool(data.get("summon_only", false)):
             normals += 1
             normal_roles[data["role"]] = true
@@ -71,16 +74,23 @@ func _test_shipped_catalogue() -> void:
                 "%s sheet is 8 frames of the declared size" % enemy_id)
     check(normals >= 8, "at least 8 normal archetypes (got %d)" % normals)
     check(normal_roles.size() >= 6, "normal archetypes span 6+ roles: %s" % [normal_roles.keys()])
-    check(bosses.size() == 2 and "armored_brute" in bosses and "sump_warden" in bosses,
-        "two bosses: %s" % [bosses])
-    check(defs["sump_warden"]["phases"].size() == 3, "sump warden has three phases")
-    check(catalogue["elites"]["modifiers"].size() >= 2, "two elite modifiers")
+    check(bosses.size() == 3 and "armored_brute" in bosses and "sump_warden" in bosses
+        and "grand_marquee" in bosses, "three bosses: %s" % [bosses])
+    check(BossBrain.script_for(catalogue, defs["sump_warden"])["phases"].size() == 3,
+        "sump warden has three phases")
+    check(catalogue["elites"]["modifiers"].size() >= 6, "six or more elite behaviour modifiers")
+    check(BossBrain.validate(catalogue).is_empty(), "boss scripts validate: %s" % [BossBrain.validate(catalogue)])
+    var minis: Array = []
+    for enemy_id in defs:
+        if Enemies.is_miniboss(defs[enemy_id]):
+            minis.append(enemy_id)
+            check(Enemies.is_scripted(defs[enemy_id]) and not bool(defs[enemy_id]["boss"]),
+                "%s is a scripted non-boss" % enemy_id)
+    check(minis.size() >= 2, "two mini-bosses: %s" % [minis])
     for rat in ["rat_scavenger", "spitting_rat", "hulking_rat"]:
         check(int(defs[rat]["band"]) == 1, rat + " is band I")
     check(Enemies.max_hit(defs["hulking_rat"], Enemies.attack_by_id(defs["hulking_rat"], "claw")) == 7,
         "hulking claw retuned to max 7")
-    check(Enemies.max_hit(defs["armored_brute"], Enemies.attack_by_id(defs["armored_brute"], "maul")) == 10,
-        "brute maul retuned to max 10")
     check("beast" in defs["rat_scavenger"]["tags"] and "armored" in defs["rubble_golem"]["tags"],
         "target_tag tags present")
 
@@ -99,7 +109,16 @@ func _test_broken_records() -> void:
     broken["enemies"]["spitting_rat"]["attacks"][0]["projectile_speed"] = 400
     broken["enemies"]["spitting_rat"]["attacks"][0]["type"] = "beam"
     broken["enemies"]["nest_mother"]["attacks"][0]["summon"]["id"] = "rat_scavenger"
-    broken["enemies"]["sump_warden"]["phases"][1]["attacks"].append("tsunami")
+    # A legacy (unscripted) boss still validates its phases[] attack ids.
+    var legacy: Dictionary = broken["enemies"]["rubble_golem"].duplicate(true)
+    legacy["boss"] = true
+    legacy["role"] = "boss"
+    legacy["hp"] = 300
+    legacy["phases"] = [{"below": 1.0, "attacks": ["slam"]}, {"below": 0.5, "attacks": ["slam", "tsunami"]}]
+    broken["enemies"]["legacy_boss"] = legacy
+    broken["enemies"]["spore_matriarch"].erase("script")
+    broken["enemies"]["brass_usher"]["phases"] = [{"below": 1.0, "attacks": []}]
+    broken["enemies"]["grand_marquee"]["script"] = "no_such_script"
     broken["enemies"]["spore_puffer"].erase("threat")
     broken["enemies"]["lobber"]["abilities"] = []
     var problems: Array[String] = Enemies.validate_catalogue(broken)
@@ -119,6 +138,10 @@ func _test_broken_records() -> void:
     check(has_problem(problems, "spore_puffer: missing threat"), "missing field reported")
     check(has_problem(problems, "lobber.firebomb: puddle attacks need the 'puddle' ability"),
         "attack type requires its ability")
+    check(has_problem(problems, "spore_matriarch: mini-bosses need a boss script"), "mini-boss needs a script")
+    check(has_problem(problems, "brass_usher: scripted enemies take their phases from the script"),
+        "scripted enemies carry no phases[]")
+    check(has_problem(problems, "grand_marquee: unknown boss script 'no_such_script'"), "script ids checked")
     var old: Dictionary = catalogue.duplicate(true)
     old["schema_version"] = 1
     check(has_problem(Enemies.validate_catalogue(old), "schema_version must be 2"), "schema version checked")
@@ -136,7 +159,8 @@ func _test_budgets_and_composition() -> void:
     # Gameplay rework PR 4: budget (14 + 5 x depth) x intensity x kind, spent in waves.
     check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 19, "depth 1 standard budget 19")
     check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 57, "depth 6 heavy budget 57")
-    check(Enemies.threat_budget(catalogue, "boss", 1) == 7, "depth 1 boss escort budget 7")
+    # PR 7: bosses fight alone (adds come from their summon patterns).
+    check(Enemies.threat_budget(catalogue, "boss", 1) == 0, "boss rooms have no escort budget")
     check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 30, "depth 1 challenge budget 30")
     check(Enemies.threat_budget(catalogue, "start", 3) == 0, "start rooms get no budget")
     check(Enemies.threat_budget(catalogue, "trap", 3) == 0, "trap gauntlets hold no enemies")
@@ -234,23 +258,19 @@ func _test_boss_and_elite_rooms() -> void:
         for seed_index in range(SEEDS):
             var plan: Dictionary = _plan_for(700 + seed_index, 3, "boss", depth)
             var picks: Array = plan["picks"]
-            var bosses := 0
-            for pick in picks:
-                if bool(pick.get("boss", false)):
-                    bosses += 1
-                elif Enemies.band_for_depth(catalogue, depth) == 1:
-                    check(not ["summoner", "support"].has(String(pick["role"])), "band I escort roles")
-            check(bosses == 1 and bool(picks[0].get("boss", false)), "exactly one boss, placed first")
-            check(int(plan["spent"]) <= int(plan["budget"]) + 2, "escort within budget + 2")
+            check(picks.size() == 1 and bool(picks[0].get("boss", false)), "exactly one boss, alone")
             var boss_id: String = String(picks[0]["id"])
-            seen_options["%s%s" % [boss_id, picks[0]["elite"]]] = true
+            seen_options[boss_id] = true
+            # PR 7: bosses by depth (encounters.boss_pool).
             if depth <= 2:
                 check(boss_id == "armored_brute", "depths 1-2 boss is the brute")
             elif depth <= 4:
                 check(boss_id == "sump_warden", "depths 3-4 boss is the sump warden")
-            check(bool(defs[boss_id]["boss"]), "boss pool entries are boss-flagged")
-    check(seen_options.has("sump_warden") and seen_options.has("armored_brutebulwark"),
-        "depth 5-6 pool yields both the warden and the bulwark brute: %s" % [seen_options.keys()])
+            else:
+                check(boss_id == "grand_marquee", "depths 5-6 boss is the grand marquee")
+            check(bool(defs[boss_id]["boss"]) and Enemies.is_scripted(defs[boss_id]),
+                "boss pool entries are scripted bosses")
+    check(seen_options.size() == 3, "three bosses across depths 1-6: %s" % [seen_options.keys()])
     var elites := 0
     for seed_index in range(SEEDS):
         var plan: Dictionary = _plan_for(300 + seed_index, 7, "elite", 3)
@@ -265,10 +285,80 @@ func _test_boss_and_elite_rooms() -> void:
         check(plan["waves"].size() == 3 and last.any(func(pick): return String(pick["elite"]) != ""),
             "the elite is in the last wave")
         elites += count
-        var normal: Dictionary = _plan_for(300 + seed_index, 7, "normal", 2)
+        var normal: Dictionary = _plan_for(300 + seed_index, 7, "normal", 1)
         for pick in normal["picks"]:
-            check(String(pick["elite"]) == "", "no elites in band I normal rooms")
+            check(String(pick["elite"]) == "", "no elites in floor 1 normal rooms")
     check(elites == SEEDS, "elite rooms always field an elite")
+    _test_elite_odds()
+    _test_miniboss_rules()
+
+
+## PR 7: normal rooms roll an elite for their final wave by depth; modifiers
+## unlock by depth.
+func _test_elite_odds() -> void:
+    check(Enemies.elite_chance(catalogue, 1) == 0.0 and Enemies.elite_chance(catalogue, 2) > 0.0
+        and Enemies.elite_chance(catalogue, 6) > Enemies.elite_chance(catalogue, 3)
+        and Enemies.elite_chance(catalogue, 9) == Enemies.elite_chance(catalogue, 6),
+        "elite chance rises with depth (0 on floor 1, the last entry covers deeper floors)")
+    var counts: Dictionary = {}
+    for depth in [2, 6]:
+        var elites := 0
+        for seed_index in range(200):
+            var plan: Dictionary = _plan_for(5000 + seed_index, 4, "normal", depth)
+            var last: Array = plan["waves"].back()["picks"]
+            for pick in plan["picks"]:
+                if String(pick["elite"]) != "":
+                    elites += 1
+                    check(last.has(pick), "a normal room's elite is in its final wave")
+                    var unlock: int = int(catalogue["elites"]["modifiers"][String(pick["elite"])].get("min_depth", 1))
+                    check(unlock <= depth, "%s unlocked at depth %d" % [pick["elite"], depth])
+        counts[depth] = elites
+    check(int(counts[2]) > 0 and int(counts[6]) > int(counts[2]), "more elites deeper: %s" % [counts])
+    check(Enemies.modifier_options(catalogue, 1).size() >= 4 and Enemies.modifier_options(catalogue, 3).size()
+        == catalogue["elites"]["modifiers"].size(), "four modifiers on floor 1, all of them by floor 3")
+    var rng := RandomNumberGenerator.new()
+    var seen: Dictionary = {}
+    for i in range(400):
+        rng.seed = i
+        seen[Enemies._pick_modifier(catalogue, rng, 6)] = true
+    check(seen.size() == catalogue["elites"]["modifiers"].size(), "every modifier can be picked: %s" % [seen.keys()])
+
+
+## PR 7: challenge rooms' final wave can bring a mini-boss from floor 3.
+func _test_miniboss_rules() -> void:
+    var defs: Dictionary = catalogue["enemies"]
+    for depth in [1, 2]:
+        for seed_index in range(40):
+            var plan: Dictionary = _plan_for(800 + seed_index, 6, "challenge", depth)
+            check(not plan.has("miniboss"), "no mini-boss before floor 3")
+    var found := {}
+    for depth in [3, 4, 5, 6]:
+        var with := 0
+        for seed_index in range(40):
+            var plan: Dictionary = _plan_for(800 + seed_index, 6, "challenge", depth)
+            for kind in ["normal", "elite"]:
+                check(not _plan_for(800 + seed_index, 6, kind, depth).has("miniboss"),
+                    "mini-bosses only in challenge rooms")
+            if not plan.has("miniboss"):
+                continue
+            with += 1
+            var id: String = String(plan["miniboss"])
+            found[id] = true
+            check(Enemies.miniboss_options(catalogue, depth).has(id), "%s fits depth %d" % [id, depth])
+            var last: Array = plan["waves"].back()["picks"]
+            var minis: Array = last.filter(func(pick): return bool(pick.get("miniboss", false)))
+            check(minis.size() == 1 and String(minis[0]["id"]) == id, "the mini-boss joins the final wave")
+            for wave in plan["waves"]:
+                check(Array(wave["picks"]).size() >= 2, "every wave still has two enemies")
+            check(last.size() >= 2, "the mini-boss brings company")
+        check(with > 10 and with < 40, "depth %d: some challenge rooms have a mini-boss (%d / 40)" % [depth, with])
+    check(found.has("spore_matriarch") and found.has("brass_usher"), "both mini-bosses appear: %s" % [found.keys()])
+    var placed: Array[Dictionary] = Enemies.generate_encounter(catalogue, "challenge", 801, 6, {}, 5)
+    var mini_placed: Array = placed.filter(func(foe): return bool(foe.get("miniboss", false)))
+    check(mini_placed.size() <= 1, "at most one mini-boss placed")
+    for foe in mini_placed:
+        check(Enemies.is_scripted(defs[String(foe["definition"])]) and not bool(foe["boss"]),
+            "a placed mini-boss is scripted and not a boss")
 
 
 func _test_spawn_constraints() -> void:
@@ -346,25 +436,35 @@ func _test_scaling_and_elites() -> void:
         "veteran attack and damage bonus")
     var bite: Dictionary = Enemies.attack_by_id(catalogue["enemies"]["rat_scavenger"], "bite")
     check(is_equal_approx(Enemies.wind_up_of(scavenger, bite), 0.26 * 0.81), "veteran wind-up x0.9^2")
-    var golem: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2.ZERO, 3, "bulwark")
-    check(int(golem["max_hp"]) == 223, "bulwark elite HP 85 x1.75 x1.5")
+    # PR 7: elites change behaviour; their base keeps a modest HP bump.
+    var golem: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2.ZERO, 3, "riot_shield")
+    check(int(golem["max_hp"]) == 111, "elite HP 85 x1.3 (modifiers add no HP)")
     check(int(golem["xp"]) == 375 and int(golem["threat"]) == 12, "elite XP x2.5 and threat x2")
-    check(int(golem["shield"]) == 8 and is_equal_approx(float(golem["knockback_resist"]), 1.0),
-        "bulwark shield 8 and knockback resist +0.25 (capped at 1)")
-    check(String(golem["name"]) == "Bulwark Rubble Golem" and Color.html_is_valid(String(golem["tint"])),
-        "elite name prefix and tint")
-    check(int(golem["ac"]) == 15 and is_equal_approx(float(golem["damage_mult"]), 1.15),
-        "bulwark AC +1, elite damage x1.15")
+    check(not Dictionary(golem["guard"]).is_empty() and is_equal_approx(float(golem["knockback_resist"]), 1.0),
+        "riot shield guard and knockback resist +0.25 (capped at 1)")
+    check(String(golem["name"]) == "Riot-Shielded Rubble Golem" and Color.html_is_valid(String(golem["tint"]))
+        and String(golem["icon"]) == "shield", "elite name prefix, tint and icon")
+    check(is_equal_approx(float(golem["damage_mult"]), 1.1), "elite damage x1.1")
     var volatile: Dictionary = Enemies.make_instance(catalogue, "shellback_charger", Vector2.ZERO, 3, "volatile")
     check("volatile" in volatile["modifiers"] and "elite" in volatile["tags"], "volatile modifier tagged")
     check(volatile["name"] == "Volatile Shellback Charger" and float(volatile["speed"]) > 32.0,
         "volatile prefix and speed")
-    var brute: Dictionary = Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 3, "bulwark")
-    check(int(brute["max_hp"]) == 280 and int(brute["shield"]) == 8 and bool(brute["boss"]),
-        "boss elites keep their band HP and gain the modifier's shield")
-    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 220
-        and int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 3)["max_hp"]) == 320,
-        "sump warden HP 220 / 320 by band")
+    var fast: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2.ZERO, 1, "overclocked")
+    var plain: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2.ZERO, 1)
+    check(float(fast["speed"]) > float(plain["speed"]) * 1.3 and float(fast["cooldown_mult"]) < 1.0
+        and float(fast["wind_up_mult"]) < float(plain["wind_up_mult"]), "overclocked: faster, shorter cooldowns and wind-ups")
+    var defs: Dictionary = catalogue["enemies"]
+    check(Enemies.cooldown_mult(fast, defs["rat_scavenger"]) < 1.0, "overclocked cooldown multiplier applies")
+    # Riot shield: frontal hits are cut, hits from behind are not.
+    golem["pos"] = Vector2(100, 100)
+    golem["guard_aim"] = Vector2.RIGHT
+    var front: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.LEFT, "slot": "melee"})
+    var back: int = Enemies.mitigate(golem, defs["rubble_golem"], 40, {"direction": Vector2.RIGHT, "slot": "melee"})
+    check(front < back / 3 and back == 38, "riot shield: front %d vs back %d" % [front, back])
+    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 720
+        and int(Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 1)["max_hp"]) == 650
+        and int(Enemies.make_instance(catalogue, "grand_marquee", Enemies.MID, 3)["max_hp"]) == 820,
+        "boss HP: brute 650, warden 720, marquee 820")
     var golem_plain: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2(100, 100), 3)
     check(is_equal_approx(Enemies.apply_knockback(golem_plain, Vector2.RIGHT, 40.0, {}), 10.0),
         "knockback scaled by knockback_resist 0.75")
@@ -373,23 +473,20 @@ func _test_scaling_and_elites() -> void:
 
 
 func _test_phases() -> void:
-    var brute: Dictionary = catalogue["enemies"]["armored_brute"]
-    check(Enemies.phase_index(brute, 42, 42) == 0 and Enemies.phase_index(brute, 21, 42) == 0,
-        "brute phase 1 down to 50 %")
-    check(Enemies.phase_index(brute, 20, 42) == 1, "brute phase 2 below 50 %")
-    var warden: Dictionary = catalogue["enemies"]["sump_warden"]
-    check(Enemies.phase_index(warden, 54, 90) == 0 and Enemies.phase_index(warden, 53, 90) == 1,
-        "warden phase 2 below 60 %")
-    check(Enemies.phase_index(warden, 22, 90) == 2 and Enemies.phase_index(warden, 23, 90) == 1,
-        "warden phase 3 below 25 %")
-    var foe: Dictionary = Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)
-    check(Enemies.active_attack_ids(foe, warden) == ["tide_spray", "flood_pulse"], "phase 1 attack set")
-    Enemies.enter_phase(foe, 2)
-    check(Enemies.active_attack_ids(foe, warden).has("tide_spray_wide"), "phase 3 attack set")
+    # Legacy (unscripted) phases still work for data-only bosses.
+    var legacy := {"phases": [{"below": 1.0, "attacks": ["a"]}, {"below": 0.5, "attacks": ["a", "b"]}]}
+    check(Enemies.phase_index(legacy, 42, 42) == 0 and Enemies.phase_index(legacy, 21, 42) == 0,
+        "phase 1 down to 50 %")
+    check(Enemies.phase_index(legacy, 20, 42) == 1, "phase 2 below 50 %")
+    var foe: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Enemies.MID, 3)
+    Enemies.enter_phase(foe, 1)
     check(float(foe["invulnerable"]) == 1.0 and foe["state"] == "idle", "phase roar")
-    foe["hp"] = 20
-    check(Enemies.is_enraged(foe, warden) and Enemies.cooldown_mult(foe, warden) == 0.8,
-        "warden enrage below 25 %: cooldowns x0.8")
+    # PR 7: scripted thresholds (BossBrain; boss_test.gd covers the rest).
+    var warden: Dictionary = BossBrain.script_for(catalogue, catalogue["enemies"]["sump_warden"])
+    check(BossBrain.phase_index(warden, 66, 100) == 0 and BossBrain.phase_index(warden, 64, 100) == 1,
+        "warden phase 2 below 65 %")
+    check(BossBrain.phase_index(warden, 29, 100) == 2 and BossBrain.phase_index(warden, 31, 100) == 1,
+        "warden phase 3 below 30 %")
 
 
 func _test_geometry() -> void:
@@ -412,8 +509,8 @@ func _test_geometry() -> void:
     var moving: Array[Vector2] = Enemies.volley_directions(spitter, defs["spitting_rat"], spit,
         Vector2(0, 105))
     check(is_equal_approx(moving[1].angle(), 0.25), "lead shot leans 0.25 rad toward the motion")
-    var spray: Array[Vector2] = Enemies.volley_directions(spitter, defs["sump_warden"],
-        Enemies.attack_by_id(defs["sump_warden"], "tide_spray"), Vector2.ZERO)
+    var spray: Array[Vector2] = Enemies.volley_directions(spitter, defs["spitting_rat"],
+        {"count": 5, "spread": 60}, Vector2.ZERO)
     check(spray.size() == 5 and is_equal_approx(spray[0].angle_to(spray[4]), deg_to_rad(60.0)),
         "tide spray fans 5 shots over 60 degrees")
     var gap: float = 100.0 * deg_to_rad(15.0) - 2.0 * 2.0

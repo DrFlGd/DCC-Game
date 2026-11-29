@@ -421,6 +421,24 @@
       {"text": "Ten seconds, give or take. Mostly take.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"},
       {"text": "{clock}! The ceiling has started its farewell tour.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"},
       {"text": "Final seconds. Run now, reflect on your choices later.", "weight": 1.0, "priority": 5, "cooldown_seconds": 10, "once_per_run": false, "category": "warning"}
+    ],
+    "boss_intro": [
+      {"text": "Tonight's main event: the {enemy}! Brought to you by {sponsor}.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Ladies, gentlemen and things in the walls: the {enemy}! A word from {sponsor} first.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "The {enemy} enters the arena. {sponsor} would like you to die on camera.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Lights down, cameras up. It's the {enemy}, courtesy of {sponsor}.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
+      {"text": "Boss fight! The {enemy} is sponsored by {sponsor}. You are sponsored by nobody.", "weight": 1.0, "priority": 5, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"}
+    ],
+    "boss_pattern_dodged": [
+      {"text": "Not a scratch! The {enemy}'s {pattern} hits nothing but ratings.", "weight": 1.0, "priority": 3, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"},
+      {"text": "Threaded the needle through {pattern}. The audience gasps on cue.", "weight": 1.0, "priority": 3, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"},
+      {"text": "{pattern}? Dodged with style. The {enemy} would like a word with its choreographer.", "weight": 1.0, "priority": 3, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"},
+      {"text": "Clean through the {enemy}'s {pattern}. Somebody clip that.", "weight": 1.0, "priority": 3, "cooldown_seconds": 8, "once_per_run": false, "category": "celebration"}
+    ],
+    "miniboss_spotted": [
+      {"text": "A mini-boss! The {enemy} wants a word, and the word is 'ouch'.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "warning"},
+      {"text": "Surprise guest: the {enemy}. Smaller than a boss, meaner than a landlord.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "warning"},
+      {"text": "The {enemy} crashes the challenge. The sponsors love an interruption.", "weight": 1.0, "priority": 4, "cooldown_seconds": 0, "once_per_run": false, "category": "warning"}
     ]
   }
 }

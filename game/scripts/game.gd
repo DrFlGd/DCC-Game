@@ -45,7 +45,8 @@ signal state_changed(previous: int, current: int)
 ## Events.game_state_changed(previous_name, current_name).
 ## MAP / DIALOG (Wave 2E): floor map overlay or a RoomServices choice modal;
 ## the world is frozen as in PAUSED.
-enum State { RUNNING, LEVEL_UP, PAUSED, ENDED, TITLE, SUMMARY, INTERMISSION, MAP, DIALOG }
+## PR 7: BOSS_INTRO freezes the world (and the clock) while the boss card shows.
+enum State { RUNNING, LEVEL_UP, PAUSED, ENDED, TITLE, SUMMARY, INTERMISSION, MAP, DIALOG, BOSS_INTRO }
 
 const Generator = preload("res://scripts/floor_generator.gd")
 const Collapse = preload("res://scripts/collapse_policy.gd")
@@ -86,6 +87,8 @@ const PropSystem = preload("res://scripts/prop_system.gd")
 const Props = preload("res://scripts/props.gd")
 const Gauntlet = preload("res://scripts/gauntlet.gd")
 const ShowDirector = preload("res://scripts/show_director.gd")
+const BossDirector = preload("res://scripts/boss/boss_director.gd")
+const BossBrain = preload("res://scripts/boss/boss_brain.gd")
 
 ## World room bounds (the 34x18-tile walkable interior); never changes with
 ## window size.
@@ -133,6 +136,8 @@ var waves: WaveDirector
 var props: PropSystem
 ## Gameplay rework PR 5: ratings, sponsor drops and challenges (show_director.gd).
 var show_director: ShowDirector
+## Gameplay rework PR 7: boss intro cards, phase moments, boss-down payouts.
+var boss_director: BossDirector
 ## Wave 3E follower prototype (companion.gd); null unless
 ## RunState.companion_enabled (prototype_rules `companion.enabled`, F8).
 var companion: Companion
@@ -144,6 +149,7 @@ func _ready() -> void:
         return
     catalogue = Enemies.load_catalogue()
     var problems: Array[String] = Enemies.validate_catalogue(catalogue)
+    problems.append_array(BossBrain.validate(catalogue))
     if not problems.is_empty():
         push_error("Invalid enemy definitions: %s" % [problems])
         get_tree().quit(1)
@@ -189,6 +195,10 @@ func _ready() -> void:
     combat.props = props
     show_director = _ensure_child("ShowDirector", ShowDirector) as ShowDirector
     show_director.setup(self)
+    boss_director = _ensure_child("BossDirector", BossDirector) as BossDirector
+    boss_director.setup(self)
+    hud.boss_director = boss_director
+    hud.fx = combat.fx
     skills = _ensure_child("SkillSystem", SkillSystem) as SkillSystem
     skills.setup(self)
     builds = _ensure_child("BuildSystem", BuildSystem) as BuildSystem
@@ -440,6 +450,14 @@ func _change_state(next: State) -> void:
 func _physics_process(delta: float) -> void:
     if get_viewport_rect().size != Vector2(layout["viewport"]):
         _relayout()
+    # PR 7: the boss card counts down in real time; everything else is frozen.
+    if state == State.BOSS_INTRO:
+        combat.fx.update(delta, true)
+        boss_director.update_intro(delta)
+        # The card can be skipped once it has been on screen for a moment.
+        if state == State.BOSS_INTRO and boss_director.intro_ratio() > 0.3 \
+                and (Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("interact")):
+            boss_director.end_intro()
     if state != State.RUNNING:
         _redraw()
         return
@@ -509,6 +527,8 @@ func _physics_process(delta: float) -> void:
     # PR 5: the ratings meter, falling sponsor crates and the challenge timer.
     if state == State.RUNNING:
         show_director.update(step)
+    if state == State.RUNNING:
+        boss_director.update(step)
     if state == State.RUNNING:
         clock.update(step)
     if state == State.RUNNING:
@@ -642,6 +662,18 @@ func _unhandled_input(event: InputEvent) -> void:
             and RunState.level < 20:
         # Prototype playtest shortcut: jump to the next XP threshold.
         RunState.award_xp(maxi(0, RPG.next_level_xp(RunState.level) - RunState.xp))
+
+
+## PR 7: BossDirector opens the boss card: the world freezes (BOSS_INTRO).
+func begin_boss_intro() -> void:
+    if state == State.RUNNING:
+        _change_state(State.BOSS_INTRO)
+
+
+## PR 7: the card closed; the fight starts.
+func end_boss_intro() -> void:
+    if state == State.BOSS_INTRO:
+        _change_state(State.RUNNING)
 
 
 ## Opens the floor map overlay (only from RUNNING); the world freezes.

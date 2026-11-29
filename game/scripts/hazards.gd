@@ -15,6 +15,11 @@ extends RefCounted
 ## while active, i.e. a damage-over-time puddle; 0 = one activation),
 ## `hits_player` (bool, default true; PR 6 perk hazards set false),
 ## `label` (String drawn above the telegraph, e.g. "-1"), `color` (Color).
+## PR 7 (boss hazards): `grow_to` / `grow_rate` (px, px/s: an active puddle
+## spreads up to grow_to), `track` / `track_speed` (s, px/s: a spotlight
+## follows the crawler (+ `track_offset`) for the first `track` s of its
+## telegraph, then locks),
+## `boss_hazard` (bool, drawn with the boss telegraph style).
 ## Bookkeeping keys written by this module: `hit` ({target_key: true} for the
 ## current activation), `active_time`, `activations`.
 ##
@@ -102,6 +107,7 @@ static func step(entries: Array, delta: float, player: Dictionary, foes: Array =
         var entry: Dictionary = normalize(entries[index])
         var was_active: bool = is_active(entry)
         if not was_active:
+            _track(entry, delta, player)
             entry["telegraph_remaining"] = float(entry["telegraph_remaining"]) - delta
             if not is_active(entry):
                 index += 1
@@ -110,6 +116,9 @@ static func step(entries: Array, delta: float, player: Dictionary, foes: Array =
             entry["hit"] = {}
         else:
             entry["active_time"] = float(entry["active_time"]) + delta
+            if float(entry.get("grow_rate", 0.0)) > 0.0:
+                entry["radius"] = minf(float(entry.get("grow_to", entry["radius"])),
+                    float(entry["radius"]) + float(entry["grow_rate"]) * delta)
             var interval: float = float(entry.get("interval", 0.0))
             if interval > 0.0 and float(entry["active_time"]) < float(entry["duration"]) \
                     and float(entry["active_time"]) >= interval * float(entry["activations"]):
@@ -124,6 +133,20 @@ static func step(entries: Array, delta: float, player: Dictionary, foes: Array =
             continue
         index += 1
     return hits
+
+
+## PR 7: a tracking telegraph (spotlight) slides toward the crawler while
+## `track` seconds remain, at most `track_speed` px/s.
+static func _track(entry: Dictionary, delta: float, player: Dictionary) -> void:
+    var left: float = float(entry.get("track", 0.0))
+    if left <= 0.0 or not player.has("pos"):
+        return
+    entry["track"] = maxf(0.0, left - delta)
+    var here: Vector2 = entry["pos"]
+    var goal: Vector2 = Vector2(player["pos"]) + Vector2(entry.get("track_offset", Vector2.ZERO))
+    var toward: Vector2 = goal - here
+    var travel: float = float(entry.get("track_speed", 100.0)) * delta
+    entry["pos"] = goal if toward.length() <= travel else here + toward.normalized() * travel
 
 
 static func _collect_hits(entry: Dictionary, player: Dictionary, foes: Array,

@@ -26,7 +26,9 @@ const FIXED_TRIGGERS := ["run_started", "floor_started", "first_blood", "level_u
     # PR 5, the show layer: ratings, style moments, sponsor drops and challenges.
     "ratings_up", "ratings_legendary", "ratings_down", "combo_big", "multi_kill", "close_dodge",
     "environment_kill", "chain_explosion", "speed_clear", "no_hit_room", "sponsor_drop",
-    "sponsor_crate", "challenge_posted", "challenge_won", "challenge_failed", "clock_critical"]
+    "sponsor_crate", "challenge_posted", "challenge_won", "challenge_failed", "clock_critical",
+    # PR 7, bosses and mini-bosses (phase lines and elite callouts come from data).
+    "boss_intro", "boss_pattern_dodged", "miniboss_spotted"]
 const OPTIONAL_TRIGGERS := ["run_ended.abandoned", "hazard_spawned", "critical_hit"]
 ## Triggers that fire often enough to need at least COMMON_MINIMUM variants.
 ## Every other required trigger needs REQUIRED_MINIMUM.
@@ -50,7 +52,9 @@ const TRIGGER_PLACEHOLDERS := {
     "ratings_up": ["tier"], "ratings_legendary": ["tier"], "ratings_down": ["tier"],
     "combo_big": ["combo"], "multi_kill": ["count"], "environment_kill": ["enemy"],
     "sponsor_crate": ["contents"], "challenge_posted": ["challenge"],
-    "challenge_won": ["challenge"], "challenge_failed": ["challenge"]
+    "challenge_won": ["challenge"], "challenge_failed": ["challenge"],
+    "boss_intro": ["enemy", "sponsor"], "boss_pattern_dodged": ["enemy", "pattern"],
+    "miniboss_spotted": ["enemy"]
 }
 const LINE_KEYS := ["text", "weight", "priority", "cooldown_seconds", "once_per_run", "category"]
 const MAX_SEGMENTS := 2

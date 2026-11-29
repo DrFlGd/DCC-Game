@@ -22,6 +22,14 @@ extends RefCounted
 ##   multi_kill       success on a multi-kill of `target`; fail on room_cleared
 ##   close_calls      success at `target` close dodges; fail on room_cleared
 ## Any active challenge fails on left_room.
+## Gameplay rework PR 7, boss sponsor challenges (posted in every boss room
+## from the boss's bosses.json `challenges`, roll_boss()):
+##   boss_no_hit_phase   success on boss_phase_end {no_hit}; fail on room_cleared
+##   boss_speed_phase    resolves on the first boss_phase_end {phase 0}:
+##                       success when its `seconds` <= target
+##   boss_dodges         success at `target` boss_pattern {clean} events
+##   boss_melee_finish   success on kill {boss, melee}; fail on room_cleared
+const BOSS_TYPES := ["boss_no_hit_phase", "boss_speed_phase", "boss_dodges", "boss_melee_finish"]
 const TYPES := ["melee_only", "no_damage", "no_dodge", "speed_clear", "explosion_kills",
     "crit_kills", "combo", "multi_kill", "close_calls"]
 ## Types that only succeed on the room clear (the rest can win mid-fight).
@@ -89,6 +97,26 @@ static func roll(config: Dictionary, floor_seed: int, depth: int, room_id: int,
             chosen = entry
             break
     return make(chosen, depth, room_id)
+
+
+## PR 7: the sponsor challenge of a boss room: one of the boss script's
+## `challenges` (seeded like roll(), always posted). Carries `sponsor`.
+static func roll_boss(entries: Array, floor_seed: int, depth: int, room_id: int) -> Dictionary:
+    if entries.is_empty():
+        return {}
+    var rng := RandomNumberGenerator.new()
+    rng.seed = seed_for(floor_seed, depth, room_id) + 7
+    var entry: Dictionary = entries[rng.randi_range(0, entries.size() - 1)]
+    var made: Dictionary = make(entry, depth, room_id)
+    # Boss script entries name their rule with `type` (one of BOSS_TYPES).
+    made["id"] = String(entry.get("type", entry.get("id", "")))
+    # Boss targets are absolute (seconds, dodges); depth does not scale them.
+    if not entry.get("target", 0) is Array:
+        made["target"] = int(entry.get("target", 0))
+        made["text"] = String(entry.get("text", "")).replace("{target}", str(made["target"]))
+    made["sponsor"] = String(entry.get("sponsor", ""))
+    made["boss"] = true
+    return made
 
 
 ## True when `entry` fits `room`: "explosive" needs an explosive prop,
@@ -160,6 +188,18 @@ static func observe(challenge: Dictionary, event: Dictionary) -> String:
                 challenge["progress"] = maxi(int(challenge["progress"]), int(event.get("count", 0)))
                 if int(challenge["progress"]) >= target:
                     return _resolve(challenge, true)
+        "boss_no_hit_phase":
+            if type == "boss_phase_end" and bool(event.get("no_hit", false)):
+                return _resolve(challenge, true)
+        "boss_speed_phase":
+            if type == "boss_phase_end" and int(event.get("phase", 0)) == 0:
+                return _resolve(challenge, float(event.get("seconds", 999.0)) <= float(target))
+        "boss_dodges":
+            if type == "boss_pattern" and bool(event.get("clean", false)):
+                return _progress(challenge, 1)
+        "boss_melee_finish":
+            if type == "kill" and bool(event.get("boss", false)):
+                return _resolve(challenge, bool(event.get("melee", false)))
     if type == "room_cleared":
         return _resolve(challenge, CLEAR_TYPES.has(id))
     return "active"
@@ -172,6 +212,8 @@ static func progress_text(challenge: Dictionary) -> String:
     var id: String = String(challenge["id"])
     if id == "speed_clear":
         return "%ds" % maxi(0, int(ceilf(float(challenge["target"]) - float(challenge["elapsed"]))))
+    if id == "boss_no_hit_phase" or id == "boss_melee_finish" or id == "boss_speed_phase":
+        return ""
     if CLEAR_TYPES.has(id):
         return ""
     return "%d/%d" % [mini(int(challenge["progress"]), int(challenge["target"])), int(challenge["target"])]

@@ -1,0 +1,551 @@
+{
+    "schema_version": 1,
+    "_doc": "Gameplay rework PR 7: boss and mini-boss scripts (docs/design/ENEMY_TIERS.md §7). Each enemies.json entry with a `script` names one of `scripts` here. A script has an intro card (title, epithet, sponsor gag), 1-3 phases by HP fraction (`below`), each with a weighted pattern list, the roar and arena change that opens it and an announcer line, plus its boss challenges. A pattern is a telegraph (seconds) followed by timed steps built from the primitives in `primitives`; `cooldown` keeps it out of the draw after it ends and the last pattern is never drawn twice in a row. Units: px, s, degrees. Every number is a tunable prototype default.",
+    "defaults": {
+        "roar_seconds": 1.2,
+        "pause": [0.45, 0.8],
+        "range_wait": 1.5,
+        "stun_vulnerable_mult": 1.25,
+        "close_call_px": 22,
+        "intro_seconds": 1.5,
+        "min_gap_px": 24,
+        "bullet_ttl": 3.2,
+        "speed_phase_seconds": 18,
+        "boss_down": {"slowmo_seconds": 0.5, "slowmo_scale": 0.3, "clock_seconds": [20, 5], "per_clean_phase": 0.5},
+        "styles": {
+            "orb": {"rim": "#16040f", "body": "#ff3fa0", "core": "#ffd2ec", "radius": 4.5},
+            "venom": {"rim": "#0c1404", "body": "#b6ff3a", "core": "#f4ffd6", "radius": 4.5},
+            "star": {"rim": "#1a0414", "body": "#ff5ad8", "core": "#ffffff", "radius": 5.0},
+            "shard": {"rim": "#1a0208", "body": "#ff2e63", "core": "#ffe0e8", "radius": 4.0}
+        }
+    },
+    "primitives": {
+        "_doc": "Telegraph colours per primitive (the renderer draws a distinct shape for each: ring = dashed circle with the gaps lit, fan = wedge spokes, spiral = curled arms, beam = sweep arc and start line, slam = filling disc plus the first shockwave ring with its gap, swipe = arc, charge = lane polyline with bounces, summon = spawn sigils, debris / puddle / spotlight / pyro = ground circles via hazards).",
+        "ring": {"color": "#ff6fb5"},
+        "fan": {"color": "#d778dc"},
+        "spiral": {"color": "#c08cff"},
+        "beam": {"color": "#fff07a"},
+        "slam": {"color": "#ffb347"},
+        "swipe": {"color": "#ff5a4f"},
+        "charge": {"color": "#ff8c2a"},
+        "summon": {"color": "#f2a2c8"},
+        "debris": {"color": "#d9a066"},
+        "puddle": {"color": "#9bd34a"},
+        "spotlight": {"color": "#fff3b0"},
+        "pyro": {"color": "#ff6a2a"},
+        "move": {"color": "#9fd3ff"}
+    },
+    "scripts": {
+        "armored_brute": {
+            "pause": [0.9, 1.4],
+            "title": "THE ARMORED BRUTE",
+            "epithet": "Undefeated in 41 hallway brawls",
+            "sponsor": "Knuckle Butter: spreads on anything, including you",
+            "phases": [
+                {
+                    "below": 1.0, "name": "Warm-Up",
+                    "patterns": [
+                        {"id": "maul_combo", "weight": 3},
+                        {"id": "shoulder_charge", "weight": 2},
+                        {"id": "ground_pound", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.6, "name": "Gloves Off",
+                    "announce": "The Armored Brute stops guarding and starts redecorating.",
+                    "arena": {"crumble": 4, "steps": [{"type": "debris", "count": 5, "radius": 16,
+                        "telegraph": 1.0, "damage": 3, "on_player": false}]},
+                    "patterns": [
+                        {"id": "pinball_charge", "weight": 3},
+                        {"id": "quake_stomp", "weight": 2},
+                        {"id": "maul_combo", "weight": 2},
+                        {"id": "rubble_toss", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.3, "name": "Last Round",
+                    "announce": "The Brute is bleeding rust and confidence. Mostly rust.",
+                    "arena": {"crumble": 4, "steps": [{"type": "debris", "count": 8, "radius": 16,
+                        "telegraph": 1.0, "damage": 3, "on_player": false}]},
+                    "patterns": [
+                        {"id": "rampage", "weight": 3},
+                        {"id": "aftershock", "weight": 2},
+                        {"id": "rubble_rain", "weight": 2},
+                        {"id": "maul_combo", "weight": 1}
+                    ]
+                }
+            ],
+            "patterns": {
+                "maul_combo": {
+                    "name": "Maul Combo", "telegraph": 0.5, "recovery": 0.55, "cooldown": 2.0,
+                    "move": "chase", "range": [0, 70],
+                    "steps": [
+                        {"type": "swipe", "at": 0.0, "arc": 130, "reach": 36, "die": 6, "bonus": -1, "knockback": 26},
+                        {"type": "swipe", "at": 0.45, "arc": 130, "reach": 40, "die": 6, "bonus": -1, "knockback": 30, "track": true}
+                    ]
+                },
+                "shoulder_charge": {
+                    "name": "Shoulder Charge", "telegraph": 0.65, "recovery": 0.3, "cooldown": 4.5,
+                    "move": "hold", "range": [60, 999],
+                    "steps": [
+                        {"type": "charge", "at": 0.0, "speed": 300, "distance": 240, "bounces": 0, "width": 28,
+                            "die": 6, "bonus": 0, "knockback": 48, "stun": 1.1}
+                    ]
+                },
+                "ground_pound": {
+                    "name": "Ground Pound", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "slam", "at": 0.0, "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                            "waves": [{"speed": 125, "max_radius": 230, "thickness": 10, "gap": 70}]}
+                    ]
+                },
+                "pinball_charge": {
+                    "name": "Pinball Charge", "telegraph": 0.75, "recovery": 0.3, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "charge", "at": 0.0, "speed": 330, "distance": 520, "bounces": 2, "width": 28,
+                            "die": 6, "bonus": 0, "knockback": 50, "stun": 1.0}
+                    ]
+                },
+                "quake_stomp": {
+                    "name": "Quake Stomp", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "slam", "at": 0.0, "radius": 44, "die": 6, "bonus": 0, "knockback": 40,
+                            "waves": [{"speed": 130, "max_radius": 240, "thickness": 10, "gap": 70},
+                                {"speed": 95, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 180}]}
+                    ]
+                },
+                "rubble_toss": {
+                    "name": "Rubble Toss", "telegraph": 0.5, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "chase",
+                    "steps": [
+                        {"type": "debris", "at": 0.0, "count": 5, "radius": 18, "telegraph": 0.9, "damage": 4,
+                            "on_player": true},
+                        {"type": "fan", "at": 0.5, "count": 5, "spread": 56, "speed": 150, "die": 4, "bonus": 0,
+                            "style": "shard"}
+                    ]
+                },
+                "rampage": {
+                    "name": "Rampage", "telegraph": 0.8, "recovery": 0.2, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "charge", "at": 0.0, "speed": 340, "distance": 760, "bounces": 3, "width": 28,
+                            "die": 6, "bonus": 0, "knockback": 50, "stun": 0.0},
+                        {"type": "slam", "at": "after", "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                            "waves": [{"speed": 130, "max_radius": 220, "thickness": 10, "gap": 70}]}
+                    ]
+                },
+                "aftershock": {
+                    "name": "Aftershock", "telegraph": 0.7, "recovery": 0.6, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "slam", "at": 0.0, "radius": 42, "die": 6, "bonus": 0, "knockback": 40,
+                            "waves": [{"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70},
+                                {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 120, "delay": 0.5},
+                                {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 240, "delay": 1.0}]}
+                    ]
+                },
+                "rubble_rain": {
+                    "name": "Rubble Rain", "telegraph": 0.5, "recovery": 0.5, "cooldown": 7.0,
+                    "move": "chase",
+                    "steps": [
+                        {"type": "debris", "at": 0.0, "count": 8, "radius": 18, "telegraph": 0.9, "damage": 4,
+                            "on_player": true},
+                        {"type": "fan", "at": 0.4, "count": 5, "spread": 56, "speed": 150, "die": 4, "bonus": 0,
+                            "style": "shard", "repeat": 2, "interval": 0.45}
+                    ]
+                }
+            },
+            "challenges": [
+                {"type": "boss_speed_phase", "target": 22, "sponsor": "Knuckle Butter",
+                    "text": "Knuckle Butter pays if the Brute loses his first phase in {target}s"},
+                {"type": "boss_dodges", "target": 3, "sponsor": "Knuckle Butter",
+                    "text": "Dodge {target} of the Brute's moves without a scratch"},
+                {"type": "boss_melee_finish", "sponsor": "Knuckle Butter",
+                    "text": "Floor the Brute with a melee hit. Knuckle Butter insists"}
+            ]
+        },
+        "sump_warden": {
+            "pause": [0.8, 1.2],
+            "title": "THE SUMP WARDEN",
+            "epithet": "Keeper of the drains nobody cleans",
+            "sponsor": "Drip-Dri Grout Sealant: because some leaks talk back",
+            "phases": [
+                {
+                    "below": 1.0, "name": "High Tide",
+                    "patterns": [
+                        {"id": "tide_spray", "weight": 3},
+                        {"id": "sluice_ring", "weight": 2},
+                        {"id": "flood_pulse", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.65, "name": "Open Drains",
+                    "announce": "The Sump Warden opens the drains. Something squeaks back.",
+                    "arena": {"crumble": 2, "steps": [{"type": "puddle", "count": 2, "at_corners": true, "radius": 30,
+                        "grow_to": 46, "grow_time": 3.0, "duration": 14.0, "tick": 1.0, "damage": 1, "status": "slowed",
+                        "telegraph": 0.8}]},
+                    "patterns": [
+                        {"id": "drain_call", "weight": 2, "cooldown": 9.0},
+                        {"id": "whirlpool", "weight": 3},
+                        {"id": "tide_spray", "weight": 2},
+                        {"id": "flood_pulse", "weight": 2},
+                        {"id": "undertow", "weight": 1}
+                    ]
+                },
+                {
+                    "below": 0.3, "name": "Burst Main",
+                    "announce": "The Sump Warden is enraged. Please keep hands inside the arena.",
+                    "arena": {"crumble": 2, "steps": [{"type": "puddle", "count": 2, "at_corners": true, "radius": 30,
+                        "grow_to": 46, "grow_time": 3.0, "duration": 14.0, "tick": 1.0, "damage": 1, "status": "slowed",
+                        "telegraph": 0.8}]},
+                    "patterns": [
+                        {"id": "sluice_double", "weight": 3},
+                        {"id": "whirlpool_reverse", "weight": 2},
+                        {"id": "pressure_hose", "weight": 3},
+                        {"id": "drain_call", "weight": 1, "cooldown": 10.0}
+                    ]
+                }
+            ],
+            "patterns": {
+                "tide_spray": {
+                    "name": "Tide Spray", "telegraph": 0.5, "recovery": 0.4, "cooldown": 2.5,
+                    "move": "track",
+                    "steps": [
+                        {"type": "fan", "at": 0.0, "count": 7, "spread": 72, "speed": 135, "die": 6, "bonus": 0,
+                            "style": "venom", "repeat": 2, "interval": 0.4, "stagger": 6}
+                    ]
+                },
+                "sluice_ring": {
+                    "name": "Sluice Ring", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "ring", "at": 0.0, "count": 22, "gaps": 2, "gap_slots": 3, "speed": 100,
+                            "die": 6, "bonus": 0, "style": "venom", "repeat": 2, "interval": 0.55, "rotate": 16}
+                    ]
+                },
+                "flood_pulse": {
+                    "name": "Flood Pulse", "telegraph": 0.6, "recovery": 0.4, "cooldown": 7.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "puddle", "at": 0.0, "count": 2, "on_player": true, "radius": 20, "grow_to": 40,
+                            "grow_time": 2.0, "duration": 6.0, "tick": 1.0, "damage": 1, "status": "slowed",
+                            "telegraph": 0.75}
+                    ]
+                },
+                "drain_call": {
+                    "name": "Drain Call", "telegraph": 0.6, "recovery": 0.5, "cooldown": 9.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "summon", "at": 0.0, "id": "rat_pup", "count": 3, "cap": 4, "at_edges": true,
+                            "telegraph": 0.9}
+                    ]
+                },
+                "whirlpool": {
+                    "name": "Whirlpool", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.4, "rate": 6, "spin": 70, "speed": 95,
+                            "die": 4, "bonus": 0, "style": "venom"}
+                    ]
+                },
+                "undertow": {
+                    "name": "Undertow", "telegraph": 0.7, "recovery": 0.7, "cooldown": 7.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "slam", "at": 0.0, "radius": 52, "pull": 34, "die": 8, "bonus": 1, "knockback": 34,
+                            "waves": [{"speed": 115, "max_radius": 220, "thickness": 10, "gap": 70}]}
+                    ]
+                },
+                "sluice_double": {
+                    "name": "Double Sluice", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "ring", "at": 0.0, "count": 24, "gaps": 2, "gap_slots": 3, "speed": 105,
+                            "die": 6, "bonus": 0, "style": "venom", "repeat": 3, "interval": 0.5, "rotate": 20}
+                    ]
+                },
+                "whirlpool_reverse": {
+                    "name": "Riptide", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "spiral", "at": 0.0, "arms": 4, "duration": 2.4, "rate": 6, "spin": -85, "speed": 100,
+                            "die": 4, "bonus": 0, "style": "venom"}
+                    ]
+                },
+                "pressure_hose": {
+                    "name": "Pressure Hose", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "beam", "at": 0.0, "length": 300, "width": 8, "sweep": 140, "duration": 1.6,
+                            "die": 8, "bonus": 0}
+                    ]
+                }
+            },
+            "challenges": [
+                {"type": "boss_no_hit_phase", "sponsor": "Drip-Dri",
+                    "text": "Drip-Dri wants one Warden phase without a drop on you"},
+                {"type": "boss_dodges", "target": 3, "sponsor": "Drip-Dri",
+                    "text": "Slip through {target} of the Warden's patterns untouched"},
+                {"type": "boss_speed_phase", "target": 30, "sponsor": "Drip-Dri",
+                    "text": "Drain the Warden's first phase in {target}s for Drip-Dri"}
+            ]
+        },
+        "grand_marquee": {
+            "title": "THE GRAND MARQUEE",
+            "epithet": "A drowned stage that never stopped performing",
+            "sponsor": "Encore Ointment: for burns you'll want to talk about",
+            "phases": [
+                {
+                    "below": 1.0, "name": "Opening Number",
+                    "patterns": [
+                        {"id": "spotlight_hunt", "weight": 3},
+                        {"id": "confetti_cannon", "weight": 3},
+                        {"id": "marquee_ring", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.66, "name": "Audience Riot",
+                    "announce": "The Grand Marquee takes requests. The audience requests violence.",
+                    "arena": {"crumble": 3, "steps": [{"type": "debris", "count": 6, "radius": 16,
+                        "telegraph": 1.0, "damage": 3, "on_player": false}]},
+                    "patterns": [
+                        {"id": "pyro_lines", "weight": 3},
+                        {"id": "audience_toss", "weight": 2},
+                        {"id": "spotlight_hunt", "weight": 2},
+                        {"id": "confetti_spiral", "weight": 2},
+                        {"id": "stagehands", "weight": 1, "cooldown": 12.0}
+                    ]
+                },
+                {
+                    "below": 0.33, "name": "Grand Finale",
+                    "announce": "Grand Finale! The Marquee spends the pyrotechnics budget all at once.",
+                    "arena": {"crumble": 3, "steps": [{"type": "pyro", "lines": [{"axis": "row", "at": "player"}],
+                        "radius": 12, "telegraph": 1.1, "duration": 0.5, "damage": 4, "gap": 56}]},
+                    "patterns": [
+                        {"id": "finale_sweep", "weight": 3},
+                        {"id": "pyro_cross", "weight": 2},
+                        {"id": "encore_ring", "weight": 3},
+                        {"id": "audience_toss", "weight": 1}
+                    ]
+                }
+            ],
+            "patterns": {
+                "spotlight_hunt": {
+                    "name": "Spotlight Hunt", "telegraph": 0.5, "recovery": 0.5, "cooldown": 5.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "spotlight", "at": 0.0, "count": 3, "radius": 22, "follow": 1.2, "follow_speed": 120,
+                            "telegraph": 1.8, "duration": 0.5, "damage": 5, "spread": 70}
+                    ]
+                },
+                "confetti_cannon": {
+                    "name": "Confetti Cannon", "telegraph": 0.5, "recovery": 0.4, "cooldown": 3.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "fan", "at": 0.0, "count": 5, "spread": 48, "speed": 160, "die": 6, "bonus": 0,
+                            "style": "star", "repeat": 3, "interval": 0.35, "stagger": 6}
+                    ]
+                },
+                "marquee_ring": {
+                    "name": "Marquee Lights", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "ring", "at": 0.0, "count": 20, "gaps": 3, "gap_slots": 2, "speed": 110,
+                            "die": 6, "bonus": 0, "style": "star", "repeat": 2, "interval": 0.5, "rotate": 9}
+                    ]
+                },
+                "pyro_lines": {
+                    "name": "Pyrotechnics", "telegraph": 0.4, "recovery": 0.5, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "pyro", "at": 0.0, "lines": [{"axis": "row", "at": "player"},
+                            {"axis": "row", "at": "offset", "offset": 64}, {"axis": "row", "at": "offset", "offset": -64}],
+                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 5, "gap": 56}
+                    ]
+                },
+                "audience_toss": {
+                    "name": "Audience Participation", "telegraph": 0.4, "recovery": 0.4, "cooldown": 6.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "debris", "at": 0.0, "count": 7, "radius": 16, "telegraph": 1.0, "damage": 4,
+                            "on_player": true, "label": "!"},
+                        {"type": "fan", "at": 0.6, "count": 6, "spread": 60, "speed": 150, "die": 6, "bonus": 0,
+                            "style": "star"}
+                    ]
+                },
+                "confetti_spiral": {
+                    "name": "Confetti Spiral", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.2, "rate": 7, "spin": 95, "speed": 110,
+                            "die": 6, "bonus": 0, "style": "star"}
+                    ]
+                },
+                "stagehands": {
+                    "name": "Stagehands", "telegraph": 0.6, "recovery": 0.5, "cooldown": 12.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "summon", "at": 0.0, "id": "rat_scavenger", "count": 2, "cap": 3, "telegraph": 0.9}
+                    ]
+                },
+                "finale_sweep": {
+                    "name": "Finale Sweep", "telegraph": 0.8, "recovery": 0.6, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "beam", "at": 0.0, "length": 320, "width": 9, "sweep": 110, "duration": 1.8,
+                            "die": 8, "bonus": 1, "mirror": true}
+                    ]
+                },
+                "pyro_cross": {
+                    "name": "Pyro Cross", "telegraph": 0.4, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "pyro", "at": 0.0, "lines": [{"axis": "row", "at": "player"},
+                            {"axis": "column", "at": "player"}],
+                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 6, "gap": 56},
+                        {"type": "ring", "at": 0.7, "count": 18, "gaps": 2, "gap_slots": 3, "speed": 110,
+                            "die": 6, "bonus": 0, "style": "star"}
+                    ]
+                },
+                "encore_ring": {
+                    "name": "Encore", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.5,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "ring", "at": 0.0, "count": 22, "gaps": 2, "gap_slots": 3, "speed": 115,
+                            "die": 6, "bonus": 1, "style": "star", "repeat": 3, "interval": 0.45, "rotate": -18},
+                        {"type": "fan", "at": 1.2, "count": 5, "spread": 44, "speed": 170, "die": 6, "bonus": 1,
+                            "style": "star"}
+                    ]
+                }
+            },
+            "challenges": [
+                {"type": "boss_dodges", "target": 4, "sponsor": "Encore Ointment",
+                    "text": "Encore Ointment pays for {target} clean dodges of the Marquee"},
+                {"type": "boss_no_hit_phase", "sponsor": "Encore Ointment",
+                    "text": "Survive one Marquee act without a single burn"},
+                {"type": "boss_melee_finish", "sponsor": "Encore Ointment",
+                    "text": "Bring the curtain down with a melee hit"}
+            ]
+        },
+        "spore_matriarch": {
+            "title": "SPORE MATRIARCH",
+            "epithet": "Mini-boss",
+            "sponsor": "Gristle-Gro fungal paste",
+            "phases": [
+                {
+                    "below": 1.0, "name": "Bloom",
+                    "patterns": [
+                        {"id": "spore_ring", "weight": 3},
+                        {"id": "spore_fan", "weight": 3},
+                        {"id": "mold_patch", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.5, "name": "Sporulate",
+                    "announce": "The Spore Matriarch sporulates. Hold your breath. Forever, ideally.",
+                    "patterns": [
+                        {"id": "spore_spiral", "weight": 3},
+                        {"id": "spore_fan", "weight": 2},
+                        {"id": "mold_patch", "weight": 2}
+                    ]
+                }
+            ],
+            "patterns": {
+                "spore_ring": {
+                    "name": "Spore Ring", "telegraph": 0.6, "recovery": 0.6, "cooldown": 3.5,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "ring", "at": 0.0, "count": 16, "gaps": 2, "gap_slots": 2, "speed": 95,
+                            "die": 4, "bonus": 0, "style": "venom"}
+                    ]
+                },
+                "spore_fan": {
+                    "name": "Spore Spit", "telegraph": 0.5, "recovery": 0.5, "cooldown": 2.5,
+                    "move": "track",
+                    "steps": [
+                        {"type": "fan", "at": 0.0, "count": 5, "spread": 50, "speed": 130, "die": 4, "bonus": 0,
+                            "style": "venom", "repeat": 2, "interval": 0.4}
+                    ]
+                },
+                "mold_patch": {
+                    "name": "Mold Patch", "telegraph": 0.5, "recovery": 0.5, "cooldown": 6.0,
+                    "move": "track",
+                    "steps": [
+                        {"type": "puddle", "at": 0.0, "count": 1, "on_player": true, "radius": 18, "grow_to": 34,
+                            "grow_time": 2.0, "duration": 5.0, "tick": 1.0, "damage": 1, "status": "poisoned",
+                            "telegraph": 0.7}
+                    ]
+                },
+                "spore_spiral": {
+                    "name": "Spore Spiral", "telegraph": 0.6, "recovery": 0.6, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 1.8, "rate": 5, "spin": 80, "speed": 90,
+                            "die": 4, "bonus": 0, "style": "venom"}
+                    ]
+                }
+            }
+        },
+        "brass_usher": {
+            "title": "BRASS USHER",
+            "epithet": "Mini-boss",
+            "sponsor": "Encore Ointment",
+            "phases": [
+                {
+                    "below": 1.0, "name": "Seating",
+                    "patterns": [
+                        {"id": "flashlight", "weight": 3},
+                        {"id": "aisle_rush", "weight": 3},
+                        {"id": "ticket_fan", "weight": 2}
+                    ]
+                },
+                {
+                    "below": 0.5, "name": "No Re-Entry",
+                    "announce": "The Brass Usher revokes your ticket. All of it.",
+                    "patterns": [
+                        {"id": "aisle_pinball", "weight": 3},
+                        {"id": "flashlight", "weight": 2},
+                        {"id": "ticket_fan", "weight": 2}
+                    ]
+                }
+            ],
+            "patterns": {
+                "flashlight": {
+                    "name": "Flashlight", "telegraph": 0.7, "recovery": 0.6, "cooldown": 4.5,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "beam", "at": 0.0, "length": 240, "width": 7, "sweep": 100, "duration": 1.4,
+                            "die": 6, "bonus": 1}
+                    ]
+                },
+                "aisle_rush": {
+                    "name": "Aisle Rush", "telegraph": 0.65, "recovery": 0.4, "cooldown": 4.0,
+                    "move": "hold", "range": [50, 999],
+                    "steps": [
+                        {"type": "charge", "at": 0.0, "speed": 300, "distance": 230, "bounces": 0, "width": 22,
+                            "die": 6, "bonus": 1, "knockback": 40, "stun": 0.9}
+                    ]
+                },
+                "ticket_fan": {
+                    "name": "Ticket Stubs", "telegraph": 0.5, "recovery": 0.4, "cooldown": 2.5,
+                    "move": "track",
+                    "steps": [
+                        {"type": "fan", "at": 0.0, "count": 5, "spread": 44, "speed": 160, "die": 6, "bonus": 0,
+                            "style": "star", "repeat": 2, "interval": 0.35}
+                    ]
+                },
+                "aisle_pinball": {
+                    "name": "Aisle Pinball", "telegraph": 0.7, "recovery": 0.4, "cooldown": 5.0,
+                    "move": "hold",
+                    "steps": [
+                        {"type": "charge", "at": 0.0, "speed": 320, "distance": 460, "bounces": 2, "width": 22,
+                            "die": 6, "bonus": 1, "knockback": 40, "stun": 0.8}
+                    ]
+                }
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 # Encounter Rules — budgets, composition, spawning
 
 - **Status:** **Implemented** (Wave 2C; **waves, budgets, HP and rewards revised by gameplay rework PR 4**: see [§3.1](#31-waves-gameplay-rework-pr-4), [§3.2](#32-target-room-durations-pr-4) and [§7.1](#71-room-clear-rewards-and-room-kind-chests-pr-4), which win over older sections) in [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_encounter`, `generate_encounter`) with settings under `encounters` in [`enemies.json`](../../game/data/enemies.json); deviations in [§0](#0-implementation-status-wave-2c). §1 describes the replaced prototype.
-- **Last updated:** 2026-11-29 (gameplay rework PR 4)
+- **Last updated:** 2026-11-29 (gameplay rework PR 4; PR 7: bosses fight alone, elites by depth, mini-bosses, boss pace in [§3.3](#33-bosses-elites-and-mini-bosses-pr-7))
 - **Roadmap:** Phase 4 (encounter budgets, composition, spawn constraints, validation)
 - **Related:** [Enemy tiers](ENEMY_TIERS.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Collapse system](COLLAPSE_SYSTEM.md) · [Combat and RPG](COMBAT_AND_RPG.md)
 
@@ -88,7 +88,7 @@ Bands IV and V use the same formula with maximum enemy counts of 7 and 8. Config
 
 Code: [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_waves`, `generate_waves`), [`waves.gd`](../../game/scripts/waves.gd) (pure rules), [`wave_director.gd`](../../game/scripts/wave_director.gd) (runtime); config `encounters.waves` in [`enemies.json`](../../game/data/enemies.json).
 
-- **Count:** light rooms 2 waves, standard and heavy 3; elite and challenge rooms always 3; boss rooms 1 (the boss and its escort).
+- **Count:** light rooms 2 waves, standard and heavy 3; elite and challenge rooms always 3; boss rooms 1 (the boss alone since PR 7).
 - **Split:** the budget is shared out 45 / 55 % (2 waves) or 28 / 36 / 36 % (3 waves); the last share takes the rounding remainder. Each wave is composed with the §4 rules on its own share (min 2 non-summon enemies per wave, the band's max count per wave). The **elite is always in the last wave** (it may overspend its wave by its chaser's threat so the wave keeps company).
 - **Wave 1** is present on entry (with the usual 0.6 s dormancy); a challenge room keeps every wave back until its altar is used.
 - **Next wave triggers** (`Waves.should_trigger`), checked every frame after the enemies act:
@@ -137,6 +137,46 @@ A player misses more, dodges, picks up loot and reads telegraphs, so we expect a
 godot --headless --path game --script ../tools/room_pace.gd -- --seeds 8 [--kind elite|challenge] [--depths 1-6]
 ```
 
+### 3.3 Bosses, elites and mini-bosses (PR 7)
+
+These rules win over the boss-escort column above, R9 and R12.
+
+- **Bosses fight alone.**
+  - `kind_multiplier.boss` is 0 and `min_enemies.boss` is 0, so a boss room holds only its boss.
+  - Adds come from summon patterns. Those go through `room_state.incoming` with a spawn sigil, never within 64 px of the crawler, capped per boss and by `summon_room_cap`. They die with the boss.
+  - The boss comes from `encounters.boss_pool` by depth: brute on 1–2, warden on 3–4, Grand Marquee on 5+.
+- **Elites in normal rooms:**
+  - The final wave of a normal room carries one elite with probability `encounters.elite_chance_by_depth`: 0 / 6 / 10 / 14 / 18 / 22 % on floors 1–6, and the last entry covers deeper floors. This replaces the per-band `elite_chance`.
+  - Elite rooms keep R9 (the elite in the last wave).
+  - The modifier is a weighted pick over the modifiers whose `min_depth` the floor has reached: 4 on floor 1, 6 from floor 2 and 8 from floor 3.
+- **Mini-bosses** (`encounters.miniboss`):
+  - From floor 3, a challenge room's final wave brings a scripted mini-boss with probability 0.65 (the Spore Matriarch; from floor 5 also the Brass Usher).
+  - The mini-boss takes `threat` 8 of that wave's share, so the wave around it is smaller.
+  - The mini-boss still counts toward the wave's minimum of 2 enemies.
+  - The roll uses the room's encounter RNG, so a seed always gives the same rooms.
+- **Boss pace.** The target is about 36–72 s for the bot per boss fight, which is about 60–120 s for a player.
+  - Measured with `room_pace.gd --kind boss` (8 seeds, the crawler levelled to a typical level at that floor's boss).
+  - The bot reads telegraphs: it steps out of ground hazards and swipe / slam / charge shapes, sidesteps incoming bullets, walks to a shockwave's gap and leaves a beam's sweep. It never dodge-rolls, and its HP is topped up.
+  - Seconds from walking in to the kill:
+
+| Depth (boss, HP) | Level | Perks none: mean / median (p10–p90) | Hits, damage taken | Greedy perks: mean / median (p10–p90) | Hits, damage taken |
+| --- | ---: | --- | --- | --- | --- |
+| 1 (Brute, 650) | 2 | 44.1 / 46.6 (33.7–53.9) | 8.5, 29 | 45.0 / 43.3 (32.2–56.5) | 8.2, 26 |
+| 2 (Brute, 650) | 4 | 37.3 / 37.9 (28.7–50.4) | 7.0, 23 | 34.4 / 34.8 (28.4–41.9) | 5.5, 16 |
+| 3 (Warden, 720) | 5 | 42.5 / 46.8 (28.3–48.3) | 9.2, 33 | 39.0 / 39.1 (30.9–48.8) | 8.6, 32 |
+| 4 (Warden, 720) | 6 | 47.4 / 47.9 (35.7–59.3) | 19.5, 75 | 36.8 / 38.1 (26.3–49.5) | 7.5, 27 |
+| 5 (Marquee, 820) | 7 | 54.6 / 47.4 (39.0–120*) | 7.9, 37 | 40.9 / 42.5 (28.7–50.6) | 5.4, 22 |
+| 6 (Marquee, 820) | 8 | 49.1 / 46.5 (37.1–64.2) | 6.0, 24 | 42.6 / 44.8 (31.9–55.8) | 4.9, 19 |
+
+\* One of the eight depth-5 no-perk fights hit the 120 s cap. Tracking spotlights pinned the bot in a bottom corner, out of reach of the marquee at the back of the stage. A player walks up; the bot's approach weight was raised for this, but it still happens about 1 time in 48.
+
+Boss HP went up about 4× from PR 4 (brute 110 → 650, warden 220 → 720) because, alone, a boss died in 11–24 s. The pattern pause (`scripts.<boss>.pause`) sets how often a pattern starts. It was raised for the brute (0.9–1.4 s) and the warden (0.8–1.2 s) to bring down the hits they land in a longer fight. Damage taken is still high for the bot on floors 1 and 4, and PR 8 revisits it with real playtests. To retune, change the boss's `hp` (time to kill) or its script's `pause` and pattern cooldowns (pressure), then re-run:
+
+```
+godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks none --depths 1-6
+godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks greedy --depths 1-6
+```
+
 ## 4. Composition rules
 
 These rules apply to normal, elite and trap rooms. A candidate that would break a rule is rejected and the next weighted pick is tried.
@@ -154,7 +194,7 @@ These rules apply to normal, elite and trap rooms. A candidate that would break 
 | R9 | **Elite rooms:** exactly 1 elite (2 from band IV), picked from eligible non-trap, non-summon archetypes, plus normal fill. |
 | R10 | **Repetition:** at most 3 of the same archetype per room, not counting summons. |
 | R11 | **Biome affinity (implemented 3B):** each archetype's base pick weight is multiplied by its `biome_affinity[biome]` (default 1.0; favoured biomes 2.0, disfavoured 0.2–0.8). |
-| R12 | **Boss rooms:** the boss is fixed from the depth's boss pool ([ENEMY_TIERS.md §7](ENEMY_TIERS.md#7-bosses)). The escort is filled with the budget above, with no summoner or support in band I. |
+| R12 | **Boss rooms:** the boss is fixed from the depth's boss pool ([ENEMY_TIERS.md §0.2](ENEMY_TIERS.md#02-bosses-elites-and-mini-bosses-pr-7)). Since PR 7 there is no escort ([§3.3](#33-bosses-elites-and-mini-bosses-pr-7)). |
 
 ### 4.1 Algorithm (deterministic)
 

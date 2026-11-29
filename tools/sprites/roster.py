@@ -27,22 +27,74 @@ def _death_fx(m, pose, spread, height, salt=0):
 
 # --- The crawler and the companion ----------------------------------------------------
 
+# Half-width of the crawler's hips (px); the boxers' leg tubes start there.
+HIP = 2.1
+
+
 def crawler(pose):
+    """The crawler (main-character restyle, after the owner's reference
+    render): a muscular brawler with short dark hair and a patterned black
+    bandana mask, a black leather zip vest with padded shoulders and a small
+    Earth patch, a long black cape with a scarf collar, bare arms (a dark
+    armoured gauntlet on the right hand, a tattoo on the left forearm),
+    pink-white boxer shorts with red hearts, black knee pads and combat boots.
+    At 16-20 px the read is: black cape and vest, skin arms, the pink boxers,
+    the dark gauntlet, the dark mask, black boots."""
     m, j = biped(pose, {
-        "leg": 5.6, "hip": 2.0, "torso": (2.5, 3.2, 3.7), "head": 3.9, "arm": 5.0,
-        "limb": 1.2, "skin": "skin", "top": "teal", "sleeve": "teal", "bottom": "navy",
-        "boots": "fur_brown", "hair": "fur_dark", "belt": "fur_brown",
+        "leg": 5.6, "hip": HIP, "torso": (2.5, 3.5, 3.3), "head": 3.4, "arm": 5.0,
+        "limb": 1.3, "skin": "skin", "top": "leather_black", "sleeve": "skin",
+        "bottom": "boxers", "shin": "skin", "boots": "black",
     })
-    # Backpack and a scarf in show magenta: the crawler reads teal + magenta.
-    m.add(ell(j["chest"] + V([-2.6, 0, 0.4]), (1.6, 2.6, 2.8), ramp("wood"), part="pack"))
-    m.add(ell(j["chest"] + V([0.6, 0, 3.0]), (2.2, 2.9, 1.1), ramp("magenta"), part="scarf"))
-    patch(m, j["chest"] + V([0.4, -3.0, 1.4]), "gold")
-    # Nail pistol in the right hand, pointing forward.
-    hand = j["hand_r"]
-    m.add(box(hand + V([1.6, 0, 0.6]), (2.0, 0.65, 0.75), ramp("iron"), part="gun"))
-    m.add(box(hand + V([0.4, 0, -0.5]), (0.6, 0.5, 1.0), ramp("iron"), part="gun"))
+    chest, (trx, try_, trz) = j["chest"], j["torso"]
+    leg, lr = j["leg"], j["limb"]
+    hc, r = j["head"], j["head_r"]
+    sway = abs(pose.walk) * 0.6 + 0.5 * pose.hurt
+    # Long black cape behind the body, flaring toward the calves; it trails
+    # a little further back while walking.
+    shoulder_z = j["shoulder_z"]
+    m.add(ell(V([-trx * 0.9 - 0.4 - sway * 0.5, 0, shoulder_z - 2.6]), (0.9, try_ * 1.18, 3.4),
+              ramp("cloth_dark"), part="cape"))
+    m.add(ell(V([-trx * 0.9 - 1.1 - sway, 0, 3.2]), (1.1, try_ * 1.42, 2.6),
+              ramp("cloth_dark"), part="cape"))
+    # Scarf collar of the cape and padded vest shoulders.
+    m.add(ell(chest + V([0.0, 0, trz * 0.86]), (2.3, try_ * 0.92, 1.0), ramp("cloth_dark"),
+              part="collar"))
+    for side in (-1, 1):
+        m.add(ell(V([0.0, side * try_ * 0.92, shoulder_z + 0.3]), (1.5, 1.3, 0.9),
+                  ramp("leather_black"), part="pad%d" % side, gloss=True))
+    # The zip and the small blue-green Earth patch on the left chest.
+    for k in range(2):
+        m.mark(chest + V([trx * 0.98, 0.0, 1.2 - k * 1.6]), "slate")
+    m.mark(chest + V([trx * 0.9, -try_ * 0.45, 1.4]), "azure")
+    m.mark(chest + V([trx * 0.9, -try_ * 0.45 - 0.9, 1.4]), "lime")
+    # Boxers: a loose pink-white band from the waist to mid-thigh, with hearts.
+    m.add(ell(V([0.1, 0, leg + 0.4]), (trx * 1.04, try_ * 1.04, 1.9), ramp("boxers"), part="boxers"))
+    for side in (-1, 1):
+        knee = j["knee_r"] if side == 1 else j["knee_l"]
+        hip = V([0.0, side * HIP * 0.9, leg])
+        m.add(limb(hip, hip + (knee - hip) * 0.72, lr * 1.5, ramp("boxers"), part="boxers"))
+        m.mark(hip + (knee - hip) * 0.35 + V([lr * 1.3, side * 0.2, 0]), "scarlet")
+        # Black armoured knee pads and boot shafts.
+        m.add(ell(knee + V([0.55, 0, 0]), (0.95, 1.1, 1.15), ramp("leather_black"), part="kneepad%d" % side,
+                  gloss=True))
+    m.mark(V([trx * 1.0, 0.6, leg + 0.6]), "scarlet")
+    m.mark(V([trx * 1.0, -1.4, leg - 0.2]), "scarlet")
+    # Short dark hair (a cap over the crown, visible from the front too) and a
+    # patterned black bandana over the lower face, below the eyes.
+    m.add(ell(hc + V([-0.45, 0, 1.45]), (r * 0.94, r * 0.88, r * 0.6), ramp("hair_dark"), part="hair"))
+    mask_c = hc + V([r * 0.32, 0, -r * 0.3])
+    m.add(ell(mask_c, (r * 0.85, r * 0.98, r * 0.62), ramp("bandana"), part="mask"))
+    m.mark(mask_c + V([r * 0.8, -0.9, 0.1]), "mist")
+    m.mark(mask_c + V([r * 0.8, 1.0, -0.6]), "mist")
+    eyes(m, hc, r, 0.94, "ink", gap=0.34, z_shift=0.24)
+    # Dark armoured gauntlet on the right forearm and fist; a tattoo on the left.
+    hand, elbow = j["hand_r"], j["elbow_r"]
+    m.add(limb(elbow + (hand - elbow) * 0.15, hand, lr * 1.3, ramp("black_steel"), part="gauntlet"))
+    m.add(ell(hand, (lr * 1.4, lr * 1.35, lr * 1.35), ramp("black_steel"), part="gauntlet", gloss=True))
+    left_mid = (j["elbow_l"] + j["hand_l"]) * 0.5
+    m.mark(left_mid + V([lr * 0.7, -lr * 0.5, 0]), "umber")
     if pose.strike:
-        m.mark(hand + V([4.4, 0, 0.6]), "gold", 2)
+        m.mark(hand + V([lr * 1.6, 0, 0.4]), "gold", 2)
     return _death_fx(m, pose, 9, 18, 1)
 
 
@@ -58,6 +110,66 @@ def companion(pose):
         m.mark(V([x, y, bz + 3.1]), "bone")
     tally(m, j["head"] + V([-1.6, 0, -1.6]))
     return _death_fx(m, pose, 7, 10, 2)
+
+
+def royal_cat(pose):
+    """The royal cat companion: a small, round, fluffy orange-brown tabby in
+    black sunglasses, a little purple crown and a pink collar tag (about
+    11 px tall). Big head, stubby legs, a tail curling up behind. windup and
+    strike are its cast pose: the crown flares, the head tips up, a forepaw
+    rises and a magenta spark leaves it."""
+    m = Model()
+    fur, light = ramp("tabby"), ramp("fur_tan")
+    swing = pose.walk
+    cast = max(pose.wind, pose.strike)
+    bob = 0.25 * pose.breath
+    # Body and chest ruff (the fluff).
+    m.add(ell(V([-0.4, 0, 2.6]), (2.7, 2.4, 2.0), fur, part="body"))
+    m.add(ell(V([1.1, 0, 3.0]), (1.5, 2.0, 1.7), light, part="ruff"))
+    # Stubby legs (diagonal pairs swing together) and paws.
+    for fx, side, ph in ((1, -1, 1), (1, 1, -1), (-1, -1, -1), (-1, 1, 1)):
+        hip = V([1.3 if fx > 0 else -1.7, side * 1.1, 1.6])
+        foot = V([hip[0] + swing * ph * 1.0, side * 1.2, 0.5 + max(0.0, swing * ph) * 0.6])
+        if fx > 0 and side == 1 and cast:  # the casting paw goes up and forward
+            foot = V([hip[0] + 1.4 + 1.2 * pose.strike, 1.3, 2.2 + 1.6 * cast])
+        m.add(limb(hip, foot, 0.75, fur, part="leg"))
+        m.add(ell(foot + V([0.25, 0, -0.05]), (0.75, 0.65, 0.45), light, part="paw"))
+    # Tail curling up behind; it sways at idle and walk.
+    sway = math.sin(pose.t * math.tau + 0.6) * (0.8 if pose.anim in ("idle", "walk") else 0.2)
+    pts = [V([-2.7, 0, 2.6]), V([-3.9, 0.2 * sway, 3.4]), V([-4.3, 0.6 * sway, 4.8]),
+           V([-3.9, 1.0 * sway, 5.9])]
+    for k in range(3):
+        m.add(limb(pts[k], pts[k + 1], 0.75 - 0.1 * k, fur, part="tail"))
+    m.mark(pts[2] + V([0, 0, 0.6]), "leather")
+    # Big head, tipped up while casting.
+    hc = V([1.7 + 0.2 * swing * 0.0, 0, 5.3 + bob + 0.5 * cast])
+    r = 2.3
+    m.add(ell(hc, (r, r * 1.18, r * 0.95), fur, part="head"))
+    m.add(ell(hc + V([r * 0.62, 0, -r * 0.42]), (0.9, 1.2, 0.75), light, part="muzzle"))
+    for side in (-1, 1):
+        m.add(ell(hc + V([-0.3, side * r * 0.62, r * 0.82]), (0.55, 0.65, 0.95), fur, part="ear%d" % side))
+    # Tabby stripes on the back and the brow.
+    for k in range(3):
+        m.mark(V([-2.0 + k * 1.3, 0, 4.5]), "leather")
+    m.mark(hc + V([0.2, 0, r * 0.95]), "leather")
+    # Black sunglasses with a glint; pink nose under them.
+    m.add(box(hc + V([r * 0.98, 0, r * 0.12]), (0.45, r * 0.9, 0.6), ramp("black"), part="shades",
+              gloss=True))
+    m.mark(hc + V([r * 1.2, -r * 0.45, r * 0.3]), "sky")
+    m.mark(hc + V([r * 1.18, 0, -r * 0.42]), "pink")
+    # Pink collar tag under the chin.
+    m.mark(hc + V([r * 0.7, 0, -r * 1.0]), "pink", 2)
+    # Small purple crown with three points; it flares while casting.
+    top = hc + V([-0.1, 0, r * 0.95])
+    m.add(box(top, (0.9, 0.95, 0.4), ramp("crown"), part="crown"))
+    for y in (-0.8, 0.0, 0.8):
+        m.mark(top + V([0.3, y, 0.85]), "pink" if cast else "magenta")
+    m.mark(top + V([0.92, 0, 0.0]), "gold")
+    if pose.strike:
+        spark = hc + V([r + 1.6 + 1.0 * pose.strike, 1.2, -0.6])
+        m.add(ell(spark, (0.9, 0.9, 0.9), emit=rgb("magenta"), part="spark"))
+        m.mark(spark, "pink")
+    return _death_fx(m, pose, 6, 8, 18)
 
 
 def drone(pose):
@@ -478,6 +590,8 @@ ROSTER = [
        folder=os.path.join("assets", "characters", "crawler")),
     dict(_e("companion", companion, 32, (16, 26), 10, "companion", 24,
             folder=os.path.join("assets", "characters", "companion")), legacy=None),
+    dict(_e("royal_cat", royal_cat, 24, (12, 19), 9, "companion", 24, scale=1.1,
+            folder=os.path.join("assets", "characters", "royal_cat")), legacy=None),
     dict(_e("camera_drone", drone, 24, (12, 21), 12, "show", 24,
             folder=os.path.join("assets", "characters", "camera_drone")), legacy=None),
     _e("rat", rat_scavenger, 40, (20, 30), 8, "chaser", 32, scale=1.25),

@@ -88,6 +88,16 @@ RAMPS = {
     "sandstone": ["umber", "leather", "rust", "tan"],
     "deep_hood": ["ink", "navy", "deep_teal", "teal"],
     "white": ["slate", "mist", "bone", "paper"],
+    # The crawler (main-character restyle): pink-white heart boxers, black
+    # leather, a patterned bandana, short dark hair. Existing colours only.
+    "boxers": ["magenta", "pink", "pink", "paper"],
+    "leather_black": ["ink", "shadow", "stone_dark", "stone_light"],
+    "bandana": ["ink", "shadow", "stone", "slate"],
+    "black_steel": ["ink", "shadow", "stone", "slate"],
+    "hair_dark": ["ink", "umber", "umber", "leather"],
+    # The royal cat: an orange-brown tabby with a purple crown.
+    "tabby": ["umber", "rust", "tan", "sand"],
+    "crown": ["shadow", "studio", "studio", "magenta"],
 }
 
 

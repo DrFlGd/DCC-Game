@@ -37,6 +37,13 @@ extends RefCounted
 ##                              of real time (the boss-down moment)
 ##   screen_flash(color, s)     a full-screen flash (phase roars); with
 ##                              reduced_flash it is a faint, short tint
+##
+## Art direction PR (palette particles, still RNG-free):
+##   confetti(pos, salt)        blood-free kill confetti in the show colours
+##   dust(pos, direction, salt) puffs kicked up behind a dodge
+##   smoke(pos, radius, salt)   slow rising smoke after an explosion
+## Particles may carry `gravity` (px/s^2, added to vel.y) and `grow` (size
+## gained per second).
 
 ## Number styles: colour, font size, rise (px) and lifetime (s).
 const STYLES := {
@@ -154,7 +161,10 @@ func update(delta: float, frozen: bool = false) -> void:
             particles.remove_at(i)
             continue
         particle["pos"] = Vector2(particle["pos"]) + Vector2(particle["vel"]) * delta
-        particle["vel"] = Vector2(particle["vel"]) * maxf(0.0, 1.0 - float(particle["drag"]) * delta)
+        particle["vel"] = Vector2(particle["vel"]) * maxf(0.0, 1.0 - float(particle["drag"]) * delta) \
+            + Vector2(0.0, float(particle.get("gravity", 0.0)) * delta)
+        if particle.has("grow"):
+            particle["size"] = float(particle["size"]) + float(particle["grow"]) * delta
     for i in range(muzzles.size() - 1, -1, -1):
         muzzles[i]["age"] = float(muzzles[i]["age"]) + delta
         if float(muzzles[i]["age"]) >= float(muzzles[i]["life"]):
@@ -433,6 +443,46 @@ func muzzle(pos: Vector2, aim: Vector2) -> void:
     muzzles.append({"pos": pos, "dir": aim.normalized(), "age": 0.0, "life": MUZZLE_SECONDS})
     if muzzles.size() > 8:
         muzzles.remove_at(0)
+
+
+## Kill confetti (master palette show colours): bits thrown up and out that
+## tumble down, instead of gore.
+const CONFETTI := [Color("#ff86c8"), Color("#ffe58a"), Color("#6fe0c0"), Color("#8fc4ff"),
+    Color("#ffb23e"), Color("#d23b9a")]
+
+
+func confetti(pos: Vector2, salt: int = 0, count: int = 10) -> void:
+    var total: int = clampi(count, 4, 16)
+    for i in range(total):
+        var jitter: float = float(posmod(salt * 23 + i * 37, 19)) / 19.0
+        var angle: float = deg_to_rad(-150.0 + 120.0 * (float(i) + jitter * 0.8) / float(total))
+        _add_particle({"kind": "confetti", "pos": pos + Vector2(0.0, -4.0),
+            "vel": Vector2.RIGHT.rotated(angle) * (60.0 + 70.0 * jitter), "age": 0.0,
+            "life": 0.7 + 0.4 * jitter, "size": 1.0 + float(posmod(salt + i, 2)),
+            "color": CONFETTI[posmod(salt + i * 5, CONFETTI.size())], "drag": 3.0, "gravity": 160.0,
+            "spin": float(posmod(salt + i, 4))})
+
+
+## Dust puffs at the crawler's feet, kicked back against the dodge direction.
+func dust(pos: Vector2, direction: Vector2, salt: int = 0) -> void:
+    var back: Vector2 = -direction.normalized() if direction.length_squared() > 0.0001 else Vector2.UP
+    for i in range(5):
+        var jitter: float = float(posmod(salt * 11 + i * 7, 13)) / 13.0
+        _add_particle({"kind": "dust", "pos": pos + back.orthogonal() * (float(i) - 2.0) * 2.0,
+            "vel": back.rotated(deg_to_rad(-40.0 + 20.0 * float(i))) * (18.0 + 22.0 * jitter),
+            "age": 0.0, "life": 0.3 + 0.15 * jitter, "size": 1.5, "grow": 6.0,
+            "color": Color("#9e98ad"), "drag": 5.0})
+
+
+## Smoke after an explosion: dark puffs spread over `radius`, rising and
+## swelling as they fade.
+func smoke(pos: Vector2, radius: float, salt: int = 0) -> void:
+    for i in range(8):
+        var jitter: float = float(posmod(salt * 17 + i * 13, 23)) / 23.0
+        var offset: Vector2 = Vector2.RIGHT.rotated(TAU * (float(i) + jitter) / 8.0) * radius * (0.2 + 0.35 * jitter)
+        _add_particle({"kind": "smoke", "pos": pos + offset, "vel": Vector2(offset.x * 0.3, -10.0 - 12.0 * jitter),
+            "age": 0.0, "life": 0.9 + 0.5 * jitter, "size": 3.0 + 2.0 * jitter, "grow": 7.0,
+            "color": Color("#423d52"), "drag": 1.2})
 
 
 func _add_particle(entry: Dictionary) -> void:

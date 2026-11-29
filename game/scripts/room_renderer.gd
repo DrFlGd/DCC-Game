@@ -1752,10 +1752,25 @@ func _draw_particles() -> void:
         var t: float = clampf(float(particle["age"]) / maxf(0.001, float(particle["life"])), 0.0, 1.0)
         var color: Color = particle["color"]
         var point: Vector2 = particle["pos"]
-        if String(particle["kind"]) == "spark":
+        var kind: String = String(particle["kind"])
+        if kind == "spark":
             color.a = 1.0 - t
             var tail: Vector2 = Vector2(particle["vel"]) * 0.035
             _c.draw_line(point - tail, point, color, 1.0)
+        elif kind == "confetti":
+            # Tumbling bits: alternate a wide and a tall rect as they spin.
+            color.a = 1.0 - t * t * t
+            var flip: bool = int(float(particle["age"]) * 14.0 + float(particle.get("spin", 0.0))) % 2 == 0
+            var size: float = float(particle["size"])
+            var extent := Vector2(size + 1.0, size) if flip else Vector2(size, size + 1.0)
+            _c.draw_rect(Rect2((point - extent * 0.5).round(), extent), color)
+        elif kind == "dust" or kind == "smoke":
+            color.a = (1.0 - t) * (0.55 if kind == "dust" else 0.7)
+            var radius: float = roundf(float(particle["size"]))
+            _c.draw_circle(point.round(), radius, color)
+            if kind == "smoke":
+                _c.draw_circle(point.round() + Vector2(-radius * 0.3, -radius * 0.3), radius * 0.45,
+                    Color(0.47, 0.44, 0.54, color.a * 0.6))
         else:
             color.a = 1.0 - t * t
             _c.draw_rect(Rect2(point - Vector2(1.0, 0.5), Vector2(2.0, 1.0)), color)

@@ -1,0 +1,45 @@
+{
+  "atlas": "decor_16x16.png",
+  "tile_size": 16,
+  "generated": true,
+  "source": "tools/sprites/gen_items.py (original fake sponsors; no real brands)",
+  "decor": {
+    "poster_knuckle": [
+      0,
+      0
+    ],
+    "poster_encore": [
+      1,
+      0
+    ],
+    "poster_soda": [
+      2,
+      0
+    ],
+    "poster_ratings": [
+      3,
+      0
+    ],
+    "banner_on_air": {
+      "cell": [
+        4,
+        0
+      ],
+      "width": 2
+    },
+    "banner_live": {
+      "cell": [
+        6,
+        0
+      ],
+      "width": 2
+    },
+    "banner_vote": {
+      "cell": [
+        0,
+        1
+      ],
+      "width": 2
+    }
+  }
+}

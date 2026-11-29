@@ -622,6 +622,10 @@ func _script_of(foe: Dictionary) -> Dictionary:
 ## PR 7: the boss intro card (1.5 s, the world frozen): a band across the
 ## room with the title sliding in, the epithet, the sponsor gag and a pip per
 ## phase; a thin bar runs out as the card closes.
+## Art direction PR: the boss intro is a broadcast lower third: a dimmed
+## room, a name bar sliding in from the left above the room's bottom edge
+## (red ON AIR tab, title, epithet, sponsor line, phase pips) and a timer
+## line. The diagonal show stripes stay still with reduced_flash.
 func _draw_boss_intro(view: Vector2) -> void:
     if boss_director == null or boss_director.intro.is_empty():
         return
@@ -630,50 +634,55 @@ func _draw_boss_intro(view: Vector2) -> void:
     var appear: float = clampf(t * 6.0, 0.0, 1.0)
     var fade: float = clampf((1.0 - t) * 8.0, 0.0, 1.0)
     var alpha: float = minf(appear, fade)
-    var band_h := 96.0
-    var top: float = roundf(view.y * 0.5 - band_h * 0.5 + 10.0)
     canvas.draw_rect(Rect2(Vector2(0, Layout.HUD_TOP), Vector2(view.x, view.y - Layout.HUD_TOP)),
-        Color(0.0, 0.0, 0.0, 0.45 * alpha))
-    canvas.draw_rect(Rect2(Vector2(0, top), Vector2(view.x, band_h)), Color(0.12, 0.02, 0.05, 0.92 * alpha))
-    # Diagonal show stripes along the band edges.
-    var stripe := Color(1.0, 0.82, 0.35, 0.85 * alpha)
-    for edge_y in [top, top + band_h - 4.0]:
-        canvas.draw_rect(Rect2(Vector2(0, edge_y), Vector2(view.x, 4)), Color(0.05, 0.0, 0.02, alpha))
-        var x := -8.0 + fmod(Accessibility.steady(_pulse_time * 40.0, 0.0), 16.0)
-        while x < view.x:
-            canvas.draw_colored_polygon(PackedVector2Array([Vector2(x, edge_y + 4), Vector2(x + 4, edge_y),
-                Vector2(x + 10, edge_y), Vector2(x + 6, edge_y + 4)]), stripe)
-            x += 16.0
+        Color(0.0, 0.0, 0.0, 0.35 * alpha))
     var font: Font = ThemeDB.fallback_font
-    var slide: float = (1.0 - clampf(t * 4.0, 0.0, 1.0))
-    slide = slide * slide * 120.0
-    var title: String = String(card.get("title", "BOSS"))
-    var size: int = Accessibility.px(26)
-    var width: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
-    var at := Vector2(roundf((view.x - width) * 0.5 - slide), top + 40.0)
-    canvas.draw_string_outline(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 4, Color(0.05, 0.0, 0.02, alpha))
-    canvas.draw_string(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, Color(1.0, 0.42, 0.36, alpha))
+    var title: String = String(card.get("title", "BOSS")).to_upper()
     var epithet: String = String(card.get("epithet", ""))
-    if epithet != "":
-        _card_line(view, epithet, top + 55.0, 9, Color(1.0, 0.92, 0.85, alpha), slide * 0.5)
     var sponsor: String = String(card.get("sponsor", ""))
+    var title_size: int = Accessibility.px(22)
+    var width: float = maxf(font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, title_size).x,
+        font.get_string_size(epithet, HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(9)).x) + 36.0
+    width = clampf(width, 220.0, view.x - 80.0)
+    var slide: float = 1.0 - clampf(t * 5.0, 0.0, 1.0)
+    slide = slide * slide * slide * (width + 60.0)
+    var left: float = 40.0 - slide
+    var top: float = roundf(view.y - 104.0)
+    var ink := Color(0.05, 0.05, 0.08, alpha)
+    # ON AIR tab above the bar.
+    canvas.draw_rect(Rect2(Vector2(left - 2.0, top - 16.0), Vector2(62.0, 16.0)), ink)
+    canvas.draw_rect(Rect2(Vector2(left, top - 14.0), Vector2(58.0, 14.0)), Color(0.92, 0.29, 0.29, alpha))
+    _text_alpha("ON AIR", Vector2(left + 8.0, top - 4.0), 8, Color(0.96, 0.95, 0.92, alpha))
+    # Name bar: light title plate, dark sub plate, red accent edge.
+    canvas.draw_rect(Rect2(Vector2(left - 2.0, top - 2.0), Vector2(width + 4.0, 62.0)), ink)
+    canvas.draw_rect(Rect2(Vector2(left, top), Vector2(8.0, 58.0)), Color(0.92, 0.29, 0.29, alpha))
+    canvas.draw_rect(Rect2(Vector2(left + 8.0, top), Vector2(width - 8.0, 30.0)), Color(0.96, 0.95, 0.92, alpha))
+    canvas.draw_rect(Rect2(Vector2(left + 8.0, top + 30.0), Vector2(width - 8.0, 28.0)), Color(0.11, 0.10, 0.16, alpha))
+    canvas.draw_string(font, Vector2(left + 16.0, top + 24.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+        title_size, Color(0.05, 0.05, 0.08, alpha))
+    if epithet != "":
+        _text_alpha(epithet, Vector2(left + 16.0, top + 42.0), 9, Color(1.0, 0.92, 0.85, alpha))
     if sponsor != "":
-        _card_line(view, "SPONSORED BY " + sponsor.to_upper(), top + 72.0, 8, Color(1.0, 0.85, 0.4, alpha), -slide * 0.5)
+        _text_alpha("SPONSORED BY " + sponsor.to_upper(), Vector2(left + 16.0, top + 54.0), 7,
+            Color(1.0, 0.85, 0.4, alpha))
     var pips: int = int(card.get("phases", 0))
     for i in range(pips):
-        var center := Vector2(view.x * 0.5 - float(pips - 1) * 6.0 + 12.0 * i, top + 84.0)
-        canvas.draw_circle(center, 3.0, Color(1.0, 0.85, 0.4, alpha))
-    canvas.draw_rect(Rect2(Vector2(view.x * 0.5 - 60.0, top + band_h - 9.0), Vector2(120.0 * (1.0 - t), 2)),
+        canvas.draw_circle(Vector2(left + width - 12.0 - 10.0 * i, top + 44.0), 3.0, Color(1.0, 0.85, 0.4, alpha))
+    # Diagonal show stripes under the bar.
+    var stripe_y: float = top + 60.0
+    canvas.draw_rect(Rect2(Vector2(left, stripe_y), Vector2(width, 4.0)), ink)
+    var x: float = left - 8.0 + fmod(Accessibility.steady(_pulse_time * 40.0, 0.0), 16.0)
+    while x < left + width - 10.0:
+        canvas.draw_colored_polygon(PackedVector2Array([Vector2(x, stripe_y + 4), Vector2(x + 4, stripe_y),
+            Vector2(x + 10, stripe_y), Vector2(x + 6, stripe_y + 4)]), Color(1.0, 0.82, 0.35, 0.85 * alpha))
+        x += 16.0
+    canvas.draw_rect(Rect2(Vector2(left + 8.0, top + 57.0), Vector2((width - 8.0) * (1.0 - t), 1.0)),
         Color(1, 1, 1, 0.6 * alpha))
 
 
-func _card_line(view: Vector2, value: String, y: float, font_size: int, color: Color, shift: float) -> void:
+func _text_alpha(value: String, position: Vector2, font_size: int, color: Color) -> void:
     var font: Font = ThemeDB.fallback_font
-    var size: int = Accessibility.px(font_size)
-    var width: float = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
-    var at := Vector2(roundf((view.x - width) * 0.5 + shift), y)
-    canvas.draw_string_outline(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 2, Color(0.05, 0.0, 0.02, color.a))
-    canvas.draw_string(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
+    canvas.draw_string(font, position, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(font_size), color)
 
 
 ## PR 7: the full-screen flash of a phase roar or a boss down (fx.gd; faint

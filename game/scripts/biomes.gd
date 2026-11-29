@@ -153,8 +153,16 @@ static func load_tiles(path: String) -> Dictionary:
 
 
 ## Drawing info for biome `id`: {biome, art_biome, texture (res:// path),
-## tint (Color), fallback (bool), slots {name: Rect2}}. Art-less or unknown
-## biomes resolve to the fallback_art biome's atlas tinted by fallback_tint.
+## tint (Color), fallback (bool), slots {name: Rect2}, pieces {name: piece}}.
+## Art-less or unknown biomes resolve to the fallback_art biome's atlas tinted
+## by fallback_tint.
+## Art direction PR (asset-pack drop-in): a piece is {texture (res:// path),
+## region (Rect2), layers [{texture, region}], variants [{texture, region}]}.
+## A tiles.json slot may be `[col, row]` in the main atlas, or
+## {"cell": [col, row], "atlas": "<key of atlases{}>", "layers": [[c, r] or
+## {cell, atlas}, ...], "variants": [...]}: layers are drawn on top in order
+## (e.g. a pack's wall face plus its separate top edge), variants are picked
+## per cell. `atlases {key: "file.png"}` names extra PNGs beside tiles.json.
 static func art(id: String) -> Dictionary:
     if _art.has(id):
         return _art[id]
@@ -166,23 +174,63 @@ static func art(id: String) -> Dictionary:
     var tint := Color.WHITE
     if fallback and not biome(id).is_empty():
         tint = Color(String(biome(id).get("fallback_tint", "#ffffff")))
-    var tiles: Dictionary = load_tiles(String(source.get("tiles", "")))
-    var size: int = int(tiles.get("tile_size", TILE))
+    var tiles_path: String = String(source.get("tiles", ""))
+    var tiles: Dictionary = load_tiles(tiles_path)
+    var texture: String = String(source.get("tileset", ""))
     var named: Dictionary = tiles.get("slots", {})
     var fallbacks: Dictionary = tiles.get("fallbacks", {})
     var slots: Dictionary = {}
+    var pieces: Dictionary = {}
     for slot in all_slots():
-        var key: String = String(slot)
-        if fallbacks.has(key) and not named.has(key):
-            key = String(fallbacks[key])
-        if named.has(key) and named[key] is Array and named[key].size() == 2:
-            slots[slot] = Rect2(int(named[key][0]) * size, int(named[key][1]) * size, size, size)
-        else:
-            slots[slot] = standard_region(key)
-    var info := {"biome": id, "art_biome": art_id, "texture": String(source.get("tileset", "")),
-        "tint": tint, "fallback": fallback, "slots": slots}
+        var key: String = resolve_slot(String(slot), named, fallbacks)
+        var piece: Dictionary = piece_for(tiles, tiles_path, texture, key)
+        pieces[slot] = piece
+        slots[slot] = piece["region"]
+    var info := {"biome": id, "art_biome": art_id, "texture": texture,
+        "tint": tint, "fallback": fallback, "slots": slots, "pieces": pieces}
     _art[id] = info
     return info
+
+
+## Follows `fallbacks` (at most 8 hops) to a slot that is named; the slot
+## itself when nothing is named.
+static func resolve_slot(slot: String, named: Dictionary, fallbacks: Dictionary) -> String:
+    var key: String = slot
+    for _i in range(8):
+        if named.has(key) or not fallbacks.has(key):
+            break
+        key = String(fallbacks[key])
+    return key if named.has(key) else slot
+
+
+## One drawable piece of `tiles` for `slot` (standard layout when unnamed).
+static func piece_for(tiles: Dictionary, tiles_path: String, texture: String, slot: String) -> Dictionary:
+    var named: Dictionary = tiles.get("slots", {})
+    var entry = named.get(slot, null)
+    if entry == null:
+        return {"texture": texture, "region": standard_region(slot), "layers": [], "variants": []}
+    var main: Dictionary = _cell_ref(tiles, tiles_path, texture, entry)
+    var layers: Array = []
+    var variants: Array = []
+    if entry is Dictionary:
+        for layer in entry.get("layers", []):
+            layers.append(_cell_ref(tiles, tiles_path, texture, layer))
+        for variant in entry.get("variants", []):
+            variants.append(_cell_ref(tiles, tiles_path, texture, variant))
+    return {"texture": main["texture"], "region": main["region"], "layers": layers, "variants": variants}
+
+
+## {texture, region} of a `[col, row]` or {cell, atlas} reference.
+static func _cell_ref(tiles: Dictionary, tiles_path: String, texture: String, entry) -> Dictionary:
+    var size: int = int(tiles.get("tile_size", TILE))
+    var cell = entry.get("cell", [0, 0]) if entry is Dictionary else entry
+    var path: String = texture
+    if entry is Dictionary and String(entry.get("atlas", "")) != "":
+        var file: String = String(tiles.get("atlases", {}).get(String(entry["atlas"]), ""))
+        path = tiles_path.get_base_dir() + "/" + file if file != "" else texture
+    if not (cell is Array) or cell.size() != 2:
+        return {"texture": path, "region": Rect2()}
+    return {"texture": path, "region": Rect2(int(cell[0]) * size, int(cell[1]) * size, size, size)}
 
 
 ## Atlas region of `slot` for biome `id` (fallback rules of art()).
@@ -341,22 +389,74 @@ static func _validate_hazard(label: String, spec, problems: Array[String]) -> vo
 
 
 ## Problems in a tiles.json dictionary; [] when every standard slot is named
-## (directly or through `fallbacks`) inside the atlas.
-static func validate_tiles(tiles: Dictionary) -> Array[String]:
+## (directly or through `fallbacks`) inside its atlas. Art direction PR: the
+## asset-pack drop-in checker. It also accepts {cell, atlas, layers, variants}
+## entries, checks extra `atlases` exist beside the file when `base_dir` is
+## given (their size bounds the cells), that tile_size is 16, and that
+## fallbacks point at named slots without cycles.
+static func validate_tiles(tiles: Dictionary, base_dir: String = "") -> Array[String]:
     var problems: Array[String] = []
     var named: Dictionary = tiles.get("slots", {})
     var fallbacks: Dictionary = tiles.get("fallbacks", {})
-    var columns: int = int(tiles.get("columns", 8))
-    var rows: int = int(tiles.get("rows", 6))
-    for slot in all_slots():
-        var key: String = String(slot)
-        if not named.has(key) and fallbacks.has(key):
+    var size: int = int(tiles.get("tile_size", TILE))
+    if size != TILE:
+        problems.append("tiles: tile_size must be %d (got %d)" % [TILE, size])
+    var grids: Dictionary = {"": Vector2i(int(tiles.get("columns", 8)), int(tiles.get("rows", 6)))}
+    if base_dir != "":
+        var main_file: String = String(tiles.get("atlas", ""))
+        if main_file != "":
+            var main_grid: Vector2i = _grid_of(base_dir + "/" + main_file, size)
+            if main_grid == Vector2i.ZERO:
+                problems.append("tiles: atlas %s is missing" % main_file)
+            else:
+                grids[""] = main_grid
+    for key in tiles.get("atlases", {}).keys():
+        var file: String = String(tiles["atlases"][key])
+        if base_dir == "":
+            grids[key] = Vector2i(1 << 16, 1 << 16)
+            continue
+        var grid: Vector2i = _grid_of(base_dir + "/" + file, size)
+        if grid == Vector2i.ZERO:
+            problems.append("tiles: atlas %s (%s) is missing" % [key, file])
+        grids[key] = grid
+    for from in fallbacks.keys():
+        var seen: Dictionary = {}
+        var key: String = String(from)
+        while fallbacks.has(key) and not named.has(key):
+            if seen.has(key):
+                problems.append("tiles: fallback cycle at %s" % from)
+                break
+            seen[key] = true
             key = String(fallbacks[key])
+    for slot in all_slots():
+        var key: String = resolve_slot(String(slot), named, fallbacks)
         if not named.has(key):
             problems.append("tiles: slot %s is not named" % slot)
             continue
-        var pos = named[key]
-        if not pos is Array or pos.size() != 2 or int(pos[0]) < 0 or int(pos[0]) >= columns \
-                or int(pos[1]) < 0 or int(pos[1]) >= rows:
-            problems.append("tiles: slot %s is outside the %dx%d grid" % [slot, columns, rows])
+        var entry = named[key]
+        var refs: Array = [entry]
+        if entry is Dictionary:
+            refs = [entry]
+            refs.append_array(entry.get("layers", []))
+            refs.append_array(entry.get("variants", []))
+        for ref in refs:
+            var cell = ref.get("cell", null) if ref is Dictionary else ref
+            var atlas_key: String = String(ref.get("atlas", "")) if ref is Dictionary else ""
+            if atlas_key != "" and not grids.has(atlas_key):
+                problems.append("tiles: slot %s names unknown atlas %s" % [slot, atlas_key])
+                continue
+            var grid: Vector2i = grids.get(atlas_key, grids[""])
+            if not cell is Array or cell.size() != 2 or int(cell[0]) < 0 or int(cell[0]) >= grid.x \
+                    or int(cell[1]) < 0 or int(cell[1]) >= grid.y:
+                problems.append("tiles: slot %s is outside the %dx%d grid" % [slot, grid.x, grid.y])
     return problems
+
+
+## Columns x rows of 16 px cells in the PNG at `path`; ZERO when missing.
+static func _grid_of(path: String, size: int) -> Vector2i:
+    if not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
+        return Vector2i.ZERO
+    var texture: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+    if texture == null:
+        return Vector2i.ZERO
+    return Vector2i(texture.get_width() / size, texture.get_height() / size)

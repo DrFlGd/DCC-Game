@@ -32,6 +32,9 @@ extends Node
 const AI = preload("res://scripts/companion_ai.gd")
 const Companions = preload("res://scripts/companions.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
+const SpriteSheets = preload("res://scripts/art/sprite_sheets.gd")
+## Generated sprite sheet v2 (tools/sprites/gen_sprites.py).
+const SHEET_PATH := "res://assets/characters/companion"
 
 const DEFAULT_RULES := {"retarget_chance": 0.3, "retarget_radius": 64.0,
     "retarget_interval": 1.0, "command_hold_seconds": 0.4}
@@ -52,6 +55,8 @@ var kills := 0
 var _hold := 0.0
 var _hold_fired := false
 var _texture: Texture2D
+var _last_pos := Vector2.ZERO
+var _moving := 0.0
 
 
 func _ready() -> void:
@@ -213,21 +218,38 @@ func hud_info() -> Dictionary:
 
 
 ## Drawn by RoomRenderer in its actor pass (world coordinates, its transform).
-func draw_on(canvas: CanvasItem) -> void:
+## `tint` is the light at its feet, `time` the renderer's animation clock.
+func draw_on(canvas: CanvasItem, tint: Color = Color.WHITE, time: float = 0.0) -> void:
     if not is_spawned():
         return
     var at: Vector2 = position()
     var size := Vector2(float(definition.get("render", [20, 20])[0]),
         float(definition.get("render", [20, 20])[1]))
     var down: bool = AI.is_down(state)
-    var modulation := Color.WHITE
+    var modulation := tint
     if game != null and game.combat != null:
         var amount: float = game.combat.fx.flash_amount("companion")
         if amount > 0.0:
             modulation = modulation.lerp(game.combat.fx.flash_color("companion"), amount)
     if float(state.get("iframes", 0.0)) > 0.0 and not down:
         modulation.a = 0.5 if int(float(Time.get_ticks_msec()) / 62.5) % 2 == 0 else 0.9
-    if _texture != null:
+    var sheet: Dictionary = SpriteSheets.info(SHEET_PATH)
+    _moving = 0.25 if at.distance_squared_to(_last_pos) > 0.01 else maxf(0.0, _moving - 0.02)
+    _last_pos = at
+    if not sheet.is_empty():
+        # Companion facing is 4-way (E, S, W, N); the sheet's legacy index is 8-way.
+        var facing8: int = posmod(int(state["facing"]), 4) * 2
+        var anim := "idle"
+        var t: float = time
+        if down:
+            anim = "death"
+            t = 99.0
+        elif float(state.get("wind_up", 0.0)) > 0.0:
+            anim = "windup"
+        elif _moving > 0.0:
+            anim = "walk"
+        SpriteSheets.draw(canvas, sheet, at + Vector2(0.0, size.y * 0.28), facing8, anim, t, modulation)
+    elif _texture != null:
         var frame := Vector2(_texture.get_width() / 5.0, _texture.get_height())
         var column: int = DOWNED_FRAME if down else posmod(int(state["facing"]), 4)
         canvas.draw_texture_rect_region(_texture, Rect2(at - size * 0.5, size),

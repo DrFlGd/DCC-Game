@@ -139,17 +139,33 @@ func _test_atlases() -> void:
         check(Biomes.region(id, "wall_south") == Rect2(0, 32, 16, 16)
             and Biomes.region(id, "haz_corner_sw") == Rect2(112, 80, 16, 16),
             "%s names the new rows at the standard positions" % id)
-    # The sampler pixels are preserved in the crypt's full atlas.
+    # Art direction PR: the crypt's full atlas keeps the sampler's floor and
+    # prop slots (shapes untouched, colours remapped to the master palette);
+    # walls and doors are the generated 3/4 tiles.
     var sampler: Image = (load("res://assets/biomes/stone_crypt/tileset_16x16.png") as Texture2D).get_image()
     var full: Image = (load(String(Biomes.biome("stone_crypt")["tileset"])) as Texture2D).get_image()
     var same := true
-    for y in range(32):
-        for x in range(128):
-            # Opaque pixels only: the importer may rewrite fully transparent ones.
-            var a: Color = sampler.get_pixel(x, y)
-            if a.a > 0.0 and a != full.get_pixel(x, y):
-                same = false
-    check(same, "stone_crypt full atlas copies the sampler rows 0-1 pixel for pixel")
+    for slot in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]:
+        for y in range(16):
+            for x in range(16):
+                var px: Vector2i = Vector2i(slot) * 16 + Vector2i(x, y)
+                if (sampler.get_pixelv(px).a > 0.0) != (full.get_pixelv(px).a > 0.0):
+                    same = false
+    check(same, "stone_crypt full atlas keeps the sampler's floor and prop shapes")
+    var palette: Dictionary = _palette()
+    check(palette.size() == 32, "docs/art/palette.hex has 32 colours (%d)" % palette.size())
+    for id in Biomes.ids():
+        var path: String = String(Biomes.biome(id).get("tileset", ""))
+        if path == "" or palette.is_empty():
+            continue
+        var image: Image = (load(path) as Texture2D).get_image()
+        var off := 0
+        for y in range(image.get_height()):
+            for x in range(image.get_width()):
+                var c: Color = image.get_pixel(x, y)
+                if c.a > 0.0 and not palette.has(c.to_html(false)):
+                    off += 1
+        check(off == 0, "%s atlas uses only master palette colours (%d off)" % [id, off])
     var filled := 0
     for y in range(32, 96, 16):
         for x in range(0, 128, 16):
@@ -351,3 +367,16 @@ func _test_live_game() -> void:
     else:
         check(false, "a normal fungal room with a patch exists")
     game.queue_free()
+
+
+## The master palette (docs/art/palette.hex) as {rrggbb: true}; {} when the
+## docs folder is not beside the project (exported builds).
+func _palette() -> Dictionary:
+    var path: String = ProjectSettings.globalize_path("res://").path_join("../docs/art/palette.hex")
+    var out: Dictionary = {}
+    if not FileAccess.file_exists(path):
+        return out
+    for line in FileAccess.get_file_as_string(path).split("\n"):
+        if line.strip_edges() != "":
+            out[line.strip_edges().to_lower()] = true
+    return out

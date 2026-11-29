@@ -1,0 +1,83 @@
+{
+  "atlas": "items_16x16.png",
+  "tile_size": 16,
+  "generated": true,
+  "placeholder": true,
+  "source": "tools/sprites/gen_items.py (generated placeholder icons; replace with the purchased pack)",
+  "required": [
+    "kind:weapon",
+    "kind:active",
+    "kind:passive",
+    "kind:consumable",
+    "credits",
+    "health_orb",
+    "loot_box",
+    "sponsor_crate",
+    "prop:crate",
+    "prop:crate_broken",
+    "prop:barrel",
+    "prop:barrel_broken",
+    "prop:explosive",
+    "prop:explosive_broken"
+  ],
+  "icons": {
+    "kind:weapon": [
+      0,
+      0
+    ],
+    "kind:active": [
+      1,
+      0
+    ],
+    "kind:passive": [
+      2,
+      0
+    ],
+    "kind:consumable": [
+      3,
+      0
+    ],
+    "credits": [
+      4,
+      0
+    ],
+    "health_orb": [
+      5,
+      0
+    ],
+    "loot_box": [
+      6,
+      0
+    ],
+    "sponsor_crate": [
+      7,
+      0
+    ],
+    "prop:crate": [
+      0,
+      1
+    ],
+    "prop:crate_broken": [
+      1,
+      1
+    ],
+    "prop:barrel": [
+      2,
+      1
+    ],
+    "prop:barrel_broken": [
+      3,
+      1
+    ],
+    "prop:explosive": [
+      4,
+      1
+    ],
+    "prop:explosive_broken": [
+      5,
+      1
+    ]
+  },
+  "items": {},
+  "atlases": {}
+}

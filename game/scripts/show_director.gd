@@ -32,6 +32,7 @@ const StatusSystem = preload("res://scripts/status_system.gd")
 const Loadout = preload("res://scripts/loadout.gd")
 const Layout = preload("res://scripts/room_layout.gd")
 const Fx = preload("res://scripts/fx.gd")
+const BossBrain = preload("res://scripts/boss/boss_brain.gd")
 
 ## Pickup id of a landed sponsor crate (taken on contact, ItemSystem).
 const CRATE := "sponsor_crate"
@@ -348,10 +349,30 @@ func _post_challenge(room_id: int, kind: String) -> void:
         foes += Array(wave).size()
     var posted: Dictionary = Challenges.roll(config, RunState.floor_seed(), RunState.depth, room_id,
         {"kind": kind, "explosives": explosives, "foes": foes})
+    # PR 7: a boss room always posts one of its boss's sponsor challenges.
+    if kind == "boss":
+        posted = Challenges.roll_boss(boss_challenges(room_state), RunState.floor_seed(), RunState.depth,
+            room_id)
     state()["challenge"] = posted
     if posted.is_empty():
         return
     Events.challenge_posted.emit(room_id, posted.duplicate())
+
+
+## PR 7: the boss script challenges of the boss in `room_state` ([] when none).
+func boss_challenges(room_state: Dictionary) -> Array:
+    if game == null:
+        return []
+    for foe in room_state.get("enemies", []):
+        if bool(foe.get("boss", false)) and int(foe.get("hp", 0)) > 0:
+            var definition: Dictionary = game.catalogue.get("enemies", {}).get(String(foe["definition"]), {})
+            return BossBrain.script_for(game.catalogue, definition).get("challenges", [])
+    return []
+
+
+## PR 7: folds a boss event into the room's challenge (BossDirector).
+func observe(event: Dictionary) -> void:
+    _observe(event)
 
 
 # --- Event handlers -----------------------------------------------------------------
@@ -496,6 +517,8 @@ func _on_enemy_killed_by(definition_id: String, flavour: Dictionary) -> void:
         score("low_hp_kill", info, 1.0, true)
     if bool(flavour.get("boss", false)):
         score("boss_kill", info, 1.0, true)
+    elif bool(flavour.get("miniboss", false)):
+        score("miniboss_kill", info, 1.0, true)
     elif bool(flavour.get("elite", false)):
         score("elite_kill", info, 1.0, true)
     # Multi-kills: kills within multi_kill_window of the previous one.
@@ -510,6 +533,7 @@ func _on_enemy_killed_by(definition_id: String, flavour: Dictionary) -> void:
     if _kill_times.size() > 8:
         _kill_times.pop_front()
     _observe({"type": "kill", "melee": String(flavour.get("slot", "")) == "melee",
+        "boss": bool(flavour.get("boss", false)),
         "explosive": String(flavour.get("source", "")) == "env:explosive",
         "critical": bool(flavour.get("critical", false))})
 

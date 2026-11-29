@@ -34,19 +34,19 @@ For the default 22 rooms: spine 8, boss id 7, exit id 8, 13 side rooms, 1 guild 
 
 ### 1.2 Room interiors (`room_contents.gd`)
 
-- The interior is a fixed 24×24 grid of 16 px cells (D-16). Door portals are the two middle cells of each linked side: cells 11–12 on the north (row 0), south (row 23), west (column 0) and east (column 23) edges.
-- **Obstacle candidates** are cells 2–21 on both axes, excluding:
-  - the 7×7 staging square at the centre (|x − 12| ≤ 3 and |y − 12| ≤ 3);
-  - door approach lanes: columns 9–14 within 4 cells of the north and south walls, and rows 9–14 within 4 cells of the west and east walls.
-- The candidates are shuffled with a seeded Fisher–Yates shuffle (`seed + room_id × 7919 + 39317`). Cells are then added one at a time, and a cell is **rejected if BFS from cell (12, 12) can no longer reach every linked portal**.
-- **Density** is `obstacle_count` (38) for every room kind. `start`, `guild_hall` and `exit` rooms are capped at 13. **Boss rooms use the full 38.**
+- Every room is 36×20 tiles of 16 px, including a 1-tile wall ring (576×320 px). The walkable interior is a fixed 34×18 grid of cells (544×288 px; D-16, `room_layout.gd`). Door portals are 2-cell gaps at the midpoint of each linked wall: columns 16–17 on the north (row 0) and south (row 17) edges, rows 8–9 on the west (column 0) and east (column 33) edges.
+- **Obstacle candidates** are cells 2–31 (x) and 2–15 (y), excluding:
+  - the 8×6 staging area at the centre (cells 13–20 × 6–11, `STAGING`);
+  - door approach lanes, 6 cells wide and 4 deep: columns 14–19 in rows 0–3 and 14–17, and rows 6–11 in columns 0–3 and 30–33 (`in_door_lane(cell, 3, 3)`).
+- The candidates are shuffled with a seeded Fisher–Yates shuffle (`seed + room_id × 7919 + 39317`). Cells are then added one at a time, and a cell is **rejected if BFS from cell (17, 9) (`Layout.CENTER_CELL`, just south-east of the room midpoint) can no longer reach every linked portal**.
+- **Density scales with floor area** (612 walkable cells, was 576 in the 24×24 prototype, so every count was scaled by 612/576 and rounded): `obstacle_count` is 40 (was 38); `start`, `guild_hall`, `exit`, `treasure` and `shrine` rooms are capped at 14 (was 13), `trap` at 21 (20), `elite` at 32 (30) and `boss` at 26 (24) (`prototype_rules.json` `room_obstacle_caps`). [`tests/playfield_test.gd`](../../game/tests/playfield_test.gd) checks room dimensions, door positions, the full obstacle count per kind and door-to-door reachability for every room of 12 seeds.
 - Each obstacle is rubble (63 %) or a pillar (37 %). Both block movement, projectiles and LOS.
 
 ### 1.3 Encounter placement (`enemy_system.gd`)
 
 - The RNG seed is `seed × 73 + room_id × 10211 + 41`.
 - Tables come from `enemies.json`. `normal` picks 2–4 from a weighted pool, `boss` is fixed, and safe kinds are empty.
-- Each enemy gets up to 150 placement attempts. A cell from 2–21 is accepted if it is walkable, `can_occupy(radius)` passes, it is ≥ 82 px from the centre of cell (12, 12), BFS reaches (12, 12), and it keeps a gap of the two radii + 11 px from other spawns. An enemy that still cannot be placed is skipped with a warning.
+- Each enemy gets up to 150 placement attempts. A cell from 2–31 × 2–15 is accepted if it is walkable, `can_occupy(radius)` passes, it is ≥ 82 px from the room midpoint (272, 144), BFS reaches cell (17, 9), and it keeps a gap of the two radii + 11 px from other spawns. An enemy that still cannot be placed is skipped with a warning.
 
 ## 2. Floor graph rules v1
 
@@ -65,7 +65,7 @@ The existing algorithm stays. The changes below are **append-only to the RNG seq
 
 ## 3. Depth scaling — D-06
 
-**Proposed default (D-06):** the test range is **22–44 rooms for the six slice floors**, and **50–80 for depth 7+**. The roadmap's original 40–80 hypothesis is therefore first tested at depths 5–9. Rooms stay single-cell 24×24 in the slice.
+**Proposed default (D-06):** the test range is **22–44 rooms for the six slice floors**, and **50–80 for depth 7+**. The roadmap's original 40–80 hypothesis is therefore first tested at depths 5–9. Rooms stay single-cell 36×20 in the slice.
 
 | Depth | Band | Rooms | Spine | `link_probability` | Biome | Start ticks (see [collapse](COLLAPSE_SYSTEM.md#4-starting-budget-and-depth-scaling)) |
 | ---: | :---: | ---: | ---: | ---: | --- | ---: |
@@ -120,11 +120,11 @@ Config shape: `generation.depth_table[]` with the fields `{depth, room_count, li
 
 | Kind | Obstacle density | Hazard cells (biome) | Notes |
 | --- | ---: | ---: | --- |
-| normal | 38 | band I: 0 · band II: up to 6 · band III+: up to 12 | as implemented, plus hazards |
-| elite | 30 | band II+: up to 8 | more open space for a harder fight |
-| boss | **24** (prototype: 38) | 0 | must satisfy boss-radius clearance (below) |
-| trap | 20 | trap entities instead | trap lanes line up with walls |
-| start / guild_hall / exit / treasure / shrine | 13 | 0 | as implemented for start, guild hall and exit |
+| normal | 40 | band I: 0 · band II: up to 6 · band III+: up to 12 | as implemented, plus hazards |
+| elite | 32 | band II+: up to 8 | more open space for a harder fight |
+| boss | **26** | 0 | must satisfy boss-radius clearance (below) |
+| trap | 21 | trap entities instead | trap lanes line up with walls |
+| start / guild_hall / exit / treasure / shrine | 14 | 0 | as implemented for start, guild hall and exit |
 
 - **Hazard cells** do not block movement or projectiles. They must avoid the staging square, the door lanes and portal cells. Each connected hazard patch is ≤ 6 cells, and the crawler must always have a hazard-free path between portals.
 - **Clearance for large actors:** a spawn cell and the route to the centre must have free cells within Chebyshev radius `k = ceil((radius − 7) / 16)` around every step. That gives `k = 0` for radius ≤ 7 (current rats), `k = 1` for radius 8–23 (hulking rat 9, brute 14), and `k = 2` for radius 24–39. A boss room's obstacle generation rejects any obstacle that breaks the boss's clearance path from its spawn to the centre and to every portal.
@@ -148,7 +148,7 @@ The generator runs every check. A failing floor is **re-rolled deterministically
 
 ## 7. Fog, minimap and the full map
 
-**Current:** the minimap (top right, 174×82 px) draws visited rooms plus the exit, which is always shown. Colours: current room white, boss pink, exit gold, guild hall teal, other rooms grey.
+**Current:** the minimap (top right of the HUD strip, 76×36 canvas px, centred on the current room, D-16) draws visited rooms plus the exit, which is always shown. Colours: current room white, boss pink, exit gold, guild hall teal, other rooms grey.
 
 **v1 (2E):**
 
@@ -181,7 +181,7 @@ The generator runs every check. A failing floor is **re-rolled deterministically
 
 ## 10. Open questions
 
-1. Multi-cell rooms (2×1, 2×2) at depth ≥ 5? (Default: not in the slice. They need camera work, because D-16 fixes 24×24 per cell.)
+1. Multi-cell rooms (2×1, 2×2) at depth ≥ 5? (Default: not in the slice. They need camera work, because D-16 fixes 36×20 tiles per cell and the room already fills the 640×360 canvas.)
 2. Should the spine bend in all four directions on deep floors, for less predictable boss placement? (Default: east/south only, as now.)
 3. Should the exit sometimes *not* be adjacent to the boss? (Default: adjacent, for the slice.)
 4. Should treasure rooms ever be locked behind a key dropped by an elite? (Default: no.)

@@ -4,10 +4,11 @@
 
 ## Fixed-size rooms versus window resolution
 
-- **D-16 accepted:** Each interior is **24×24 tiles × 16 logical pixels = 384×384 world pixels**. Walls extend 16px beyond those interior bounds. The 24×24 layout **never changes** when a window is resized.
+- **Superseded by gameplay rework PR 2:** rooms are now 36×20 tiles (34×18 walkable, 544×288 px) on a 640×360 canvas; see [PROCEDURAL_GENERATION §1](PROCEDURAL_GENERATION.md) and the D-16 row in the [roadmap](../ROADMAP.md). The rest of this section records the original prototype.
+- **D-16 accepted (original prototype):** Each interior is **24×24 tiles × 16 logical pixels = 384×384 world pixels**. Walls extend 16px beyond those interior bounds. The 24×24 layout **never changes** when a window is resized.
 - [`room_layout.gd`](../../game/scripts/room_layout.gd) computes a fit-to-window **render scale and offset**. Gameplay positions, obstacle positions, movement speed, melee reach, and projectile velocity remain in unchanged world pixels.
 - Mouse aiming uses the inverse screen-to-world transform, so player facing and attacks still point accurately after resizing.
-- Default window 960×540, minimum 720×480. At smaller windows the entire room is downscaled; because a square room must fit inside a landscape viewport, actors can appear small. Future UX evaluation should compare whole-room fit versus a camera that scrolls around a fixed-size room.
+- (Original prototype) Default window 960×540, minimum 720×480. At smaller windows the entire room is downscaled; because a square room must fit inside a landscape viewport, actors can appear small. Future UX evaluation should compare whole-room fit versus a camera that scrolls around a fixed-size room.
 - **Not a new room-size rule:** number of rooms per floor (currently 22) is a different variable from number of tiles per room (fixed 24×24).
 
 ### Window resolution controls

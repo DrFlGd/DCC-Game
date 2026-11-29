@@ -10,7 +10,7 @@
 - **Implemented:** the §3 budget formula and intensity roll; R1–R6, R9, R10 and R12; the §4.1 algorithm (pressure role first, then weighted fill; rule-5 fallback); spawn constraints S1–S3, S5, S6 and S9; §6 re-entry (positions reset to spawn points, HP kept); boss pool by depth (ENEMY_TIERS §7). `generate_encounter(catalogue, kind, seed, room_id, blocked, depth = 1, links = {})`: the same `(floor_seed, depth, room_id, links)` always gives the same enemies.
 - **Budget accuracy:** every normal room lands within **±10 %** of its budget (`encounters.budget.tolerance`), tighter than T6. A fill prefers picks after which the remaining slots can still reach the window; if a fill still misses, it is redrawn from the same RNG stream (up to `budget.attempts` = 12) and the closest fill is kept. Tests check 20 seeds × 8 rooms × depths 1–6.
 - **Elites:** normal rooms roll `elite_chance` per band (0 / 0 / 10 % / 15 % / 20 %); the elite is picked first at ×2 threat. `elite` rooms (kind multiplier 1.5) always have exactly one elite. The floor generator does not emit `elite` rooms yet (2E).
-- **Spawns:** ≥ 96 px from every linked portal centre (ranged ≥ 120 px) instead of the old 82 px from cell (12, 12); without links (tests) ≥ 82 px from the true midpoint (192, 192). Bosses spawn at (192, 192); escorts ≥ 48 px from the boss. Actors with radius ≥ 8 need clearance (`can_occupy` at the cell centre) and a clearance path from the portals; a second pass accepts plain-grid reachability if no strict spot exists (those actors path with clearance where possible and slide along obstacles otherwise). Boss rooms cap obstacles at 24 (`room_obstacle_caps.boss` in `prototype_rules.json`, shared with the 2E caps).
+- **Spawns:** ≥ 96 px from every linked portal centre (ranged ≥ 120 px) instead of the old 82 px from the centre cell; without links (tests) ≥ 82 px from the true midpoint (272, 144) (D-16 room). Bosses spawn at (272, 144); escorts ≥ 48 px from the boss. Actors with radius ≥ 8 need clearance (`can_occupy` at the cell centre) and a clearance path from the portals; a second pass accepts plain-grid reachability if no strict spot exists (those actors path with clearance where possible and slide along obstacles otherwise). Boss rooms cap obstacles at 26 (`room_obstacle_caps.boss` in `prototype_rules.json`, shared with the 2E caps).
 - **Activation:** 0.6 s dormancy on every room entry (`encounters.dormancy`, applied by Combat on `Events.room_entered`), first cooldown 0.4–1.0 s, then the wind-up: the earliest hit is about 1.35 s after entry, as specified.
 - **Trap rooms** (2E) get the R8 enemy part: half a normal budget with no minimum count; the plates are 2E's.
 - **R11 biome affinity (Wave 3B):** implemented. `generate_encounter(..., links, biome)` passes the room's biome to `eligible_pool`, which multiplies each archetype's `weight` by `biome_affinity[biome]` (default 1.0; `enemies.json`). `stone_crypt` lists no affinities, so depth 1–2 encounters are identical to 2C. Fungal caverns favour spore puffers, nest mothers and shellbacks (×2), rats (×1.3–1.5) and disfavour band III humanoids and golems (×0.5–0.6); flooded, maintenance and foundry weights follow the [biome matrix](BIOMES_AND_TILESETS.md#3-catalogue-matrix).
@@ -25,9 +25,9 @@
   - `start`, `guild_hall` and `exit` are empty.
 - **Seed:** `seed × 73 + room_id × 10211 + 41`. The encounter is generated once, when the room is first loaded, and persists. Killed enemies stay dead.
 - **Placement:**
-  - Up to 150 attempts per enemy, on cells 2–21.
+  - Up to 150 attempts per enemy, on cells 2–31 × 2–15 (34×18 interior, D-16).
   - The cell must be walkable and pass `can_occupy(radius)`.
-  - It must be **≥ 82 px from the centre of cell (12, 12)**, and BFS must reach (12, 12).
+  - It must be **≥ 82 px from the room midpoint (272, 144)**, and BFS must reach cell (17, 9).
   - It must keep a gap of the two radii + 11 px from other enemies.
   - An enemy that cannot be placed is skipped with a warning.
 - **Activation:** enemies act immediately. Their first attack cooldown is a random 0.2–0.8 s.

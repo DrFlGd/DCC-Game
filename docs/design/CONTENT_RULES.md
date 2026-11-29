@@ -82,7 +82,7 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `trigger` | yes | When it fires; see the trigger table |
 | `condition` | no | Object of extra requirements, all of which must hold (AND) |
 | `target` | yes | `self`, `target` (the enemy hit or killed), `enemies_in_radius`, `projectile` |
-| `radius` | for `enemies_in_radius` | World pixels, 8..384 (one tile = 16px, a room = 384px) |
+| `radius` | for `enemies_in_radius` | World pixels, 8..544 (one tile = 16px, a room = 544×288px) |
 | `operation` | yes | What it does; see the operations table |
 | `stat` | for stat operations | A key from the `stats` list in `effects.json` |
 | `status` | for status operations | A status id |

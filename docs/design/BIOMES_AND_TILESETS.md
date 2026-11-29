@@ -3,10 +3,10 @@
 - **Status:** **Implemented (Wave 3B)** for the catalogue, biome-by-depth, the slot-name renderer and two art-complete biomes: `stone_crypt` (sampler rows 0–1 plus generated rows 2–5) and `fungal_cavern` (generated placeholder art, spore clouds and luminous puddles), with `guild_interior` as the guild-hall shell. `flooded_catacombs`, `maintenance_tunnels` and `bone_foundry` run on the **fallback path** (stone-crypt art × `fallback_tint`, no biome hazards yet). See [§0](#0-implementation-status-wave-3b).
 - **Last updated:** 2026-10-26
 - **Roadmap:** Phase 1E (D-15), §5A follow-up
-- **Decisions covered:** D-15. Uses D-13 (16×16 native tiles) and D-16 (24×24 rooms).
+- **Decisions covered:** D-15. Uses D-13 (16×16 native tiles) and D-16 (36×20-tile rooms).
 - **Related:** [Procedural generation](PROCEDURAL_GENERATION.md#8-biome-assignment) · [Enemy tiers](ENEMY_TIERS.md) · [Encounter rules](ENCOUNTER_RULES.md) · [Asset conventions](../../game/assets/README.md)
 
-**Tile scale:** every environment tile is **16×16 native pixels** (D-13 revised). A room is 24×24 tiles (384×384 px) with a one-tile wall ring, so the full drawn room is 416×416 px. Earlier roadmap text mentioning 32×32 is superseded.
+**Tile scale:** every environment tile is **16×16 native pixels** (D-13 revised). A room is 36×20 tiles including a one-tile wall ring (576×320 px drawn), with a 34×18-tile (544×288 px) walkable interior (D-16). Earlier roadmap text mentioning 32×32 is superseded.
 
 ## 0. Implementation status (Wave 3B)
 
@@ -35,7 +35,7 @@
 - **Gaps:**
   - The sampler has no south wall, corners, door jambs, or open/locked doors.
   - ~~The renderer draws atlas (48, 0) on the **west** wall and (64, 0) on the **east** wall. The asset README describes (48, 0) as the *eastern* edge.~~ **Resolved in 3B:** the PNG's (48, 0) rim faces west (floor on its left), so it is the east-wall tile as the README said; the renderer now draws it on the east wall.
-- **Display scale:** at the default 960×540 window the room renders at ≈ 0.83× (`room_layout.gd`: (540 − 193) / 416). At the 720×480 minimum it renders at ≈ 0.69×. Native 16 px tiles therefore show at about 11–13 screen px with nearest-neighbour filtering at non-integer scales, so expect uneven pixels. See §8.
+- **Display scale (D-16, gameplay rework PR 2):** the game renders on a 640×360 canvas scaled by whole numbers only (2× in the default 1280×720 window, 3× at 1920×1080, 4× at 2560×1440) with nearest filtering, so every native 16 px tile shows as an exact 32 / 48 / 64 px square. The browser build falls back to fractional scaling only when whole numbers would leave over 20 % of the page empty.
 
 ## 2. Standard atlas layout (all biomes)
 
@@ -105,7 +105,7 @@ The hazard numbers are defaults that the 2E hazard system implements as data (`d
 - **Lighting:** dark ambient. Glow caps make 48 px light pools.
 - **Features:** giant mushroom stalk (blocking), glow-cap cluster (non-blocking light).
 - **Hazard, spore patch:** a 2–6-cell patch. It puffs 0.4 s after the crawler enters (yellow swell telegraph) and applies `poisoned` for 5 s (the 1B default). It re-arms after 3 s. Enemies with `spore` affinity are immune.
-- **Room features:** organic room edges drawn with inner-corner tiles. The collision stays 24×24.
+- **Room features:** organic room edges drawn with inner-corner tiles. The collision stays 34×18.
 - **Destructible:** puffball. Breaking it releases one spore puff (2 cells, a hazard for enemies too).
 
 ### 4.3 `flooded_catacombs` (fallback: crypt art × tint, no hazards yet)
@@ -163,7 +163,7 @@ Palette swap was planned as a shader (`palette_swap.gdshader`) mapping source ra
 
 One mock-up per biome is required before that biome's art batch starts. The first is `fungal_cavern`, the 3B candidate.
 
-1. **Canvas:** 416×416 px, the 24×24 interior plus the wall ring, exported at 1× and as a 3× nearest-neighbour copy. Target path: `docs/art/mockups/<biome_id>.png` and `<biome_id>@3x.png`.
+1. **Canvas:** 576×320 px, the 34×18 interior plus the wall ring, exported at 1× and as a 3× nearest-neighbour copy. Target path: `docs/art/mockups/<biome_id>.png` and `<biome_id>@3x.png`.
 2. **Must show:**
    - doors on all four sides, one each in the closed, open and locked states (the fourth may repeat);
    - all four outer corners;
@@ -172,7 +172,7 @@ One mock-up per biome is required before that biome's art batch starts. The firs
    - the crawler (24×24) and one affinity enemy at their real render sizes.
 3. **Alongside the mock-up:** a palette strip (every hex value) and the filled 128×96 atlas.
 4. **Review checks:**
-   - It must be legible at 0.69× (minimum window) and at 2× (1920×1080).
+   - It must be legible at 1× (the 640×360 canvas) and at 2× (1280×720).
    - Actor silhouettes need a lightness difference of at least 25 % from the floor.
    - Hazards must be distinguishable by **pattern or animation, not hue alone** (colour-blind safety).
    - Locked doors must read as locked in greyscale.
@@ -186,7 +186,7 @@ One mock-up per biome is required before that biome's art batch starts. The firs
 
 ## 8. Open questions
 
-1. Should rooms render at integer scales only (1×, 2×, 3×) with letterboxing, or keep the current fit-to-window non-integer scale? (Default: keep fit-to-window for now. 3C evaluates integer scaling or a scrolling camera.)
+1. ~~Should rooms render at integer scales only (1×, 2×, 3×) with letterboxing?~~ **Resolved by D-16:** integer scaling of a 640×360 canvas.
 2. Should the slice have three art-complete biomes, or one finished biome plus two palette-swap fallbacks? (Default: crypt plus one new biome in 3B; the third stays a fallback.)
 3. Does `guild_interior` need a distinct wall shell rather than a palette swap? (Default: palette swap plus unique props.)
 4. Animated tiles: 4 frames at 6 fps for hazards and 2 frames for lights? (Default: yes.)

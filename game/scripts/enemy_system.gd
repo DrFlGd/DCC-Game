@@ -25,6 +25,15 @@ extends RefCounted
 ##   summons    summoner (parent instance_id or ""), summon_serial, rng_seed
 ##   companion  target ("player" or "companion"), retarget_timer, retarget_serial
 ##              (Wave 3E; only written while the companion prototype is on)
+##   feel       strafe_side, strafe_timer (PR 3 ranged strafing)
+##
+## Gameplay rework PR 3 (aggression): the catalogue's `ai` block (Combat puts
+## it in `world.ai`; an empty or missing block switches these off, which pure
+## tests rely on) adds chaser flanking (flank_target: each chaser approaches
+## from its own angle around the crawler instead of conga-lining), ranged
+## strafing inside the preferred band (_strafe) and separation between
+## enemies (separate). All of it is RNG-free: angles come from the enemy's
+## index among its allies and a hash of its instance id, so seeds replay.
 const Room = preload("res://scripts/room_contents.gd")
 const Layout = preload("res://scripts/room_layout.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
@@ -33,7 +42,9 @@ const SCHEMA_VERSION := 2
 const CATALOGUE_PATH := "res://data/enemies.json"
 ## True room midpoint (Layout.CENTER_CELL (17, 9)'s centre is (280, 152)).
 const MID := Layout.MID
-const PLAYER_SPEED := 105.0
+## Reference crawler speed (px/s) for the charge cap; enemies.json
+## `ai.crawler_speed` overrides it in the validator.
+const PLAYER_SPEED := 160.0
 const PLAYER_RADIUS := 5.5
 const ROLES := ["chaser", "ranged", "charger", "zoner", "summoner", "tank", "support",
     "elite", "miniboss", "boss"]
@@ -58,7 +69,9 @@ const TRACK_RANGED := 0.8
 ## twin_shot: the second shot leads the crawler's motion by this many radians.
 const TWIN_LEAD := 0.25
 const MIN_RECOVERY := 0.25
-const AREA_MIN_WIND_UP := 0.5
+## Minimum wind-up for area (circle) telegraphs and boss attacks; enemies.json
+## `ai.area_min_wind_up` overrides it (PR 3: 0.5 -> 0.4 with the faster tempo).
+const AREA_MIN_WIND_UP := 0.4
 const MAX_CHARGE_SPEED := 2.5 * PLAYER_SPEED
 const ENRAGE_COOLDOWN := 0.8
 const ENRAGE_SPEED := 1.2
@@ -176,7 +189,8 @@ static func make_instance(catalogue: Dictionary, enemy_id: String, pos: Vector2,
         "xp": int(round(xp)), "threat": threat, "band": band, "veteran": vet,
         "attack_bonus_add": vet, "damage_bonus_add": vet, "damage_mult": damage_mult,
         "wind_up_mult": pow(0.9, vet),
-        "min_wind_up": float(band_rules(catalogue, band).get("min_wind_up", 0.35)),
+        "min_wind_up": float(band_rules(catalogue, band).get("min_wind_up", 0.26)),
+        "area_min_wind_up": float(catalogue.get("ai", {}).get("area_min_wind_up", AREA_MIN_WIND_UP)),
         "knockback_resist": clampf(knockback, 0.0, 1.0), "tags": tags, "boss": boss,
         "elite": elite_id, "modifiers": modifiers, "tint": tint,
         "shield": shield, "shield_max": shield, "shield_regen": 0.0,
@@ -712,6 +726,7 @@ static func _step_against(foe: Dictionary, definition: Dictionary, delta: float,
     var blocked: Dictionary = world.get("blocked", {})
     match String(foe.get("state", "idle")):
         "stunned", "recovery":
+            separate(foe, world.get("allies", []), delta, blocked, world.get("ai", {}))
             foe["state_time"] = float(foe["state_time"]) + delta
             if float(foe["state_time"]) >= float(foe["state_length"]):
                 var queued: String = String(foe.get("queued", ""))
@@ -726,6 +741,8 @@ static func _step_against(foe: Dictionary, definition: Dictionary, delta: float,
             _update_dash(foe, definition, delta, world, actions)
         _:
             advance(foe, definition, delta, player_pos, blocked, world)
+            if String(definition.get("behavior", {}).get("pathfinding", "grid_bfs")) != "stationary":
+                separate(foe, world.get("allies", []), delta, blocked, world.get("ai", {}))
             foe["attack_cooldown"] = maxf(0.0, float(foe.get("attack_cooldown", 0.0)) - delta)
             if float(foe["attack_cooldown"]) <= 0.0:
                 var attack: Dictionary = choose_attack(foe, definition, world)
@@ -824,10 +841,10 @@ static func count_summons(allies: Array, summoner_id: String) -> int:
 ## Effective wind-up: veteran-scaled, never below the band minimum, and at least
 ## 0.5 s for area (circle) telegraphs and boss attacks.
 static func wind_up_of(foe: Dictionary, attack: Dictionary) -> float:
-    var value: float = maxf(float(attack.get("wind_up", 0.35)) * float(foe.get("wind_up_mult", 1.0)),
+    var value: float = maxf(float(attack.get("wind_up", 0.26)) * float(foe.get("wind_up_mult", 1.0)),
         float(foe.get("min_wind_up", 0.0)))
     if bool(foe.get("boss", false)) or String(attack.get("telegraph", "")) == "circle":
-        value = maxf(value, AREA_MIN_WIND_UP)
+        value = maxf(value, float(foe.get("area_min_wind_up", AREA_MIN_WIND_UP)))
     return value
 
 
@@ -1117,10 +1134,14 @@ static func advance(enemy: Dictionary, definition: Dictionary, delta: float,
     if mode == "guard" and distance > preferred * 4.0:
         return
     var target: Vector2 = player_pos
+    var ai: Dictionary = world.get("ai", {})
     match mode:
         "kite", "summon", "charge":
-            if distance >= preferred and distance <= preferred * 1.30:
+            var band: float = float(ai.get("strafe", {}).get("band", 1.30))
+            if distance >= preferred and distance <= preferred * band:
                 enemy["facing"] = facing_of(to_player)
+                if mode == "kite":
+                    _strafe(enemy, to_player, speed, delta, blocked, ai)
                 return
             if distance < preferred:
                 target = _flee_point(position, to_player)
@@ -1138,12 +1159,22 @@ static func advance(enemy: Dictionary, definition: Dictionary, delta: float,
             if distance < preferred:
                 enemy["facing"] = facing_of(to_player)
                 return
+            if mode == "chase" and not bool(enemy.get("boss", false)):
+                target = flank_target(enemy, player_pos, world.get("allies", []), blocked, ai)
     if "lunge" in definition.get("abilities", []) and distance < 72.0:
         speed *= 1.35
     if navigation == "direct":
         _step_toward(enemy, target, speed * delta, blocked)
         return
     var radius: float = float(enemy["radius"])
+    # PR 3: with a clear line (and the ai block on), steer straight at the
+    # target instead of following 4-way BFS cells, which made L-shaped,
+    # single-file approaches. The grid path is the fallback around obstacles.
+    if not world.get("ai", {}).is_empty() and has_clear_lane(position, target, radius, blocked):
+        enemy["waypoints"] = []
+        enemy["repath"] = 0.0
+        _step_toward(enemy, target, speed * delta, blocked)
+        return
     enemy["repath"] = float(enemy.get("repath", 0.0)) - delta
     var waypoints: Array = enemy.get("waypoints", [])
     if float(enemy["repath"]) <= 0.0 or waypoints.is_empty():
@@ -1160,6 +1191,120 @@ static func advance(enemy: Dictionary, definition: Dictionary, delta: float,
     if waypoints.is_empty():
         return
     _step_toward(enemy, Vector2(waypoints[0]), speed * delta, blocked)
+
+
+# --- PR 3: flanking, strafing and separation ------------------------------------------
+
+## Where a chaser heads this frame. Within `flank.commit_distance` (44 px) of
+## the crawler, or with flanking off, straight at it. Otherwise at a point on
+## the crawler's side: the bearing from the crawler to the enemy rotated by
+## flank_angle(), at `flank.ring` (0.55) of the current distance (at most
+## `flank.max_offset`, 96 px), so the approach curves in from that angle and
+## spirals onto the crawler. A point outside the room or on an obstacle
+## retries at half the angle, then falls back to the crawler's position.
+static func flank_target(enemy: Dictionary, player_pos: Vector2, allies: Array,
+        blocked: Dictionary, ai: Dictionary) -> Vector2:
+    var flank: Dictionary = ai.get("flank", {})
+    var spread: float = deg_to_rad(float(flank.get("spread_degrees", 0.0)))
+    var away: Vector2 = Vector2(enemy["pos"]) - player_pos
+    var distance: float = away.length()
+    if spread <= 0.0 or distance <= float(flank.get("commit_distance", 44.0)) or distance < 0.01:
+        return player_pos
+    var angle: float = flank_angle(enemy, allies, spread)
+    if absf(angle) < 0.0001:
+        return player_pos
+    var reach: float = minf(distance * float(flank.get("ring", 0.55)), float(flank.get("max_offset", 96.0)))
+    var margin: float = float(enemy.get("radius", 6.0)) + 4.0
+    var room: Rect2 = Rect2(Vector2.ZERO, Layout.ARENA.size).grow(-margin)
+    # Near a wall the full angle would aim into it: try half the angle, then go straight.
+    for turn in [angle, angle * 0.5]:
+        var point: Vector2 = player_pos + away.normalized().rotated(float(turn)) * reach
+        if room.has_point(point) and not blocked.has(Room.cell_of(point)):
+            return point
+    return player_pos
+
+
+## The flank offset (radians) of `enemy`: its rank among the live chasers in
+## `allies` picks a slot 0, +1, -1, +0.5, -0.5, ... times `spread`, so a
+## pack fans out to both sides. Pure and RNG-free.
+static func flank_angle(enemy: Dictionary, allies: Array, spread: float) -> float:
+    var rank := 0
+    for ally in allies:
+        if is_same(ally, enemy):
+            break
+        if int(ally.get("hp", 0)) > 0 and not bool(ally.get("boss", false)) \
+                and float(ally.get("speed", 0.0)) > 0.0:
+            rank += 1
+    var slots := [0.0, 1.0, -1.0, 0.5, -0.5, 0.75, -0.75]
+    var slot: float = float(slots[rank % slots.size()])
+    return slot * spread
+
+
+## Ranged enemies inside their preferred band slide sideways at
+## `strafe.speed_mult` x speed, switching sides every `strafe.switch_seconds`
+## (the first side from a hash of the instance id) and at once when blocked.
+static func _strafe(enemy: Dictionary, to_player: Vector2, speed: float, delta: float,
+        blocked: Dictionary, ai: Dictionary) -> void:
+    var strafe: Dictionary = ai.get("strafe", {})
+    var mult: float = float(strafe.get("speed_mult", 0.0))
+    if mult <= 0.0 or to_player.length_squared() < 0.0001:
+        return
+    var period: float = maxf(0.1, float(strafe.get("switch_seconds", 1.3)))
+    if not enemy.has("strafe_side"):
+        enemy["strafe_side"] = 1.0 if posmod(hash(String(enemy.get("instance_id", ""))), 2) == 0 else -1.0
+        enemy["strafe_timer"] = period
+    enemy["strafe_timer"] = float(enemy.get("strafe_timer", period)) - delta
+    if float(enemy["strafe_timer"]) <= 0.0:
+        enemy["strafe_side"] = -float(enemy["strafe_side"])
+        enemy["strafe_timer"] = period
+    var side: Vector2 = to_player.normalized().orthogonal() * float(enemy["strafe_side"])
+    var step: Vector2 = side * speed * mult * delta
+    var radius: float = float(enemy.get("radius", 6.0))
+    var next: Vector2 = Vector2(enemy["pos"]) + step
+    if Room.can_occupy(next, radius, blocked):
+        enemy["pos"] = next
+    else:
+        enemy["strafe_side"] = -float(enemy["strafe_side"])
+        enemy["strafe_timer"] = period
+
+
+## Pushes `enemy` out of overlapping allies at up to `separation.speed` px/s:
+## each live ally closer than both radii + `separation.padding` adds a push
+## away from it, weighted by its share of the two radii (big actors move
+## less). Exactly stacked pairs split by instance id. Obstacles and walls
+## still block (axis slide). Pure, RNG-free.
+static func separate(enemy: Dictionary, allies: Array, delta: float, blocked: Dictionary,
+        ai: Dictionary) -> void:
+    var rules: Dictionary = ai.get("separation", {})
+    var speed: float = float(rules.get("speed", 0.0))
+    if speed <= 0.0 or allies.size() < 2:
+        return
+    var pad: float = float(rules.get("padding", 6.0))
+    var here: Vector2 = enemy["pos"]
+    var mine: float = float(enemy.get("radius", 6.0))
+    var push := Vector2.ZERO
+    for ally in allies:
+        if is_same(ally, enemy) or int(ally.get("hp", 0)) <= 0:
+            continue
+        var theirs: float = float(ally.get("radius", 6.0))
+        var reach: float = mine + theirs + pad
+        var offset: Vector2 = here - Vector2(ally["pos"])
+        var distance: float = offset.length()
+        if distance >= reach:
+            continue
+        if distance < 0.01:
+            offset = Vector2.RIGHT if String(enemy.get("instance_id", "")) \
+                < String(ally.get("instance_id", "")) else Vector2.LEFT
+            distance = 0.01
+        push += offset / maxf(distance, 0.01) * ((reach - distance) / reach) \
+            * (2.0 * theirs / (mine + theirs))
+    if push.length_squared() < 0.000001:
+        return
+    var change: Vector2 = push.normalized() * speed * delta * minf(1.0, push.length())
+    for trial in [here + change, here + Vector2(change.x, 0.0), here + Vector2(0.0, change.y)]:
+        if Vector2(trial) != here and Room.can_occupy(trial, mine, blocked):
+            enemy["pos"] = trial
+            return
 
 
 static func _flee_point(position: Vector2, to_player: Vector2) -> Vector2:
@@ -1222,6 +1367,19 @@ static func find_path_for(blocked: Dictionary, start: Vector2i, goal: Vector2i,
                     parents[next] = cell
                     queue.append(next)
     return Room.find_path(blocked, start, goal)
+
+
+## True when an actor of `radius` can slide straight from `from_pos` to
+## `to_pos`: the centre line and both edge lines miss every obstacle cell.
+static func has_clear_lane(from_pos: Vector2, to_pos: Vector2, radius: float,
+        blocked: Dictionary) -> bool:
+    var line: Vector2 = to_pos - from_pos
+    if line.length_squared() < 0.0001:
+        return true
+    var side: Vector2 = line.normalized().orthogonal() * radius
+    return has_line_of_sight(from_pos, to_pos, blocked) \
+        and has_line_of_sight(from_pos + side, to_pos + side, blocked) \
+        and has_line_of_sight(from_pos - side, to_pos - side, blocked)
 
 
 static func has_line_of_sight(from_pos: Vector2, to_pos: Vector2, blocked: Dictionary) -> bool:
@@ -1385,6 +1543,12 @@ static func _validate_enemy(catalogue: Dictionary, enemy_id: String, data: Dicti
                 problems.append("%s: phase %d uses unknown attack '%s'" % [enemy_id, i, attack_id])
     if summon_only:
         return
+    # PR 3: tempo guardrails by role (ai.role_speeds, px/s at the base band).
+    var role_speeds: Dictionary = catalogue.get("ai", {}).get("role_speeds", {})
+    if navigation != "stationary" and role_speeds.has(role) \
+            and not _within(role_speeds[role], float(data["speed"])):
+        problems.append("%s: speed %s outside the %s range %s" % [enemy_id, data["speed"], role,
+            role_speeds[role]])
     var threat: int = int(data["threat"])
     var hp: int = int(data["hp"])
     if boss:
@@ -1429,8 +1593,9 @@ static func _validate_attack(catalogue: Dictionary, enemy_id: String, data: Dict
     if wind_up < float(rules.get("min_wind_up", 0.35)) - 0.0001:
         problems.append("%s: wind_up %.2f s is below the band minimum %.2f s" % [label, wind_up,
             float(rules.get("min_wind_up", 0.35))])
-    if (boss or telegraph == "circle") and wind_up < AREA_MIN_WIND_UP - 0.0001:
-        problems.append("%s: boss and area attacks need a wind_up of at least 0.5 s" % label)
+    var area_min: float = float(catalogue.get("ai", {}).get("area_min_wind_up", AREA_MIN_WIND_UP))
+    if (boss or telegraph == "circle") and wind_up < area_min - 0.0001:
+        problems.append("%s: boss and area attacks need a wind_up of at least %.2f s" % [label, area_min])
     if float(attack.get("recovery", 0.0)) < MIN_RECOVERY and not attack.has("then"):
         problems.append("%s: recovery must be at least %.2f s" % [label, MIN_RECOVERY])
     if attack.has("then") and not attack_ids.has(String(attack["then"])):
@@ -1447,8 +1612,13 @@ static func _validate_attack(catalogue: Dictionary, enemy_id: String, data: Dict
                     float(attack.get("projectile_speed", 0.0)) > float(rules.get("projectile_max", 140)):
                 problems.append("%s: projectile_speed must be within 0..%s" % [label, rules.get("projectile_max")])
         "dash":
-            if float(attack.get("dash_speed", 0.0)) <= 0.0 or float(attack.get("dash_speed", 0.0)) > MAX_CHARGE_SPEED:
-                problems.append("%s: dash_speed must be within 0..%.1f" % [label, MAX_CHARGE_SPEED])
+            var charge_cap: float = 2.5 * float(catalogue.get("ai", {}).get("crawler_speed", PLAYER_SPEED))
+            if float(attack.get("dash_speed", 0.0)) <= 0.0 or float(attack.get("dash_speed", 0.0)) > charge_cap:
+                problems.append("%s: dash_speed must be within 0..%.1f" % [label, charge_cap])
+            var charge_band = catalogue.get("ai", {}).get("charge_speed", [])
+            if String(data.get("role", "")) == "charger" and charge_band is Array \
+                    and not _within(charge_band, float(attack.get("dash_speed", 0.0))):
+                problems.append("%s: a charger's dash_speed must be within %s" % [label, charge_band])
             if float(attack.get("dash_distance", 0.0)) <= 0.0:
                 problems.append("%s: dash_distance must be positive" % label)
         "area", "puddle":

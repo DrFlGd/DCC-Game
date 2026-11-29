@@ -81,7 +81,8 @@ func _spawn(enemy_id: String, pos: Vector2, band: int = 1, elite: String = "", i
 
 
 ## Steps enemies and projectiles; returns the time of the first resolved enemy
-## attack on the crawler (a hit or a logged miss), or -1.
+## attack on the crawler, or -1. (Gameplay rework PR 3: an attack that
+## connects always lands, so every resolution shows up in damage_log.)
 func _simulate(seconds: float, keep_vulnerable: bool = true) -> float:
     var elapsed := 0.0
     var first := -1.0
@@ -91,23 +92,16 @@ func _simulate(seconds: float, keep_vulnerable: bool = true) -> float:
         game.combat.update_projectiles(FRAME)
         game.combat.update_enemies(FRAME)
         elapsed += FRAME
-        if first < 0.0 and (not damage_log.is_empty() or _missed()):
+        if first < 0.0 and not damage_log.is_empty():
             first = elapsed
     return first
-
-
-func _missed() -> bool:
-    for text in messages:
-        if String(text).begins_with("Enemy missed you"):
-            return true
-    return false
 
 
 func _test_wind_up_timing() -> void:
     _arena([_spawn("rat_scavenger", Vector2(100, 100))], Vector2(112, 100))
     var foe: Dictionary = rs.current_room()["enemies"][0]
-    var resolved: float = _simulate(0.34)
-    check(resolved < 0.0 and damage_log.is_empty(), "no damage before the 0.35 s wind-up elapses")
+    var resolved: float = _simulate(0.25)
+    check(resolved < 0.0 and damage_log.is_empty(), "no damage before the 0.26 s wind-up elapses")
     check(foe["state"] == "winding_up", "rat is winding up (state %s)" % foe["state"])
     resolved = _simulate(0.1)
     check(resolved >= 0.0, "bite resolves right after the wind-up")
@@ -118,7 +112,9 @@ func _test_wind_up_timing() -> void:
     _simulate(0.2)
     game.player.world_position = Vector2(160, 100)
     _simulate(0.3)
-    check(damage_log.is_empty() and not _missed(), "leaving the arc before resolution dodges the bite")
+    check(damage_log.is_empty(), "leaving the arc before resolution dodges the bite")
+    for text in messages:
+        check(not String(text).contains("missed"), "no miss spam in the log: %s" % text)
 
 
 func _test_dormancy() -> void:
@@ -132,7 +128,7 @@ func _test_dormancy() -> void:
     check(resolved < 0.0 and rat["state"] == "idle", "dormant enemies neither move nor attack")
     resolved = _simulate(0.6)
     check(resolved >= 0.0, "attacks resume after dormancy and the wind-up")
-    check(0.58 + resolved >= 0.6 + 0.35 - 0.02, "earliest hit is dormancy + wind-up after entry")
+    check(0.58 + resolved >= 0.6 + 0.26 - 0.02, "earliest hit is dormancy + wind-up after entry")
 
 
 func _test_twin_shot() -> void:
@@ -144,12 +140,12 @@ func _test_twin_shot() -> void:
     var resolved: float = _simulate(2.0)
     events.projectile_fired.disconnect(counter)
     check(fired[0] == 2, "twin_shot fires two projectiles (fired %d)" % fired[0])
-    check(resolved >= 0.45, "a stationary crawler at the 105 px preferred range is reached (t=%.2f)" % resolved)
+    check(resolved >= 0.34, "a stationary crawler 105 px away is reached after the wind-up (t=%.2f)" % resolved)
     var spit_hits := 0
     for entry in damage_log:
         if entry[1] == "spitting_rat":
             spit_hits += 1
-    check(spit_hits >= 1 or _missed(), "the aimed shot rolls against the stationary crawler")
+    check(spit_hits >= 1, "the aimed shot lands on the stationary crawler")
 
 
 func _test_boss_phases() -> void:
@@ -280,17 +276,12 @@ func _test_support_and_knockback() -> void:
     var hp: int = int(ally["hp"])
     game.combat.apply_damage(ally, 4)
     check(int(ally["hp"]) == hp and int(ally["ward"]) == 2, "ward absorbs damage")
-    # A natural 1 always misses, so retry until one slam lands (bounded).
-    var landed := false
-    for _attempt in range(6):
-        var golem: Dictionary = _spawn("rubble_golem", Vector2(100, 100), 3)
-        _arena([golem], Vector2(118, 100))
-        var resolved: float = _simulate(0.8)
-        check(resolved >= 0.7 - 0.02, "golem slam resolves after its 0.7 s wind-up")
-        if not damage_log.is_empty():
-            landed = true
-            break
-    check(landed, "a golem slam lands")
+    # PR 3: a slam that connects always lands (no retries for natural 1s).
+    var golem: Dictionary = _spawn("rubble_golem", Vector2(100, 100), 3)
+    _arena([golem], Vector2(118, 100))
+    var resolved: float = _simulate(0.8)
+    check(resolved >= 0.52 - 0.02, "golem slam resolves after its 0.52 s wind-up (%.2f)" % resolved)
+    check(not damage_log.is_empty(), "the golem slam lands")
     check(game.player.world_position.x > 140.0, "slam knocks the crawler back (x=%.1f)" % game.player.world_position.x)
 
 

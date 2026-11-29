@@ -28,14 +28,22 @@ const SEED := 424242
 ## their values, and the d20 rolls of the trace are unchanged. Pre-PR 2:
 ## 1b3d7b6829448de54ed77743ccc0ec5f / ecdbbdeabb4ccd583c478e9e49912475 /
 ## 3a5207df4159cc2358f737b5684bbcd2.
+## Gameplay rework PR 3 regenerated TRACE only, on purpose: hits always land
+## (the d20 now picks critical / graze / full instead of hit / miss), so the
+## first roll (d20 2) is a 4-damage graze instead of a miss, every attack
+## rolls its damage dice, and the log reads Hit / Graze / Crit. The RNG is
+## still RunState.rng in a fixed order (one d20, then the dice), so the trace
+## still replays; floor, geometry, obstacles and encounters are unchanged
+## (enemy speeds and wind-ups are not part of the encounter probe). Pre-PR 3
+## trace: d1712f76814096bbf53bf6b147655bd2.
 const SIGNATURE_MD5 := "1b0ee58c39bb5fb500913cf4125d7d4a"
 const GEOMETRY_MD5 := "1f25c833199dc62df2768615b93107fe"
 const OBSTACLES_MD5 := "af51196f2ab0ae9ff4fe15284cd720d8"
 const ENCOUNTERS_MD5 := "508c33eb40d7e52a89145add4117e7ad"
-const TRACE_MD5 := "d1712f76814096bbf53bf6b147655bd2"
+const TRACE_MD5 := "d61df64649f730023b7a60a290d4f3b4"
 ## First lines of the captured trace, kept readable for debugging diffs.
-const TRACE_HEAD := ["10 24 (272.0, 267.0)", "3 7 0 Missed Rat Scavenger (d20: 2)",
-    "2 17 25 Hit Rat Scavenger for 7 damage"]
+const TRACE_HEAD := ["10 24 (272.0, 267.0)", "3 3 0 Graze Rat Scavenger for 4 damage",
+    "2 17 25 Hit Rat Scavenger for 6 damage"]
 var failures := 0
 var last_message := ""
 

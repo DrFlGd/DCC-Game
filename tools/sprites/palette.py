@@ -7,6 +7,7 @@ to them with `nearest()`.
     python3 tools/sprites/palette.py   # rewrites docs/art/palette.{gpl,hex,png}
 """
 import os
+import sys
 
 # (name, hex, role). Order is the swatch order: neutrals dark -> light, then
 # warm, fire, enemy red, show magenta, green, player teal, cool blue.
@@ -148,7 +149,31 @@ def write_files(out_dir):
         os.path.join(out_dir, "palette@4x.png"))
 
 
+def remap_file(src, dst):
+    """Writes `src` (any PNG, e.g. a bought tile pack) to `dst` with every
+    opaque pixel moved to its nearest master-palette colour (alpha kept)."""
+    from PIL import Image
+    img = Image.open(src).convert("RGBA")
+    px = img.load()
+    cache = {}
+    for y in range(img.height):
+        for x in range(img.width):
+            c = px[x, y]
+            if c[3] == 0:
+                continue
+            if c[:3] not in cache:
+                cache[c[:3]] = nearest(c[:3])
+            px[x, y] = cache[c[:3]] + (c[3],)
+    img.save(dst)
+
+
 if __name__ == "__main__":
+    # python3 tools/sprites/palette.py                  -> docs/art/palette.*
+    # python3 tools/sprites/palette.py --remap IN OUT   -> IN remapped to the palette
+    if len(sys.argv) == 4 and sys.argv[1] == "--remap":
+        remap_file(sys.argv[2], sys.argv[3])
+        print("wrote %s (master palette)" % sys.argv[3])
+        sys.exit(0)
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     write_files(os.path.join(root, "docs", "art"))
     print("wrote docs/art/palette.gpl, palette.hex, palette.png, palette@4x.png")

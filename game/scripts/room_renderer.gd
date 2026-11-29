@@ -354,7 +354,7 @@ func _draw_room() -> void:
             var cell := Vector2i(x, y)
             var tile_center := Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE)
             _piece(floor_slot(cell, floor_seed, room_id, dressing), tile_center, Vector2(TILE, TILE),
-                0.0, Color.WHITE, x * 7 + y * 13)
+                0.0, Color.WHITE, ((x * 73856093) ^ (y * 19349663)) >> 3)
     var ambient: Color = Biomes.ambient(biome)
     if ambient.a > 0.0 and not lighting.enabled():
         _c.draw_rect(ROOM, ambient)
@@ -1125,8 +1125,10 @@ func _piece(slot: String, center: Vector2, size: Vector2, rotation: float = 0.0,
         return
     var main: Dictionary = piece
     var variants: Array = piece.get("variants", [])
-    if not variants.is_empty() and variant > 0:
-        main = variants[variant % variants.size()]
+    if not variants.is_empty():
+        # The slot's own cell is choice 0, then each variant.
+        var pick: int = posmod(variant, variants.size() + 1)
+        main = piece if pick == 0 else variants[pick - 1]
     _atlas_piece(_texture_for(String(main["texture"])), main["region"], center, size, rotation, color)
     for layer in piece.get("layers", []):
         _atlas_piece(_texture_for(String(layer["texture"])), layer["region"], center, size, rotation, color)

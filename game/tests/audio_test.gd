@@ -168,7 +168,7 @@ func _test_live() -> void:
     check(audio.pool.size() == 12, "12 pooled SFX players")
     check(audio.process_mode == Node.PROCESS_MODE_ALWAYS, "audio keeps running while paused")
     for name in ["melee_swung", "projectile_fired", "enemy_damaged", "enemy_killed",
-            "player_damaged", "ticks_changed", "game_state_changed", "settings_changed",
+            "player_damaged", "clock_changed", "game_state_changed", "settings_changed",
             "chest_opened", "level_up", "doors_locked", "skill_learned"]:
         check(_connected_to(events, name, audio), "audio listens to Events." + name)
     check(audio.current_track("Music") == "music.title", "boots into title music")
@@ -244,11 +244,11 @@ func _test_live() -> void:
     events.projectile_fired.emit("enemy", {})
     check(audio.last_cue == "projectile_fired.enemy", "enemy shots have their own sound")
     audio.clock += 1.0
-    audio._on_ticks_changed(5, 3, "door")
-    check(audio.last_cue == "ticks_changed.loss", "ticks lost")
+    audio._on_clock_changed(50.0, 42.0, "hazard:drain_plate")
+    check(audio.last_cue == "clock_changed.loss", "time lost")
     audio.clock += 1.0
-    audio._on_ticks_changed(3, 5, "shrine")
-    check(audio.last_cue == "ticks_changed.gain", "ticks gained")
+    audio._on_clock_changed(42.0, 50.0, "room_clear")
+    check(audio.last_cue == "clock_changed.gain", "time gained")
     audio.clock += 1.0
     audio._on_credits_changed(-20, 5)
     check(audio.last_cue == "credits_changed.spend", "spending credits -> shop sound")

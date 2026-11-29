@@ -5,10 +5,11 @@ extends SceneTree
 ## Run: godot --headless --path game --script res://tests/events_test.gd
 const SEED := 424242
 const OPPOSITE := {"N": "S", "S": "N", "E": "W", "W": "E"}
-const RECORDED := ["run_started", "floor_started", "room_entered", "ticks_changed",
+const RECORDED := ["run_started", "floor_started", "room_entered", "clock_changed",
     "enemy_damaged", "enemy_killed", "xp_gained", "room_cleared", "projectile_fired",
     "melee_swung", "player_damaged", "player_died", "boss_defeated", "floor_cleared",
-    "run_ended", "message", "game_state_changed", "wave_started", "wave_cleared"]
+    "run_ended", "message", "game_state_changed", "wave_started", "wave_cleared",
+    "style_scored", "ratings_tier_changed", "combo_changed", "challenge_posted", "clock_low"]
 var failures := 0
 var seen: Dictionary = {}
 
@@ -76,7 +77,7 @@ func _run() -> void:
     check(_count("floor_started") == 1 and _last("floor_started")[0] == 1, "floor_started(1, floor)")
     check(_last("room_entered") == [0, "start", {}, true], "start room entered on boot")
 
-    # Door transition: first visit costs ticks and is announced.
+    # Door transition: first visit is announced; PR 5 doors cost no time.
     seen.clear()
     var direction: String = _first_normal_direction(rs)
     var target: int = int(rs.floor["rooms"][0]["neighbors"][direction])
@@ -85,17 +86,16 @@ func _run() -> void:
     var entered: Array = _last("room_entered")
     check(entered[0] == target and entered[1] == "normal" and entered[3] == true,
         "room_entered(room_id, kind, ledger, first_visit)")
-    check(int(entered[2]["cost"]) == 2 and int(entered[2]["after"]) == rs.ticks,
-        "ledger entry carried by room_entered")
-    check(_last("ticks_changed") == [13, 11, "normal first entry (cost 2, grant 0)"],
-        "ticks_changed(before, after, reason)")
+    check(entered[2]["source"] == "transition" and float(entered[2]["clock"]) == rs.clock,
+        "entry record carried by room_entered (source, clock)")
+    check(_count("clock_changed") == 0, "no clock_changed for a door")
     check(String(_last("message")[0]).begins_with("Room %d [normal]" % target), "HUD message")
 
-    # Revisit is free: room_entered fires with first_visit false, ticks do not change.
+    # Revisit: room_entered fires with first_visit false.
     game._enter_neighbor(OPPOSITE[direction])
     game._enter_neighbor(direction)
     check(_count("room_entered") == 3 and _last("room_entered")[3] == false, "revisit flagged")
-    check(_count("ticks_changed") == 1, "no ticks_changed for free revisits")
+    check(_count("clock_changed") == 0, "no clock_changed for revisits")
     check(int(rs.telemetry["rooms_entered"]) == 2, "telemetry counts first visits")
 
     # Player shot and swing go through Combat and the bus.
@@ -149,6 +149,14 @@ func _run() -> void:
     check(rs.xp == xp_value and _last("xp_gained")[1] == xp_value, "kills award XP via Game")
     check(seen.get("room_cleared", []) == [[target]], "room_cleared once for the room")
     check(int(rs.telemetry["kills"]) == expected, "kill telemetry")
+    # PR 5: kills score style, clears buy time back.
+    check(_count("style_scored") >= expected and _count("combo_changed") > 0,
+        "every kill scores a style event (%d)" % _count("style_scored"))
+    var reasons: Array = []
+    for args in seen.get("clock_changed", []):
+        reasons.append(String(args[2]))
+    check(reasons.count("wave_clear") == total_waves - 1 and reasons.count("room_clear") == 1,
+        "clock_changed for every wave but the last and the room clear: %s" % [reasons])
 
     # Boss kill unlocks the exit; walking into it clears the floor.
     seen.clear()
@@ -187,16 +195,23 @@ func _run() -> void:
     check(_last("run_ended")[1]["cause"] == "rat_scavenger", "summary carries the cause")
     check(_last("message")[0] == "YOU DIED! R = retry, N = new seed.", "death message kept")
 
-    # Collapse (v1, D-05): a first entry that drains the last ticks starts the
+    # Collapse (D-05, PR 5 real time): the clock draining to zero starts the
     # grace period; the run collapses when the grace timer runs out.
     game.start_run(SEED)
     seen.clear()
-    rs.ticks = 2
     var grace_seconds: Array = []
     events.grace_started.connect(func(seconds): grace_seconds.append(seconds))
     game._enter_neighbor(_first_normal_direction(rs))
-    check(_last("ticks_changed") == [2, 0, "normal first entry (cost 2, grant 0)"],
-        "ticks_changed to zero")
+    rs.clock = 10.1
+    for _i in range(40):
+        game.player.invulnerability = 1.0
+        game._physics_process(1.0 / 60.0)
+    check(_last("clock_low") == [10.0], "clock_low(10) while draining past ten seconds")
+    rs.clock = 0.5
+    for _i in range(40):
+        game.player.invulnerability = 1.0
+        game._physics_process(1.0 / 60.0)
+    check(rs.clock == 0.0, "the clock drained to zero")
     check(grace_seconds == [10.0] and rs.grace_active() and _count("run_ended") == 0,
         "reaching zero starts a 10 s grace instead of ending the run")
     for _i in range(700):
@@ -210,5 +225,5 @@ func _run() -> void:
 
     game.queue_free()
     if failures == 0:
-        print("PASS: Events bus fires for doors, ticks, kills, XP, shots, boss gate, death, collapse, floor clear")
+        print("PASS: Events bus fires for doors, the clock, kills, XP, shots, boss gate, death, collapse, floor clear")
     quit(1 if failures > 0 else 0)

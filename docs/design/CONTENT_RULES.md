@@ -1,6 +1,6 @@
 # Content rules: weapons, items, skills, effects and loot
 
-**Status:** Wave 1B content layer, **wired into play in Wave 2B**: weapons drive the crawler's attacks, items are carried in an inventory, statuses tick on actors, every trigger except `on_dodge` fires, and loot drops from rooms, chests, the boss loot box and the guild shop. Skills (Wave 2F) still need their PR; `Loadout.current()` already reads `RunState.skills`. Section 10 lists what is still missing.
+**Status:** Wave 1B content layer, **wired into play in Wave 2B**: weapons drive the crawler's attacks, items are carried in an inventory, statuses tick on actors, every trigger except `on_dodge` fires, and loot drops from rooms, chests, the boss loot box and the guild shop. Skills (Wave 2F) still need their PR; `Loadout.current()` already reads `RunState.skills`. The gameplay rework's PR 6 (builds) added `synergies.json`, the `sponsored` rarity, build tags on every lootable passive (a **perk**), the `on_crit` trigger, the `attacker` target, five operations, five conditions and `scale_by` (marked *PR 6* below). Section 10 lists what is still missing.
 
 All content is plain JSON under [`game/data/content/`](../../game/data/content/). You can add or rebalance content without touching GDScript, as long as you use the fields described here. When you run the content test, every file is checked against these rules.
 
@@ -9,7 +9,8 @@ All content is plain JSON under [`game/data/content/`](../../game/data/content/)
 | [`effects.json`](../../game/data/content/effects.json) | Stat vocabulary, status definitions, and every reusable **effect** record |
 | [`weapons.json`](../../game/data/content/weapons.json) | Melee and ranged weapons |
 | [`items.json`](../../game/data/content/items.json) | Active, passive and consumable items |
-| [`skills.json`](../../game/data/content/skills.json) | Skill-point skills with ranks and prerequisites |
+| [`skills.json`](../../game/data/content/skills.json) | Skills with ranks and prerequisites (learned from level-up cards since PR 6) |
+| [`synergies.json`](../../game/data/content/synergies.json) | *PR 6:* named synergies: 2–3 build tags that switch on extra effects (section 9) |
 | [`loot_tables.json`](../../game/data/content/loot_tables.json) | Rarity curve by depth and drop tables by context |
 
 | Module | Purpose |
@@ -67,6 +68,9 @@ A problem is reported as `<id>: <what is wrong>`, for example `wpn_broken_spoon:
 | `rare` | Strong synergy pieces, multiplicative effects | 2–3 |
 | `epic` | Build capstones, unusual attack patterns | 4+ |
 | `legendary` | Run-warping, build-agnostic; never required | 6+ |
+| `sponsored` | *PR 6:* perks "from the show's sponsors": show and economy pieces with a twist. Pink (`#ff7ad9`) on every card and pickup | any (special sources only) |
+
+*PR 6:* `sponsored` has **no weight on the depth curve** (section 7), so ordinary tables never roll it. It comes from tables with a `rarity_flat` weight (boss loot box 12, ratings bonus 10, secret room 6, challenge room 4, `sponsor_perk` 30), from sponsor crates (the `perk` contents kind rolls `sponsor_perk`) and from level-up cards (weight 0.6 against common 6, COMBAT_AND_RPG §11). Perks may use any rarity in `ContentDB.PERK_RARITIES`.
 
 `min_depth` on a record is a hard floor: below it, the record can never drop. The loot curve (section 7) controls how often each rarity appears at a given depth.
 
@@ -81,7 +85,7 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `id` | yes | `fx_...` |
 | `trigger` | yes | When it fires; see the trigger table |
 | `condition` | no | Object of extra requirements, all of which must hold (AND) |
-| `target` | yes | `self`, `target` (the enemy hit or killed), `enemies_in_radius`, `projectile` |
+| `target` | yes | `self`, `target` (the enemy hit or killed), `enemies_in_radius`, `projectile`; *PR 6:* `attacker` (the enemy whose strike or bullet hurt you; `on_damage_taken` only) |
 | `radius` | for `enemies_in_radius` | World pixels, 8..544 (one tile = 16px, a room = 544×288px) |
 | `operation` | yes | What it does; see the operations table |
 | `stat` | for stat operations | A key from the `stats` list in `effects.json` |
@@ -93,7 +97,10 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `stacking` | yes | `refresh`, `ignore` or `stack_count:N` |
 | `cooldown` | no | Seconds before the same source can fire this effect again (internal cooldown) |
 | `interval` | for `periodic` | Seconds between firings |
-| `description` | yes | One designer-readable sentence. UI tooltips will use it |
+| `scale_by` | no, *PR 6* | Passive `add` / `multiply` only: scale the magnitude by the current `combo`, `ratings_tier` (index, Dead Air = 0) or `kill_streak`, capped at `scale_cap` (1..99). `add` multiplies the magnitude; `multiply` scales its distance from 1 (×0.96 at combo 5 → ×0.80). At 0 the effect contributes nothing |
+| `count`, `speed`, `range`, `jumps` | for the PR 6 ops | See the operations table |
+| `visual` | no, *PR 6* | `blast` or `fire`: draws a ring where a radius effect lands (pure presentation) |
+| `description` | yes | One designer-readable sentence. UI tooltips and level-up cards use it |
 
 ### Triggers
 
@@ -109,6 +116,7 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `on_dodge` | You perform a dodge (see `skl_sidestep`) |
 | `on_level_up` | You gain a level |
 | `periodic` | Every `interval` seconds while owned |
+| `on_crit` | *PR 6:* one of your attacks lands a critical hit (fires after its `on_hit`; `target` is the enemy hit) |
 
 ### Operations
 
@@ -123,10 +131,15 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 | `grant_time` | `magnitude` (1..60, whole seconds) | Adds seconds back to the collapse clock (PR 5; was `grant_ticks`, 1..5 ticks). Must target `self` |
 | `spawn_projectile_modifier` | `stat` from `projectile_stats`, `apply`, `magnitude` | Changes projectiles you fire (pierce, count, speed, spread, range, knockback, damage) |
 | `cooldown_reduction` | `stat` from `cooldown_keys`, `magnitude` (seconds) | Instantly takes seconds off running cooldowns: `melee`, `ranged`, `items`, `skills`, `dodge`, `all` |
+| `spawn_projectiles` | `count` (1..12), `speed` (40..600), `range` (16..600), `magnitude` (the damage die, 1..20) | *PR 6:* fires `count` player shards evenly around the target (or you), each dealing 1d`magnitude`. Shards never trigger `on_hit` effects, so they cannot chain into themselves |
+| `spawn_hazard` | `radius` (4..96), `duration` (0.1..20 s), `interval` (0.1..5 s), optional `count` (1..8) and `status` | *PR 6:* places `count` ground patches (spaced along the direction of travel, e.g. the dodge path for `on_dodge`) that damage and/or apply `status` to **enemies only** every `interval` |
+| `chain_damage` | `magnitude` (1..99), `jumps` (1..10), `radius`, optional `status` | *PR 6:* lightning jumps from the target to the nearest unhit enemy within `radius`, `jumps` times. Must target `target`. The `chain_jumps` stat adds jumps |
+| `grant_credits` | `magnitude` (whole, 1..50) | *PR 6:* pays credits. Must target `self` |
+| `add_ratings` | `magnitude` (0 < p ≤ 20) | *PR 6:* adds points to the ratings meter (tier banners and mid-fight drops react as to a style event; the combo is untouched). Must target `self` |
 
 **Stat order is fixed:** for any stat, all `add`s are applied first, then all `multiply`s, then `set` (the last `set` wins). So `+10` and `x2` on a base of 100 always gives 220, whatever the order of your items.
 
-**Stats** (the `stats` list in `effects.json`): the six abilities `STR DEX CON INT WIS CHA`; `max_hp`, `ac`, `move_speed`; `attack_bonus` (to-hit); `damage_bonus`, `melee_damage_bonus`, `ranged_damage_bonus`; `melee_cooldown`, `ranged_cooldown` (seconds; multiply them by less than 1 to attack faster); `melee_reach`, `arc_degrees`, `projectile_speed`, `projectile_count`, `spread_degrees`, `pierce`, `knockback`, `range`; `crit_threshold` (natural roll needed to crit, 20 by default; it widens the crit range to 21 − threshold faces); `crit_range` (extra d20 faces that crit, added to the DEX-based range; gameplay rework PR 3, see [COMBAT_AND_RPG §6.1](COMBAT_AND_RPG.md#61-hit-rule--hits-always-land-pr-3)); `dodge_cooldown`, `damage_taken_mult`, `heal_mult`, `xp_mult`, `pickup_radius`. Some of these do nothing yet; see section 10. To add a new stat, add it to the list **and** ask for integration code: a stat name alone does not implement anything.
+**Stats** (the `stats` list in `effects.json`): the six abilities `STR DEX CON INT WIS CHA`; `max_hp`, `ac`, `move_speed`; `attack_bonus` (to-hit); `damage_bonus`, `melee_damage_bonus`, `ranged_damage_bonus`; `melee_cooldown`, `ranged_cooldown` (seconds; multiply them by less than 1 to attack faster); `melee_reach`, `arc_degrees`, `projectile_speed`, `projectile_count`, `spread_degrees`, `pierce`, `knockback`, `range`; `crit_threshold` (natural roll needed to crit, 20 by default; it widens the crit range to 21 − threshold faces); `crit_range` (extra d20 faces that crit, added to the DEX-based range; gameplay rework PR 3, see [COMBAT_AND_RPG §6.1](COMBAT_AND_RPG.md#61-hit-rule--hits-always-land-pr-3)); `dodge_cooldown`, `damage_taken_mult`, `heal_mult`, `xp_mult`, `pickup_radius`. *PR 6 projectile stats* (also in `projectile_stats`): `bounces` (wall ricochets), `homing` (turn rate, ×180°/s, after 0.2 s), `growth` (+1 damage and +25 % size per 100 px per point), `projectile_size` (size multiplier, 0.3..4). *PR 6 build stats* (read by `Loadout.player_stats()` and the systems): `orbitals` and `orbital_damage` (blades), `reflect` (melee swings bat bullets back; 2 doubles their damage), `dash_damage`, `magnet` (px), `ratings_floor` (tier index the meter cannot fall below), `sponsor_drop_rate`, `barrel_damage_mult`, `barrel_immune`, `last_shot_crit`, `chain_jumps`, `shop_discount` (fraction, capped at 0.75). Some stats do nothing yet; see section 10. To add a new stat, add it to the list **and** ask for integration code: a stat name alone does not implement anything.
 
 ### Conditions
 
@@ -143,6 +156,11 @@ All keys are optional and are combined with AND. An unknown key fails validation
 | `depth_at_least` | 1..99 | You are at least this deep |
 | `room_kind` | string | You are in this room kind (`normal`, `boss`, `guild_hall`, ...) |
 | `nearby_enemies_at_least` | 1..99 | At least this many enemies are close by (integration defines "close") |
+| `kill_streak_at_least` | 1..99 | *PR 6:* your kill streak (kills within 3 s of each other, `perks.kill_streak_window`; taking damage ends it) is at least this |
+| `combo_at_least` | 1..99 | *PR 6:* the ratings combo is at least this |
+| `ratings_tier_at_least` | 0..9 | *PR 6:* the ratings tier index (Dead Air = 0) is at least this |
+| `calm_seconds_at_least` | 0.1..60 | *PR 6:* this many seconds have passed since you last dealt or took damage |
+| `damage_kind` | `strike`, `projectile`, `hazard`, `status` | *PR 6 (`on_damage_taken`):* what hurt you |
 
 Enemy tags live in `enemies.json` (`enemies.<id>.tags`, e.g. `beast`, `vermin`, `armored`, `construct`, `fungus`, `humanoid`) and are copied onto each live enemy dictionary as `tags` (elites add `elite` and their modifier's tags). Pass them to the resolver as `context.target_tags`.
 
@@ -152,6 +170,8 @@ Enemy tags live in `enemies.json` (`enemies.<id>.tags`, e.g. `beast`, `vermin`, 
 
 1. **How many copies of the same effect id count.** `refresh` and `ignore` count once; `stack_count:N` counts up to N copies. Two Hazard Vests (`fx_ac_plus_1`, `stack_count:2`) give +2 AC, but a third adds nothing.
 2. **How an applied status combines** with one already on the target (next section).
+
+*PR 6, perks:* a perk's copies (up to the item's `stack_max`) count as that many copies of each of its effects, so `stack_max` and the effect's `stacking` must agree: `stack_count:2` on the effects of a `stack_max: 2` perk. A perk at `stack_max` is never offered on a level-up card and stays on the floor. Synergy effects count once (`ignore`), however many perks satisfy the synergy. `tests/perks_test.gd` checks the stack of every stackable perk.
 
 ## 4. Statuses
 
@@ -244,6 +264,26 @@ Rules: actives need at least one `on_use` effect; consumable effects must **all*
 
 Starter items: actives `itm_time_pouch`, `itm_floor_stomp`, `itm_fan_club_decoy`, `itm_safety_button`; passives `itm_hazard_vest`, `itm_knockoff_sneakers`, `itm_serrated_lanyard`, `itm_lighter_bandolier`, `itm_ricochet_wax`, `itm_spite_battery`, `itm_vampire_straw`, `itm_last_gasp_adrenaline`, `itm_sponsor_stopwatch`, `itm_golden_trophy`; consumables `itm_bandage_roll`, `itm_sponsored_medkit`, `itm_sketchy_antidote`, `itm_speed_draught`, `itm_tick_shard`, `itm_party_popper`.
 
+### Perks (PR 6)
+
+Every passive item without the `no_loot` tag is a **perk**: it can be offered on a level-up card (COMBAT_AND_RPG §11) and dropped by loot tables. The content test enforces two extra rules for perks: at least one **build tag** from `ContentDB.PERK_TAGS` in `tags`, and a rarity from `PERK_RARITIES`.
+
+| Build tag | Means | Example perks |
+| --- | --- | --- |
+| `projectile` | Changes your shots | Drill-Bit Tips, Heat-Seeking Glue, Snowball Rounds |
+| `melee` | Changes your swings | Return Policy, Party Favors, Second Opinion |
+| `dodge` | Fires on or changes the dodge | Hot Soles, Cardboard Cutout, Energy-Drink Reflexes |
+| `explosive` | Area bursts | Volatile Name Tags, Hazmat Permit, Spite Battery |
+| `crit` | Rewards critical hits | Static Build-Up, Closing Argument, Hype Glasses |
+| `kill` | Fires on kills | Shrapnel Coupons, Novelty Vampire Straw, Tip Jar |
+| `defense` | Shields, thorns, armour | Hi-Vis Hazard Vest, Commercial-Break Shield |
+| `show` | Ratings, combo, clock | Crowd-Pleaser Trigger, Syndication Deal, Overtime Clause |
+| `economy` | Credits and shops | Coupon Book, Shop Vac, Sponsor Hotline |
+| `fire`, `bleed` | Damage over time | Lighter-Fluid Bandolier, Serrated Lanyard |
+| `orbital`, `chain`, `ricochet` | One mechanic each | Ceiling Fan Blades, Static Build-Up, Ricochet Floor Wax |
+
+Other tags (`mobility`, `risk`, `utility`, ...) are free text and do not count for synergies or card weights. A perk's `min_depth` keeps it off cards and tables above that depth. Write a perk so that it **changes what you do**, not only a number: a new projectile behaviour, a trigger with a visible result, or a condition the player plays toward (a streak, the combo, calm). Prefer new effects with `visual` or a projectile change, so the effect is visible on screen. The 38 perks are listed in [COMBAT_AND_RPG §11](COMBAT_AND_RPG.md#11-rpg-progression-and-skills); `tests/perks_test.gd` has one probe per perk and fails when a lootable perk has none, so a new perk needs a probe too.
+
 ### Skills
 
 | Field | Meaning |
@@ -304,6 +344,14 @@ Weapons and skills follow the same steps: effects first, then the record, then l
 
 ## 9. Builds and synergies
 
+### Synergies (`synergies.json`, PR 6)
+
+A synergy record is `{id ("syn_..."), name, requires, effects, description, adaptation_type}`. `requires` lists 2–3 distinct build tags; the synergy is **on** while the owned perks cover every required tag **with a different perk each** (a perk tagged `crit` and `chain` covers only one of Storm Front's two tags). Active synergies join the loadout as records (`Loadout.active_synergies()`), so their `effects` are ordinary effect records with any trigger except `on_use`; they count once. Validation rejects unknown tags, repeats, fewer than 2 or more than 3 tags and empty effect lists. When the set of active synergies changes, `Events.synergy_activated` / `synergy_deactivated` fire and a banner names the new one (`build_system.gd`).
+
+The 12 starter synergies are in [COMBAT_AND_RPG §11](COMBAT_AND_RPG.md#11-rpg-progression-and-skills). To add one: pick tags that at least three perks each carry, so it can come together in different ways; write its effects in `effects.json` (`fx_syn_...`); add the record; run the content test and `tests/perks_test.gd`.
+
+### Builds
+
 Each build is viable without any one specific item. Starter weapons, Sidestep and the common consumables are useful in every build.
 
 | Build | Core pieces | How it plays | Watch for |
@@ -320,7 +368,7 @@ Effects that touch the collapse clock (`grant_time`) are deliberately small (10�
 
 Wave 2B wired the content layer into play (weapons, items, statuses, triggers, loot, shop; see the module table at the top and [`game/README.md`](../../game/README.md#items-and-loot)). Still missing:
 
-- **Skills are in play (Wave 2F).** `skill_system.gd` grants 1 skill point per level (`skills.points_per_level`), enforces `unlock_level`, `prerequisites` (skill and rank), `max_rank` and `cost`, stores `{"id", "rank"}` in `RunState.skills` (only the current rank's effects apply) and runs actives from two slots (`use_skill_1` / `use_skill_2`, `skills.slots`). Every `cooldown_reduction` key now has a consumer: `melee`, `ranged` (player attack timers), `items` (the active's seconds recharge), `skills` (every active-skill cooldown), `dodge` (the dodge gap) and `all`. Skill effect magnitudes are INT-scaled (COMBAT_AND_RPG §11); items are not. Still open: no reroll or draw of offered rank-ups (the whole tree is listed), no respec, and `skills.json` ranks may override `cooldown` but not `stamina_cost`.
+- **Skills are in play (Wave 2F; PR 6 replaced skill points with level-up skill cards, so `skills.points_per_level` is 0 and the cost check is skipped by `SkillSystem.learn_free`).** `skill_system.gd` grants `skills.points_per_level` skill points per level, enforces `unlock_level`, `prerequisites` (skill and rank), `max_rank` and `cost`, stores `{"id", "rank"}` in `RunState.skills` (only the current rank's effects apply) and runs actives from two ability slots (`ability_1` / `ability_2` since PR 6, which also hold the active item; `skills.slots`). Every `cooldown_reduction` key now has a consumer: `melee`, `ranged` (player attack timers), `items` (the active's seconds recharge), `skills` (every active-skill cooldown), `dodge` (the dodge gap) and `all`. Skill effect magnitudes are INT-scaled (COMBAT_AND_RPG §11); items are not. Still open: no respec, and `skills.json` ranks may override `cooldown` but not `stamina_cost`.
 - **`on_dodge`** fires from `Combat.on_player_dodged()` (2D's dodge roll, merged). The roll also applies `evasive` for its i-frame window.
 - **Melee timing:** swings still resolve instantly (no wind-up / active / recovery frames, no per-swing LOS); the proposed `windup`/`active`/`recovery` weapon fields are not in the schema yet.
 - **Knockback** is computed from the weapon's `knockback` plus modifiers. Melee knockback gets +5 % per positive STR modifier. It travels in the damage context (`knockback`, `direction`), and 2D's finalise step applies it. The crowbar's 20 px equals 2D's default melee shove.
@@ -328,6 +376,7 @@ Wave 2B wired the content layer into play (weapons, items, statuses, triggers, l
 - **Statuses:** `vulnerable`, `weakened`, `marked` and `rooted` (COMBAT_AND_RPG §7 proposals) are not in `effects.json`; boss immunity to `rooted` is coded for when they are. Status *icons* are coloured pips (renderer, HUD text), not art.
 - **Decoy:** `concealed` places an inflatable decoy where the item was used; enemies path to it and their strikes land on it. Enemy projectiles already in flight can still hit you.
 - **Timed stat buffs** (stat operations with `duration > 0`) are still not tracked; stat operations on non-passive triggers are ignored. The starter pool uses statuses for every temporary buff.
+- **PR 6 build gaps:** perks have no art (cards and pickups use the rarity colour); `epic` has no perk yet; a synergy's effects cannot depend on how many perks feed it; `scale_by` works only on passive stat effects.
 - **Selling** items and shop rerolls do not exist; prices are `value` × rarity multiplier (`shop` in `prototype_rules.json`), less 10 % per positive CHA modifier.
 - **No art:** every `sprite` path is a placeholder; pickups are rarity-coloured diamonds and the loot box is a drawn crate. See [`assets/weapons/README.md`](../../game/assets/weapons/README.md).
 - **Balance** is first-pass and untested in play. `BALANCE_GUIDELINES.md` (Phase 3) is still to be written.

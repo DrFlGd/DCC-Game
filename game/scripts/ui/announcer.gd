@@ -24,7 +24,8 @@ const Enemies = preload("res://scripts/enemy_system.gd")
 const Accessibility = preload("res://scripts/core/accessibility.gd")
 const InputBindings = preload("res://scripts/core/input_bindings.gd")
 
-## Above the run-loop screens (12) and settings (20) so toasts show over them.
+## Above the HUD, map, dialog and settings so toasts show over them while
+## the run is live (see PANEL_LAYER for the title, summary and intermission).
 ## Toasts are held back while a modal (pause, level-up) is open.
 const LAYER := 25
 ## Game states (Events.game_state_changed, Wave 2A) that count as modal.
@@ -43,8 +44,12 @@ const TOAST_PADDING := Vector2(8, 3)
 ## Widest toast text (logical px) before it wraps.
 const TOAST_MAX_WIDTH := 380.0
 const LOG_FONT := 8
-## Game states whose screens are centred panels: toasts stack from the bottom.
+## Game states whose screens are centred panels: toasts stack from the bottom
+## and sit on PANEL_LAYER, under those panels (12) and settings (20, 21), so a
+## toast never hides a button; on the 640x360 canvas a panel at 150 % text
+## fills the screen height (D-16).
 const BOTTOM_TOAST_STATES := ["TITLE", "SUMMARY", "INTERMISSION"]
+const PANEL_LAYER := 11
 const CATEGORY_COLORS := {
     "flavour": Color("#e5eafa"), "warning": Color("#ffb36b"), "celebration": Color("#f6d48d"),
     "sponsor": Color("#d2b6ff"), "taunt": Color("#bfe3ea"), "obituary": Color("#ff9a9a"),
@@ -324,6 +329,7 @@ func _on_optional(signal_name: String, args: Array) -> void:
         "game_state_changed":
             _game_state = String(args[1]) if args.size() >= 2 else ""
             _state_modal = MODAL_STATES.has(_game_state)
+            layer = PANEL_LAYER if BOTTOM_TOAST_STATES.has(_game_state) else LAYER
         "grace_started":
             _track(signal_name, {})
             announce("grace_started")

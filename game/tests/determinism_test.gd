@@ -2,12 +2,12 @@ extends SceneTree
 ## Determinism regression for seed 424242: same inputs -> same outputs. Probes:
 ## floor signature, every room's obstacle map, every room's encounter list,
 ## and a scripted combat trace (d20 rolls, damage, XP, HUD messages).
-## The floor signature is still the pre-refactor main.gd value (commit 9bb993d).
 ## Obstacle, encounter and trace constants were regenerated in Wave 2C, when
 ## threat-budget encounters and the boss-room obstacle cap replaced the count
 ## tables; a mismatch prints the new hash so intended changes are easy to adopt.
 ## Run: godot --headless --path game --script res://tests/determinism_test.gd
 const Generator = preload("res://scripts/floor_generator.gd")
+const RunRules = preload("res://scripts/core/run_rules.gd")
 const SEED := 424242
 ## Wave 2E regenerated SIGNATURE/OBSTACLES/ENCOUNTERS: room 11 became a
 ## treasure room (13 obstacles, a chest, no enemies) and the guild hall moved
@@ -36,14 +36,26 @@ const SEED := 424242
 ## still replays; floor, geometry, obstacles and encounters are unchanged
 ## (enemy speeds and wind-ups are not part of the encounter probe). Pre-PR 3
 ## trace: d1712f76814096bbf53bf6b147655bd2.
-const SIGNATURE_MD5 := "1b0ee58c39bb5fb500913cf4125d7d4a"
-const GEOMETRY_MD5 := "1f25c833199dc62df2768615b93107fe"
-const OBSTACLES_MD5 := "af51196f2ab0ae9ff4fe15284cd720d8"
-const ENCOUNTERS_MD5 := "508c33eb40d7e52a89145add4117e7ad"
-const TRACE_MD5 := "d61df64649f730023b7a60a290d4f3b4"
+## Gameplay rework PR 4 regenerated EVERY fixture on purpose, GEOMETRY too:
+## floor 1 has 11 rooms (run.rooms_by_depth) instead of 22, so the generator
+## lays out a different graph (plus a hidden secret room); room contents use
+## links_with_secret, place destructible props and split encounters into
+## waves with spawn candidates and telegraphs; enemy HP and the threat budget
+## were rebalanced. The obstacle probe now also lists destructibles and the
+## encounter probe every wave (wave index and telegraph), so later waves and
+## props are pinned too. The direct Generator call passes the same room count
+## and options as Game._start_floor. The crawler now enters room 7 at
+## (21, 144) with 11 ticks left. Pre-PR 4: 1b0ee58c39bb5fb500913cf4125d7d4a /
+## 1f25c833199dc62df2768615b93107fe / af51196f2ab0ae9ff4fe15284cd720d8 /
+## 508c33eb40d7e52a89145add4117e7ad / d61df64649f730023b7a60a290d4f3b4.
+const SIGNATURE_MD5 := "9e39cf68170c76fa58a8e6cfadb21eb6"
+const GEOMETRY_MD5 := "8bb43307fddc691e01240be6c8b92b91"
+const OBSTACLES_MD5 := "0b97df7b25b9169dfdbb1e388345e65a"
+const ENCOUNTERS_MD5 := "947022a8419b96832fbf2a7a51ee0083"
+const TRACE_MD5 := "1a2338e18e0d89fbeb253f88484da960"
 ## First lines of the captured trace, kept readable for debugging diffs.
-const TRACE_HEAD := ["10 24 (272.0, 267.0)", "3 3 0 Graze Rat Scavenger for 4 damage",
-    "2 17 25 Hit Rat Scavenger for 6 damage"]
+const TRACE_HEAD := ["7 11 (21.0, 144.0)", "2 12 0 Graze Rat Scavenger for 4 damage",
+    "2 6 0 Hit Rat Scavenger for 6 damage"]
 var failures := 0
 var last_message := ""
 
@@ -78,8 +90,10 @@ func _run() -> void:
         copy["kind"] = "x"
         masked.append(copy)
     check(Generator.signature(masked).md5_text() == GEOMETRY_MD5,
-        "room geometry and links unchanged since the prototype (kinds masked)")
-    check(signature == Generator.signature(Generator.generate(SEED, 22)["rooms"]),
+        "room geometry and links match the fixture (kinds masked): "
+        + Generator.signature(masked).md5_text())
+    check(signature == Generator.signature(Generator.generate(SEED,
+        RunRules.room_count(1, run_state.config), {"depth": 1, "config": run_state.config})["rooms"]),
         "Game floor equals a direct Generator call")
 
     var obstacles: PackedStringArray = []
@@ -90,11 +104,19 @@ func _run() -> void:
         var state: Dictionary = run_state.room_states[id]
         var keys: Array = state["blocked"].keys()
         keys.sort()
-        obstacles.append("%d:%s:%s" % [id, str(keys), str(state["props"])])
+        var props: PackedStringArray = []
+        for prop in state.get("destructibles", []):
+            props.append("%s@%s" % [prop["kind"], str(prop["cell"])])
+        obstacles.append("%d:%s:%s:%s" % [id, str(keys), str(state["props"]), ",".join(props)])
         var foes: PackedStringArray = []
-        for foe in state["enemies"]:
-            foes.append("%s@%s hp%d cd%.6f" % [foe["instance_id"] + "/" + foe["definition"],
-                str(foe["pos"]), int(foe["hp"]), float(foe["attack_cooldown"])])
+        var all_waves: Array = [state["enemies"]]
+        all_waves.append_array(state.get("waves", []))
+        for wave in all_waves:
+            for foe in wave:
+                foes.append("%s@%s hp%d cd%.6f w%d t%.6f" % [foe["instance_id"] + "/"
+                    + foe["definition"], str(foe["pos"]), int(foe["hp"]),
+                    float(foe["attack_cooldown"]), int(foe.get("wave", 0)),
+                    float(foe.get("telegraph", 0.0))])
         encounters.append("%d:%s" % [id, ",".join(foes)])
     check("|".join(obstacles).md5_text() == OBSTACLES_MD5, "obstacle maps match the fixture: "
         + "|".join(obstacles).md5_text())

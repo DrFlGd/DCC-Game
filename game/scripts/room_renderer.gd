@@ -19,6 +19,15 @@ extends Node2D
 ## replace the rotated wall-top stand-ins. Decals and small props are
 ## sprinkled per cell from Biomes.cell_hash (floor seed, room, cell): no RNG.
 ##
+## Gameplay rework PR 3 (readability and juice): floor decals and small props
+## are drawn smaller and in a dim, desaturated tint so they read as
+## background; skull-pile obstacles are muted and every obstacle sits on a
+## dark footprint, while barrels stay full colour. Enemies and the crawler get
+## a 1 px dark outline, a hit squash and the white flash; player shots are
+## warm and bright with a short trail, enemy shots magenta with a dark rim;
+## muzzle flashes, sparks, casings, death-burst rings and a low-HP vignette
+## pulse come from `combat.fx` (all honour reduced flash / screen shake).
+##
 ## Follow-up candidate: migrate tiles/props to a TileMapLayer and actors to
 ## Sprite2D/AnimatedSprite2D nodes under a transformed world root once
 ## animation work starts; keep this script as the debug-overlay layer.
@@ -68,6 +77,23 @@ const STAIRS := Rect2(0, 16, 16, 16)
 const PROP_BARREL := Rect2(16, 16, 16, 16)
 const PROP_CHEST := Rect2(32, 16, 16, 16)
 const PROP_BONES := Rect2(48, 16, 16, 16)
+## PR 3: background dressing is drawn at DECOR_SIZE px in these tints.
+const DECOR_SIZE := 12.0
+const DECAL_TINT := Color(0.6, 0.58, 0.72, 0.4)
+const SMALL_PROP_TINT := Color(0.66, 0.64, 0.76, 0.6)
+## Skull-pile (rubble) obstacles are muted toward the floor; barrels are not.
+const RUBBLE_TINT := Color(0.72, 0.69, 0.8, 1.0)
+const FOOTPRINT := Color(0.03, 0.02, 0.07, 0.26)
+const OUTLINE := Color(0.03, 0.02, 0.06, 1.0)
+## Bullet colours: the crawler's shots are warm and bright, enemy shots are
+## magenta with a dark rim (and larger, so they read first).
+const PLAYER_SHOT_CORE := Color("#fff6cf")
+const PLAYER_SHOT_GLOW := Color(1.0, 0.72, 0.25, 0.55)
+const PLAYER_SHOT_TRAIL := Color(1.0, 0.55, 0.15, 0.55)
+const ENEMY_SHOT_RIM := Color("#16040f")
+const ENEMY_SHOT_BODY := Color("#ff3fa0")
+const ENEMY_SHOT_CORE := Color("#ffd2ec")
+const LOW_HP_COLOR := Color(0.85, 0.05, 0.08)
 
 ## Room-to-window mapping from Layout.compute(); Game keeps it current.
 var layout: Dictionary = Layout.compute(Layout.CANVAS)
@@ -115,6 +141,7 @@ func _draw() -> void:
     _draw_actors()
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     layout["offset"] = base_offset
+    _draw_low_hp_vignette(viewport)
 
 
 func _draw_room() -> void:
@@ -252,7 +279,12 @@ func _draw_dressing(blocked: Dictionary, floor_seed: int, room_id: int, dressing
         var slot: String = String(picks[cell])
         if slot == "feature_b" and float(light["alpha"]) > 0.0:
             _draw_light_pool(center, light)
-        _piece(slot, center, Vector2(TILE, TILE))
+        if slot == "feature_b":
+            _piece(slot, center, Vector2(TILE, TILE))
+        elif slot.begins_with("prop_small"):
+            _piece(slot, center, Vector2(DECOR_SIZE, DECOR_SIZE), 0.0, SMALL_PROP_TINT)
+        else:
+            _piece(slot, center, Vector2(DECOR_SIZE, DECOR_SIZE), 0.0, DECAL_TINT)
 
 
 ## Soft light pool (two concentric discs) under glowing features.
@@ -446,21 +478,20 @@ func _draw_door(direction: String, next_id: int) -> void:
     _text("%s%+d%s" % [direction, net_ticks, suffix], label_pos, 13, label_color)
 
 
+## Obstacles block movement and shots, so each sits on a dark footprint of its
+## cell; barrels (pillar) keep full colour, skull piles (rubble) are muted.
 func _draw_obstacle(prop: Dictionary) -> void:
     var cell: Vector2i = prop["cell"]
     var center: Vector2 = Contents.cell_center(cell)
-    _piece("obstacle_pillar" if prop["kind"] == "pillar" else "obstacle_rubble", center,
-        Vector2(TILE, TILE))
+    draw_rect(Rect2(center - Vector2(7, 6), Vector2(14, 13)), FOOTPRINT)
+    var pillar: bool = prop["kind"] == "pillar"
+    _piece("obstacle_pillar" if pillar else "obstacle_rubble", center,
+        Vector2(TILE, TILE), 0.0, Color.WHITE if pillar else RUBBLE_TINT)
 
 
 func _draw_actors() -> void:
     Hazards.draw_all(self, combat.hazards, ThemeDB.fallback_font)
-    for projectile in combat.projectiles:
-        var point: Vector2 = projectile["pos"]
-        var color := Color("#ffe78b") if projectile["owner"] == "player" else Color("#d778dc")
-        if projectile["owner"] != "player":
-            draw_circle(point, 3.5, Color("#240a2a"))
-        draw_circle(point, 2.5, color)
+    _draw_particles()
     for foe in RunState.current_room().get("enemies", []):
         _draw_enemy(foe)
     # Wave 3E: the companion prototype draws itself (companion.gd draw_on).
@@ -469,8 +500,10 @@ func _draw_actors() -> void:
     var at: Vector2 = player.world_position
     var aim: Vector2 = player.aim_direction
     _draw_dodge_trail(at)
-    _draw_facing_sprite(CRAWLER, at, Vector2(24, 24), player.facing, _crawler_modulation())
+    _draw_actor_sprite(CRAWLER, at, Vector2(24, 24), player.facing, _crawler_modulation(), "player")
     draw_line(at, at + aim * 13.0, Color("#f9dc92"), 1.0)
+    _draw_projectiles()
+    _draw_muzzles()
     # Wave 2B: the swing outline is the weapon's hit shape (arc / thrust / spin).
     if player.melee_flash > 0.0:
         _draw_swing(combat.last_swing)
@@ -514,8 +547,10 @@ func _draw_enemy(foe: Dictionary) -> void:
     if float(foe.get("invulnerable", 0.0)) > 0.0:
         draw_arc(point, sprite_size.x * 0.5 + 3.0, 0.0, TAU, 28, Color(1, 1, 1, 0.6), 1.0)
     if sheet["texture"] != null:
-        _draw_facing_sprite(sheet["texture"], point, sprite_size, int(foe["facing"]), modulation)
+        _draw_actor_sprite(sheet["texture"], point, sprite_size, int(foe["facing"]), modulation,
+            String(foe.get("instance_id", "")))
     else:
+        draw_circle(point, float(foe["radius"]) + 1.0, OUTLINE)
         draw_circle(point, float(foe["radius"]), modulation)
     if state == "stunned":
         _text("*", point + Vector2(-3, -sprite_size.y * 0.5 - 8), 12, Color("#ffe78b"))
@@ -638,6 +673,19 @@ func _atlas_piece(atlas: Texture2D, region: Rect2, center: Vector2, size: Vector
     draw_set_transform(offset + center * scale, rotation, Vector2.ONE * scale)
     draw_texture_rect_region(atlas, Rect2(-size * 0.5, size), region, modulation)
     draw_set_transform(offset, 0.0, Vector2.ONE * scale)
+
+
+## PR 3: an actor sprite with a 1 px dark outline (four offset silhouettes)
+## and its fx hit squash (`key`: instance id or "player"; feet stay planted).
+func _draw_actor_sprite(sheet: Texture2D, center: Vector2, size: Vector2, facing: int,
+        modulation: Color, key: String) -> void:
+    var squash: Vector2 = combat.fx.squash_scale(key) if combat != null and key != "" else Vector2.ONE
+    var drawn: Vector2 = size * squash
+    var at: Vector2 = center + Vector2(0.0, (size.y - drawn.y) * 0.5)
+    var rim := Color(OUTLINE, OUTLINE.a * clampf(modulation.a, 0.0, 1.0))
+    for offset in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+        _draw_facing_sprite(sheet, at + offset, drawn, facing, rim)
+    _draw_facing_sprite(sheet, at, drawn, facing, modulation)
 
 
 func _draw_facing_sprite(sheet: Texture2D, center: Vector2, size: Vector2, facing: int,
@@ -814,6 +862,11 @@ func _draw_fx() -> void:
         var t: float = clampf(float(burst["age"]) / float(burst["life"]), 0.0, 1.0)
         var color: Color = burst["color"]
         color.a = 1.0 - t
+        if bool(burst.get("ring", false)) and t < 0.6:
+            var ring_t: float = t / 0.6
+            var ring_alpha: float = (1.0 - ring_t) * (0.35 if combat.fx.reduced_flash else 0.85)
+            draw_arc(burst["pos"], 4.0 + 16.0 * ring_t, 0.0, TAU, 24, Color(1, 1, 1, ring_alpha),
+                maxf(0.5, 2.5 * (1.0 - ring_t)))
         for particle in burst["particles"]:
             var size: float = float(particle["size"]) * (1.0 - 0.5 * t)
             var point: Vector2 = Vector2(burst["pos"]) + Vector2(particle["dir"]) \
@@ -831,6 +884,90 @@ func _draw_fx() -> void:
         draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 3,
             Color(0.05, 0.05, 0.08, color.a))
         draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
+
+
+## PR 3: live projectiles. The crawler's: a warm trail, an amber glow and a
+## pale core; enemies': a dark rim, a magenta body and a pink core.
+func _draw_projectiles() -> void:
+    for projectile in combat.projectiles:
+        var point: Vector2 = projectile["pos"]
+        var velocity: Vector2 = projectile.get("velocity", Vector2.ZERO)
+        if projectile["owner"] == "player":
+            if velocity.length_squared() > 1.0:
+                draw_line(point - velocity.normalized() * 8.0, point, PLAYER_SHOT_TRAIL, 2.0)
+            draw_circle(point, 3.0, PLAYER_SHOT_GLOW)
+            draw_circle(point, 1.8, PLAYER_SHOT_CORE)
+        else:
+            draw_circle(point, 4.5, ENEMY_SHOT_RIM)
+            draw_circle(point, 3.4, ENEMY_SHOT_BODY)
+            draw_circle(point, 1.4, ENEMY_SHOT_CORE)
+
+
+## PR 3: hit sparks (short streaks) and spent casings (small brass bits).
+func _draw_particles() -> void:
+    if combat == null:
+        return
+    for particle in combat.fx.particles:
+        var t: float = clampf(float(particle["age"]) / maxf(0.001, float(particle["life"])), 0.0, 1.0)
+        var color: Color = particle["color"]
+        var point: Vector2 = particle["pos"]
+        if String(particle["kind"]) == "spark":
+            color.a = 1.0 - t
+            var tail: Vector2 = Vector2(particle["vel"]) * 0.035
+            draw_line(point - tail, point, color, 1.0)
+        else:
+            color.a = 1.0 - t * t
+            draw_rect(Rect2(point - Vector2(1.0, 0.5), Vector2(2.0, 1.0)), color)
+
+
+## PR 3: muzzle flashes, a bright star at the barrel for MUZZLE_SECONDS
+## (dimmed with reduced flash).
+func _draw_muzzles() -> void:
+    if combat == null:
+        return
+    var strength: float = 0.5 if combat.fx.reduced_flash else 1.0
+    for flash in combat.fx.muzzles:
+        var t: float = clampf(float(flash["age"]) / maxf(0.001, float(flash["life"])), 0.0, 1.0)
+        var point: Vector2 = flash["pos"]
+        var aim: Vector2 = flash["dir"]
+        var glow := Color(1.0, 0.8, 0.35, 0.55 * (1.0 - t) * strength)
+        draw_circle(point, 4.5 * (1.0 - 0.4 * t), glow)
+        draw_line(point, point + aim * 7.0 * (1.0 - t), Color(1.0, 0.95, 0.75, (1.0 - t) * strength), 2.0)
+        draw_circle(point, 1.8, Color(1, 1, 0.9, (1.0 - t) * strength))
+
+
+## PR 3: low-HP vignette. At or below `feel.juice.low_hp_fraction` of max HP a
+## red gradient frames the screen and pulses at `low_hp_pulse_hz` (steady
+## with reduced flash). Screen space; drawn after the world.
+func _draw_low_hp_vignette(viewport: Vector2) -> void:
+    if combat == null or RunState.hp <= 0 or RunState.max_hp <= 0:
+        return
+    var juice: Dictionary = combat.feel.get("juice", {})
+    var fraction: float = float(RunState.hp) / float(RunState.max_hp)
+    var limit: float = float(juice.get("low_hp_fraction", 0.3))
+    if fraction > limit:
+        return
+    var depth: float = 1.0 - fraction / maxf(0.001, limit)
+    var pulse: float = 0.7
+    if not combat.fx.reduced_flash:
+        pulse = 0.55 + 0.45 * (0.5 + 0.5 * sin(combat.fx.time * TAU * float(juice.get("low_hp_pulse_hz", 1.4))))
+    var alpha: float = (0.28 + 0.3 * depth) * pulse
+    draw_vignette(Rect2(Vector2.ZERO, viewport), minf(viewport.x, viewport.y) * 0.16,
+        Color(LOW_HP_COLOR, alpha))
+
+
+## A gradient frame: `color` at the edges of `rect` fading to clear `width` px inside.
+func draw_vignette(rect: Rect2, width: float, color: Color) -> void:
+    var inner: Rect2 = rect.grow(-width)
+    var clear := Color(color, 0.0)
+    var outer_points := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+        Vector2(rect.position.x, rect.end.y)]
+    var inner_points := [inner.position, Vector2(inner.end.x, inner.position.y), inner.end,
+        Vector2(inner.position.x, inner.end.y)]
+    for i in range(4):
+        var j: int = (i + 1) % 4
+        draw_polygon(PackedVector2Array([outer_points[i], outer_points[j], inner_points[j],
+            inner_points[i]]), PackedColorArray([color, color, clear, clear]))
 
 
 ## Sealed-door overlay (D-07): a red lock tint over both leaves and an iron

@@ -235,16 +235,26 @@ func _run() -> void:
     for _i in range(10):
         game._physics_process(1.0 / 60.0)
     Input.action_release("move_right")
+    # PR 3: the crawler ramps up at feel.movement.accel to player_speed (160).
+    var speed: float = float(run_state.config["player_speed"])
+    var accel: float = float(run_state.config["feel"]["movement"]["accel"])
+    var expected := 0.0
+    var velocity := 0.0
+    for _i in range(10):
+        velocity = minf(speed, velocity + accel / 60.0)
+        expected += velocity / 60.0
     check(game.player.world_position.x > start_pos.x and
-        is_equal_approx(game.player.world_position.x - start_pos.x, 105.0 * 10.0 / 60.0),
-        "move_right action moves the player at player_speed")
+        is_equal_approx(game.player.world_position.x - start_pos.x, expected)
+        and is_equal_approx(game.player.velocity.x, speed),
+        "move_right action moves the player at player_speed after the ramp (%.3f vs %.3f)"
+        % [game.player.world_position.x - start_pos.x, expected])
     Input.action_press("fire")
     game._physics_process(1.0 / 60.0)
     Input.action_release("fire")
     check(game.combat.projectiles.size() == 1 and int(run_state.telemetry["shots_fired"]) == 1,
         "fire action spawns one projectile per cooldown")
     check(is_equal_approx(game.player.fire_cooldown, game.player.FIRE_COOLDOWN),
-        "fire cooldown unchanged (0.28s)")
+        "fire cooldown is the pistol's (0.20 s)")
 
     game.queue_free()
     if failures == 0:

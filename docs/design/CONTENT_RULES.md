@@ -126,7 +126,7 @@ An effect reads as: **when** `trigger` fires, **if** `condition` holds, do `oper
 
 **Stat order is fixed:** for any stat, all `add`s are applied first, then all `multiply`s, then `set` (the last `set` wins). So `+10` and `x2` on a base of 100 always gives 220, whatever the order of your items.
 
-**Stats** (the `stats` list in `effects.json`): the six abilities `STR DEX CON INT WIS CHA`; `max_hp`, `ac`, `move_speed`; `attack_bonus` (to-hit); `damage_bonus`, `melee_damage_bonus`, `ranged_damage_bonus`; `melee_cooldown`, `ranged_cooldown` (seconds; multiply them by less than 1 to attack faster); `melee_reach`, `arc_degrees`, `projectile_speed`, `projectile_count`, `spread_degrees`, `pierce`, `knockback`, `range`; `crit_threshold` (natural roll needed to crit, 20 by default); `dodge_cooldown`, `damage_taken_mult`, `heal_mult`, `xp_mult`, `pickup_radius`. Some of these do nothing yet; see section 10. To add a new stat, add it to the list **and** ask for integration code: a stat name alone does not implement anything.
+**Stats** (the `stats` list in `effects.json`): the six abilities `STR DEX CON INT WIS CHA`; `max_hp`, `ac`, `move_speed`; `attack_bonus` (to-hit); `damage_bonus`, `melee_damage_bonus`, `ranged_damage_bonus`; `melee_cooldown`, `ranged_cooldown` (seconds; multiply them by less than 1 to attack faster); `melee_reach`, `arc_degrees`, `projectile_speed`, `projectile_count`, `spread_degrees`, `pierce`, `knockback`, `range`; `crit_threshold` (natural roll needed to crit, 20 by default; it widens the crit range to 21 − threshold faces); `crit_range` (extra d20 faces that crit, added to the DEX-based range; gameplay rework PR 3, see [COMBAT_AND_RPG §6.1](COMBAT_AND_RPG.md#61-hit-rule--hits-always-land-pr-3)); `dodge_cooldown`, `damage_taken_mult`, `heal_mult`, `xp_mult`, `pickup_radius`. Some of these do nothing yet; see section 10. To add a new stat, add it to the list **and** ask for integration code: a stat name alone does not implement anything.
 
 ### Conditions
 
@@ -183,7 +183,7 @@ Weapons only change the inputs to the existing d20 rules in [`rpg_rules.gd`](../
 
 - **To hit:** d20 + ability modifier + proficiency (+ `attack_bonus` modifiers) against the target's AC. A natural 20 crits and doubles the dice.
 - **Damage:** 1d`damage_die` + ability modifier + `damage_bonus` (+ `damage_bonus` / `melee_damage_bonus` / `ranged_damage_bonus` modifiers), minimum 1.
-- Multi-projectile weapons roll to hit and damage **per projectile**.
+- Multi-projectile weapons roll the d20 (crit, graze or hit; every contact lands since PR 3) and damage **per projectile**.
 
 | Field | Melee | Ranged | Notes |
 | --- | --- | --- | --- |
@@ -324,7 +324,7 @@ Wave 2B wired the content layer into play (weapons, items, statuses, triggers, l
 - **`on_dodge`** fires from `Combat.on_player_dodged()` (2D's dodge roll, merged). The roll also applies `evasive` for its i-frame window.
 - **Melee timing:** swings still resolve instantly (no wind-up / active / recovery frames, no per-swing LOS); the proposed `windup`/`active`/`recovery` weapon fields are not in the schema yet.
 - **Knockback** is computed from the weapon's `knockback` plus modifiers. Melee knockback gets +5 % per positive STR modifier. It travels in the damage context (`knockback`, `direction`), and 2D's finalise step applies it. The crowbar's 20 px equals 2D's default melee shove.
-- **Unused stats:** `crit_threshold` (crits stay on a natural 20), `dodge_cooldown` and `xp_mult` have no consumers. `damage_taken_mult`, `heal_mult`, `pickup_radius`, `move_speed`, `max_hp`, `ac`, the damage/attack bonuses, both cooldowns, the melee shape stats and every projectile stat are live.
+- **Unused stats:** `dodge_cooldown` and `xp_mult` have no consumers. `crit_threshold` and `crit_range` are live since PR 3. `damage_taken_mult`, `heal_mult`, `pickup_radius`, `move_speed`, `max_hp`, `ac`, the damage/attack bonuses, both cooldowns, the melee shape stats and every projectile stat are live.
 - **Statuses:** `vulnerable`, `weakened`, `marked` and `rooted` (COMBAT_AND_RPG §7 proposals) are not in `effects.json`; boss immunity to `rooted` is coded for when they are. Status *icons* are coloured pips (renderer, HUD text), not art.
 - **Decoy:** `concealed` places an inflatable decoy where the item was used; enemies path to it and their strikes land on it. Enemy projectiles already in flight can still hit you.
 - **Timed stat buffs** (stat operations with `duration > 0`) are still not tracked; stat operations on non-passive triggers are ignored. The starter pool uses statuses for every temporary buff.

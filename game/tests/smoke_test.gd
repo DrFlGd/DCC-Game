@@ -113,8 +113,9 @@ func run_tests() -> void:
         "leveling increases max HP")
     var dice := RandomNumberGenerator.new()
     dice.seed = 123
-    var attack: Dictionary = RPG.roll_to_hit(dice, 4, 12)
-    check(int(attack["d20"]) >= 1 and int(attack["d20"]) <= 20, "d20 roll range")
+    var attack: Dictionary = RPG.resolve_attack(dice, 4, 12, 3)
+    check(int(attack["d20"]) >= 1 and int(attack["d20"]) <= 20 and bool(attack["hit"]),
+        "d20 roll range; contact always lands (PR 3)")
     check(RPG.roll_damage(dice, 6, 2, false) >= 1, "weapon die and ability damage")
 
     # Allocation is exact, capped, nonnegative, and cannot invent new stat keys.

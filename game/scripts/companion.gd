@@ -8,12 +8,15 @@ extends Node
 ##
 ## The AI is pure (companion_ai.gd); this node owns the live dictionary
 ## (`state`), its own RandomNumberGenerator and the side effects:
-## - Bites roll d20 + to-hit against the enemy's AC and their dice with `rng`
+## - Bites that connect always land (gameplay rework PR 3): d20 + to-hit
+##   against the enemy's AC only picks critical / graze / full, and their dice
+##   roll with `rng`
 ##   (never RunState.rng) and deal damage through Combat.apply_damage() with
 ##   context {source: "companion"}: XP, credits and kill telemetry still go to
 ##   the crawler, item triggers (on_hit, on_kill) do not fire.
 ## - Enemy strikes and bullets reach it through Combat.hit_companion(), which
-##   rolls against its AC with the same `rng`; damage lands in take_damage().
+##   rolls (graze or full, same rule) against its AC with the same `rng`;
+##   damage lands in take_damage().
 ## - 0 HP -> "downed": the crawler stands within revive.radius for
 ##   revive.channel_seconds to revive it at revive.hp_ratio; it also gets up
 ##   after revive.auto_seconds, and fully at every floor start.
@@ -269,15 +272,14 @@ func _resolve_bite(action: Dictionary, world: Dictionary) -> void:
     var numbers: Dictionary = AI.attack_numbers(definition, attack, RunState.level)
     var definition_id: String = String(foe["definition"])
     var foe_ac: int = int(foe.get("ac", game.combat.definition_of(foe).get("ac", 10)))
-    var roll: Dictionary = RPG.roll_to_hit(rng, int(numbers["to_hit"]), foe_ac)
-    if not bool(roll["hit"]):
-        game.combat.fx.number(String(foe["instance_id"]), Vector2(foe["pos"]), "MISS", "miss")
-        return
-    var damage: int = RPG.roll_damage(rng, int(numbers["die"]), int(numbers["bonus"]),
-        bool(roll["critical"]))
+    # Gameplay rework PR 3: a bite that connects always lands; the d20 only
+    # picks critical / graze / full (Combat.resolve_hit, the companion's RNG).
+    var roll: Dictionary = game.combat.resolve_hit(rng, int(numbers["to_hit"]), foe_ac,
+        int(numbers["die"]), int(numbers["bonus"]), 1)
+    var damage: int = int(roll["damage"])
     var direction: Vector2 = (Vector2(foe["pos"]) - position()).normalized()
     game.combat.apply_damage(foe, damage, {"source": "companion", "slot": "melee",
-        "critical": bool(roll["critical"]), "direction": direction,
+        "critical": bool(roll["critical"]), "graze": bool(roll["graze"]), "direction": direction,
         "knockback": float(attack.get("knockback", 0.0)), "knockback_direction": direction,
         "damage_type": String(attack.get("damage_type", "physical"))})
     if int(foe["hp"]) <= 0:

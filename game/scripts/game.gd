@@ -425,8 +425,9 @@ func _physics_process(delta: float) -> void:
     var axis: Vector2 = player.read_move_axis() if can_act else Vector2.ZERO
     if can_act and player.dodge_buffer > 0.0:
         try_dodge(axis)
+    # PR 3: walking eases toward the input (feel.movement); a dash sets its own pace.
     var change: Vector2 = player.step_dash(step) if player.is_dodging() \
-        else axis * items.move_speed() * combat.player_move_multiplier() * step
+        else player.step_move(axis * items.move_speed() * combat.player_move_multiplier(), step)
     var door: String = player.move(change, combat.blocked())
     if door != "":
         _enter_neighbor(door)

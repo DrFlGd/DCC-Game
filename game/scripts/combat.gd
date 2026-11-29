@@ -35,14 +35,17 @@ const EffectRunner = preload("res://scripts/effect_runner.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 
-const PLAYER_SHOT_SPEED := 215.0
-const PLAYER_SHOT_TTL := 2.0
+## The starting nail pistol's numbers (weapons.json is the source of truth;
+## gameplay rework PR 3: 380 px/s over 600 px, every shot that touches lands).
+const PLAYER_SHOT_SPEED := 380.0
+const PLAYER_SHOT_TTL := 600.0 / 380.0
 const PLAYER_SHOT_DIE := 6
 const PLAYER_SHOT_SPAWN := 9.0
 const MELEE_REACH := 32.0
 const MELEE_ARC_DOT := 0.45
 const MELEE_DIE := 6
-const ENEMY_SHOT_TTL := 2.8
+## Default enemy bullet lifetime; `feel.projectiles.enemy_ttl` overrides it.
+const ENEMY_SHOT_TTL := 2.6
 const PROJECTILE_RADIUS := 2.0
 const HIT_SLOP := 3.0
 ## Half-width of a thrust's hit capsule (COMBAT_AND_RPG §4.1: 10 px wide).
@@ -194,6 +197,7 @@ func update_hazards(delta: float) -> void:
 func player_fire() -> void:
     var profile: Dictionary = Loadout.attack_profile("ranged")
     var aim: Vector2 = player.aim_direction
+    _fire_juice(profile, aim)
     match String(profile.get("pattern", "single")):
         "spread":
             for angle in spread_angles(int(profile["projectile_count"]),
@@ -214,6 +218,24 @@ func player_fire() -> void:
                 spread = 8.0 * float(count - 1)
             for angle in spread_angles(count, spread):
                 _spawn_player_shot(profile, aim.rotated(deg_to_rad(angle)))
+
+
+## `feel.juice` from prototype_rules.json (recoil, kicks, low-HP vignette).
+func juice() -> Dictionary:
+    return feel.get("juice", {})
+
+
+## Presentation for a trigger pull (PR 3): muzzle flash, a spent casing (not
+## for beams) and the recoil kick along the aim. No RNG.
+func _fire_juice(profile: Dictionary, aim: Vector2) -> void:
+    var muzzle_at: Vector2 = player.world_position + aim * PLAYER_SHOT_SPAWN
+    fx.muzzle(muzzle_at, aim)
+    if String(profile.get("pattern", "single")) != "beam":
+        fx.shell(player.world_position, aim, int(fx.time * 60.0))
+    var px: float = float(juice().get("recoil_px", 1.5))
+    if int(profile.get("projectile_count", 1)) > 1 or float(profile.get("knockback", 0.0)) >= 30.0:
+        px *= float(juice().get("heavy_recoil_mult", 1.8))
+    fx.kick(aim, px)
 
 
 ## Fan angles in degrees for `count` projectiles over `spread` degrees total
@@ -246,7 +268,8 @@ func _spawn_player_shot(profile: Dictionary, direction: Vector2) -> Dictionary:
         "attack_bonus": int(profile["attack_bonus"]), "source": "player",
         "pierce": int(profile["pierce"]), "knockback": float(profile["knockback"]),
         "effects": Array(profile.get("effects", [])).duplicate(),
-        "weapon_id": String(profile["weapon_id"]), "slot": "ranged", "hit": {}
+        "weapon_id": String(profile["weapon_id"]), "slot": "ranged", "hit": {},
+        "crit_range": int(profile.get("crit_range", 1))
     }
     projectiles.append(shot)
     Events.projectile_fired.emit("player", shot)
@@ -298,6 +321,7 @@ func fire_beam(profile: Dictionary, origin: Vector2, aim: Vector2) -> Array:
 ## swing (32 px, 0.5 s, d6 STR; 127 degrees = dot 0.446 vs the old 0.45).
 func player_melee() -> void:
     Events.melee_swung.emit("player", player.world_position, player.aim_direction)
+    fx.kick(player.aim_direction, float(juice().get("melee_kick_px", 1.0)))
     var profile: Dictionary = Loadout.attack_profile("melee")
     var origin: Vector2 = player.world_position
     var aim: Vector2 = player.aim_direction
@@ -362,6 +386,7 @@ func _attack_context(profile: Dictionary, slot: String, direction: Vector2) -> D
         knockback *= 1.0 + float(feel.get("knockback", {}).get("str_bonus_per_mod", 0.05)) * strength
     return {"slot": slot, "direction": direction, "weapon_id": String(profile["weapon_id"]),
         "knockback": knockback, "knockback_direction": direction,
+        "crit_range": int(profile.get("crit_range", 1)),
         "effects": Array(profile.get("effects", [])).duplicate()}
 
 
@@ -373,9 +398,32 @@ func _index_of(foe: Dictionary) -> int:
     return -1
 
 
-## Player attack roll against enemy `index` of the current room. `extra` is
-## merged into the apply_damage context (slot, direction, damage_type, and from
-## Wave 2B weapon_id, knockback, knockback_direction, effects).
+## Gameplay rework PR 3 hit rule with dice (COMBAT_AND_RPG §6): the hitbox
+## already touched, so the attack lands. RPG.resolve_attack() rolls one d20
+## that only decides critical (natural >= 21 - crit_range: dice doubled) or
+## graze (natural 1, or d20 + to_hit < AC: damage x feel.hit.graze_mult,
+## minimum 1); the damage dice follow. Every roll uses `rng` in this order, so
+## seeded runs replay. Returns {d20, total, critical, graze, hit, damage}.
+func resolve_hit(rng: RandomNumberGenerator, to_hit: int, ac: int, die: int, damage_bonus: int,
+        crit_range: int = 1) -> Dictionary:
+    var roll: Dictionary = RPG.resolve_attack(rng, to_hit, ac, crit_range)
+    var damage: int = RPG.roll_damage(rng, die, damage_bonus, bool(roll["critical"]))
+    if bool(roll["graze"]):
+        damage = RPG.graze_damage(damage, graze_mult())
+    roll["damage"] = damage
+    return roll
+
+
+## `feel.hit.graze_mult` (0.5 by default).
+func graze_mult() -> float:
+    return float(feel.get("hit", {}).get("graze_mult", 0.5))
+
+
+## Player attack against enemy `index` of the current room: it always lands
+## (resolve_hit decides critical / graze / full). `extra` is merged into the
+## apply_damage context (slot, direction, damage_type, crit_range, and from
+## Wave 2B weapon_id, knockback, knockback_direction, effects). A graze also
+## scales the knockback by graze_mult.
 func hit_enemy(index: int, to_hit: int, die: int, damage_bonus: int,
         extra: Dictionary = {}) -> void:
     var foes: Array = enemies()
@@ -383,58 +431,58 @@ func hit_enemy(index: int, to_hit: int, die: int, damage_bonus: int,
         return
     var foe: Dictionary = foes[index]
     var definition: Dictionary = definition_of(foe)
-    var attack: Dictionary = RPG.roll_to_hit(RunState.rng, to_hit,
-        int(foe.get("ac", definition["ac"])))
-    if not bool(attack["hit"]):
-        Events.say("Missed %s (d20: %d)" % [foe.get("name", definition["name"]),
-            int(attack["d20"])], "combat")
-        fx.number(String(foe["instance_id"]), Vector2(foe["pos"]), "MISS", "miss")
-        return
-    var damage: int = RPG.roll_damage(RunState.rng, die, damage_bonus, bool(attack["critical"]))
-    var context := {"critical": bool(attack["critical"]), "source": "player", "index": index}
+    var crit_range: int = int(extra.get("crit_range",
+        feel.get("hit", {}).get("crit_range_base", 1)))
+    var roll: Dictionary = resolve_hit(RunState.rng, to_hit, int(foe.get("ac", definition["ac"])),
+        die, damage_bonus, crit_range)
+    var context := {"critical": bool(roll["critical"]), "graze": bool(roll["graze"]),
+        "d20": int(roll["d20"]), "source": "player", "index": index}
     context.merge(extra)
-    apply_damage(foe, damage, context)
+    if bool(roll["graze"]) and float(context.get("knockback", 0.0)) > 0.0:
+        context["knockback"] = float(context["knockback"]) * graze_mult()
+    apply_damage(foe, int(roll["damage"]), context)
 
 
-## Enemy attack roll against the player; ignored during invulnerability.
-## `damage_mult` is the elite multiplier (rounded down, minimum 1). `source` is
-## the attacker's definition id. Returns true when the attack landed.
-## `extra` is merged into the apply_damage context (knockback, direction, and
-## Wave 2B's `status`: a status id applied to the crawler on a hit).
+## Enemy attack on the crawler: it lands unless the crawler is invulnerable
+## (dodge or hit i-frames). The d20 (RunState.rng) picks critical (natural 20,
+## or feel.hit.enemy_crit_range faces) / graze (below the crawler's AC) /
+## full. `damage_mult` is the elite multiplier (rounded down, minimum 1).
+## `source` is the attacker's definition id. Returns true when the attack
+## landed. `extra` is merged into the apply_damage context (knockback,
+## direction, and Wave 2B's `status`: a status id applied to the crawler).
 func hit_player(to_hit: int, die: int, damage_bonus: int, source: String = "enemy",
         damage_mult: float = 1.0, extra: Dictionary = {}) -> bool:
     if player.is_invulnerable():
         return false
-    var attack: Dictionary = RPG.roll_to_hit(RunState.rng, to_hit, RunState.ac)
-    if not bool(attack["hit"]):
-        Events.say("Enemy missed you (d20: %d)." % int(attack["d20"]), "combat")
-        fx.number("player", player.world_position, "MISS", "miss")
-        return false
-    var damage: int = RPG.roll_damage(RunState.rng, die, damage_bonus, bool(attack["critical"]))
+    var roll: Dictionary = resolve_hit(RunState.rng, to_hit, RunState.ac, die, damage_bonus,
+        int(feel.get("hit", {}).get("enemy_crit_range", 1)))
+    var damage: int = int(roll["damage"])
     if damage_mult != 1.0:
         damage = maxi(1, int(floorf(float(damage) * damage_mult)))
-    var context := {"critical": bool(attack["critical"]), "source": source}
+    var context := {"critical": bool(roll["critical"]), "graze": bool(roll["graze"]),
+        "d20": int(roll["d20"]), "source": source}
     context.merge(extra)
+    if bool(roll["graze"]) and float(context.get("knockback", 0.0)) > 0.0:
+        context["knockback"] = float(context["knockback"]) * graze_mult()
     apply_damage(player, damage, context)
     return true
 
 
-## Wave 3E: enemy attack roll against the companion: d20 + `to_hit` against
-## its AC, rolled with the companion's own RNG (never RunState.rng), damage
-## through apply_damage(). Ignored while it is downed or in hit i-frames.
-## Returns true when the attack landed.
+## Wave 3E: enemy attack on the companion, same rule as hit_player() but
+## rolled with the companion's own RNG (never RunState.rng), damage through
+## apply_damage(). Ignored while it is downed or in hit i-frames. Returns true
+## when the attack landed.
 func hit_companion(to_hit: int, die: int, damage_bonus: int, source: String = "enemy",
         damage_mult: float = 1.0) -> bool:
     if companion == null or not companion.is_hittable():
         return false
-    var attack: Dictionary = RPG.roll_to_hit(companion.rng, to_hit, companion.armor_class())
-    if not bool(attack["hit"]):
-        fx.number("companion", companion.position(), "MISS", "miss")
-        return false
-    var damage: int = RPG.roll_damage(companion.rng, die, damage_bonus, bool(attack["critical"]))
+    var roll: Dictionary = resolve_hit(companion.rng, to_hit, companion.armor_class(), die,
+        damage_bonus, int(feel.get("hit", {}).get("enemy_crit_range", 1)))
+    var damage: int = int(roll["damage"])
     if damage_mult != 1.0:
         damage = maxi(1, int(floorf(float(damage) * damage_mult)))
-    apply_damage(companion, damage, {"critical": bool(attack["critical"]), "source": source})
+    apply_damage(companion, damage, {"critical": bool(roll["critical"]),
+        "graze": bool(roll["graze"]), "source": source})
     return true
 
 
@@ -496,7 +544,7 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
     foe["hp"] = int(foe["hp"]) - amount
     Events.enemy_damaged.emit(String(foe["instance_id"]), amount,
         bool(context.get("critical", false)))
-    Events.say("Hit %s for %d damage" % [label, amount], "combat")
+    Events.say("%s %s for %d damage" % [_hit_word(context), label, amount], "combat")
     if String(context.get("source", "")) == "player":
         last_player_target = String(foe["instance_id"])
     var triggers: bool = bool(context.get("triggers", true))
@@ -531,6 +579,13 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
             "weapon_id": String(context.get("weapon_id", "")), "origin": Vector2(foe["pos"])},
             String(context.get("slot", "")), String(context.get("weapon_id", "")))
     return amount
+
+
+## "Crit", "Graze" or "Hit" for the combat log line.
+static func _hit_word(context: Dictionary) -> String:
+    if bool(context.get("critical", false)):
+        return "Crit"
+    return "Graze" if bool(context.get("graze", false)) else "Hit"
 
 
 static func _credits_player(context: Dictionary) -> bool:
@@ -652,6 +707,7 @@ func update_projectiles(delta: float) -> void:
                             "weapon_id": String(bullet.get("weapon_id", "")),
                             "knockback": float(bullet.get("knockback", 0.0)),
                             "knockback_direction": direction,
+                            "crit_range": int(bullet.get("crit_range", 1)),
                             "effects": bullet.get("effects", [])})
                     collided = struck.size() > int(bullet.get("pierce", 0))
                     break
@@ -699,7 +755,7 @@ func update_enemies(delta: float) -> void:
     var decoy: Vector2 = StatusSystem.decoy_position()
     var world := {"player_pos": player.world_position if decoy == Vector2.INF else decoy,
         "player_velocity": player_velocity if decoy == Vector2.INF else Vector2.ZERO,
-        "blocked": blocked(), "allies": foes}
+        "blocked": blocked(), "allies": foes, "ai": catalogue.get("ai", {})}
     if companion != null:
         companion.add_to_world(world)
     for foe in foes.duplicate():
@@ -765,7 +821,8 @@ func _resolve_enemy_action(foe: Dictionary, definition: Dictionary, action: Dict
                 var bullet := {
                     "pos": Vector2(action["origin"]) + shot * (float(foe["radius"]) + 4.0),
                     "velocity": shot * float(attack.get("projectile_speed", 125.0)),
-                    "ttl": ENEMY_SHOT_TTL, "owner": "enemy", "die": int(numbers["die"]),
+                    "ttl": float(feel.get("projectiles", {}).get("enemy_ttl", ENEMY_SHOT_TTL)),
+                    "owner": "enemy", "die": int(numbers["die"]),
                     "bonus": int(numbers["bonus"]), "attack_bonus": int(numbers["to_hit"]),
                     "source": source, "mult": float(numbers["mult"]),
                     "status": String(attack.get("status", ""))
@@ -865,29 +922,53 @@ func advance_feedback(delta: float) -> float:
     return fx.consume(delta)
 
 
-## Finalise step 1: hit-stop, flash, floating number, shake and death burst for
-## `amount` damage to `target` (the Player or an enemy dictionary).
-## DoT (`source` "status:<id>") gets a small number and no stop or shake.
+## Finalise step 1: hit-stop, flash, squash, floating number, sparks, shake
+## and death burst for `amount` damage to `target` (the Player or an enemy
+## dictionary). PR 3: grazes get a small grey number, crits a big yellow one
+## with a 50 ms stop and Events.critical_hit, kills a 60 ms stop, a bigger
+## burst and a kill shake; ordinary hits do not stop time. DoT (`source`
+## "status:<id>") gets a small number and no stop or shake.
 func _feedback(target, amount: int, context: Dictionary, killed: bool) -> void:
     var source: String = String(context.get("source", ""))
     var dot: bool = source.begins_with("status:")
     var critical: bool = bool(context.get("critical", false))
+    var graze: bool = bool(context.get("graze", false))
+    var direction: Vector2 = context.get("direction", Vector2.ZERO)
     if target is Dictionary:
         var key: String = String(target["instance_id"])
+        var at: Vector2 = target["pos"]
         fx.flash(key, Color(4, 4, 4, 1))
-        fx.number(key, Vector2(target["pos"]), amount, "dot" if dot else ("crit" if critical else "normal"))
+        fx.squash(key)
+        var style: String = "dot" if dot else ("crit" if critical else ("graze" if graze else "normal"))
+        fx.number(key, at, amount, style)
+        if not dot:
+            fx.sparks(at - direction.normalized() * float(target.get("radius", 6.0)) * 0.6
+                if direction.length_squared() > 0.0001 else at, direction,
+                Color("#ffe9a8") if critical else Color("#fff6e0"), 6 if critical else 3,
+                key.hash() + int(fx.time * 60.0))
         if killed:
-            fx.burst(Vector2(target["pos"]), _burst_color(target), 8, key.hash())
+            fx.burst(at, _burst_color(target), 16, key.hash())
+        if critical and _credits_player(context) and not dot:
+            Events.critical_hit.emit(String(target.get("definition", "")), amount, killed)
         if dot or source != "player":
+            if killed and not dot:
+                fx.shake(Fx.SHAKE_KILL)
             return
         fx.hitstop_for("kill" if killed else ("crit" if critical else "hit"))
-        fx.shake(Fx.SHAKE_CRIT if critical or killed else Fx.SHAKE_LIGHT)
+        if killed:
+            fx.shake(Fx.SHAKE_KILL)
+        elif critical:
+            fx.shake(Fx.SHAKE_CRIT)
+        elif String(context.get("slot", "")) == "melee":
+            fx.shake(Fx.SHAKE_LIGHT)
         return
     fx.flash("player", Color(4, 0.8, 0.8, 1))
-    fx.number("player", player.world_position, amount, "dot" if dot else "player")
+    fx.squash("player")
+    fx.number("player", player.world_position, amount, "dot" if dot else
+        ("player_crit" if critical else ("player_graze" if graze else "player")))
     if not dot:
         fx.hitstop_for("player_hit")
-        fx.shake(Fx.SHAKE_MEDIUM)
+        fx.shake(Fx.SHAKE_MEDIUM, 0.22 if critical else -1.0)
 
 
 func _burst_color(foe: Dictionary) -> Color:

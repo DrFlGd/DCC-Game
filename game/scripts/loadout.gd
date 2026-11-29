@@ -13,7 +13,7 @@ const Resolver = preload("res://scripts/content/effect_resolver.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
 const RPG = preload("res://scripts/rpg_rules.gd")
-const DEFAULT_SPEED := 105.0
+const DEFAULT_SPEED := 160.0
 
 
 ## Owned records as loadout input ({id, rank, stacks}). `slot` ("melee" or
@@ -88,7 +88,7 @@ static func attack_profile(slot: String, weapon_id: String = "") -> Dictionary:
     var id: String = weapon_id if weapon_id != "" else Inventory.weapon_id(slot)
     var record: Dictionary = ContentDB.weapon(id)
     var profile: Dictionary = ContentDB.attack_profile(record, rs.ability_scores, rs.level,
-        combat_modifiers(slot))
+        combat_modifiers(slot), rs.config.get("feel", {}).get("hit", {}))
     profile["effects"] = Array(record.get("effects", [])).duplicate()
     profile["tags"] = Array(record.get("tags", [])).duplicate()
     profile["name"] = String(record.get("name", id))

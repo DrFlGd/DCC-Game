@@ -19,32 +19,57 @@ extends RefCounted
 ## Wave 3C: `reduced_flash` (the accessibility setting, synced by Combat) turns
 ## flashes into a short subtle tint (no HDR white), caps every hit-stop at
 ## REDUCED_HITSTOP_MAX and caps the shake multiplier at REDUCED_SHAKE_CAP.
+##
+## Gameplay rework PR 3 (juice): hits always land, so there is no MISS style;
+## grazes get a small grey number and crits a big yellow one. New cues, all
+## pure and RNG-free (patterns come from a `salt`, never from RunState.rng):
+##   squash(key)                hit squash on a sprite (squash_scale(key))
+##   sparks(pos, dir, color)    short spark streaks where a hit lands
+##   shell(pos, aim, salt)      a spent casing ejected sideways from a shot
+##   muzzle(pos, aim)           a muzzle flash for MUZZLE_SECONDS
+##   kick(aim, px)              recoil: a small camera nudge along the aim
+## The kick rides in shake_offset(), so the screen-shake slider (and the
+## reduced-flash cap) scale it like any shake; squash is halved and muzzle
+## flashes are dimmed with reduced_flash.
 
 ## Number styles: colour, font size, rise (px) and lifetime (s).
 const STYLES := {
     "normal": {"color": Color("#ffffff"), "size": 11, "rise": 12.0, "life": 0.6},
-    "crit": {"color": Color("#ffd84a"), "size": 15, "rise": 16.0, "life": 0.75},
-    "miss": {"color": Color("#9aa3ad"), "size": 10, "rise": 10.0, "life": 0.5},
+    "crit": {"color": Color("#ffd84a"), "size": 18, "rise": 20.0, "life": 0.85},
+    "graze": {"color": Color("#9aa3ad"), "size": 8, "rise": 8.0, "life": 0.45},
     "dot": {"color": Color("#d9e6a8"), "size": 8, "rise": 8.0, "life": 0.45},
     "player": {"color": Color("#ff5a5a"), "size": 12, "rise": 12.0, "life": 0.6},
+    "player_graze": {"color": Color("#c98f8f"), "size": 9, "rise": 9.0, "life": 0.5},
+    "player_crit": {"color": Color("#ff3b3b"), "size": 16, "rise": 16.0, "life": 0.8},
     "heal": {"color": Color("#7cf08a"), "size": 11, "rise": 12.0, "life": 0.6},
 }
 ## [amplitude px, duration s]. Translation only, never rotation.
 const SHAKE_LIGHT := [0.6, 0.06]
-const SHAKE_CRIT := [1.0, 0.08]
+const SHAKE_CRIT := [1.2, 0.09]
+const SHAKE_KILL := [1.8, 0.12]
 const SHAKE_MEDIUM := [2.0, 0.15]
 const SHAKE_HEAVY := [4.0, 0.25]
 const FLASH_SECONDS := 0.08
 const MERGE_WINDOW := 0.1
-const BURST_LIFE := 0.3
+const BURST_LIFE := 0.45
 const MAX_NUMBERS := 40
+## Juice (gameplay rework PR 3).
+const SQUASH_SECONDS := 0.14
+const SQUASH_AMOUNT := Vector2(0.3, -0.24)
+const MUZZLE_SECONDS := 0.06
+const KICK_SECONDS := 0.09
+const SPARK_LIFE := 0.18
+const SHELL_LIFE := 0.5
+const MAX_PARTICLES := 160
 ## Reduced-flash limits (Wave 3C).
 const REDUCED_FLASH_SECONDS := 0.05
 const REDUCED_FLASH_STRENGTH := 0.3
 const REDUCED_HITSTOP_MAX := 0.03
 const REDUCED_SHAKE_CAP := 0.25
 ## Hit-stop defaults; Combat passes `feel.hitstop` from prototype_rules.json.
-const HITSTOP_DEFAULTS := {"hit": 0.04, "crit": 0.07, "kill": 0.09, "phase": 0.09,
+## PR 3: ordinary hits do not stop time (shots land five times a second);
+## crits and kills give the 40-60 ms punctuation.
+const HITSTOP_DEFAULTS := {"hit": 0.0, "crit": 0.05, "kill": 0.06, "phase": 0.09,
     "player_hit": 0.05, "room_clear": 0.12, "window": 0.5, "window_budget": 0.12}
 
 ## Seconds of simulation freeze left. Game skips gameplay while it is > 0.
@@ -66,6 +91,15 @@ var flashes: Dictionary = {}
 var numbers: Array[Dictionary] = []
 ## {pos, color, age, life, particles: [{dir: Vector2, speed: float, size: float}]}
 var bursts: Array[Dictionary] = []
+## key -> {left: float, length: float}
+var squashes: Dictionary = {}
+## Sparks and shells: {kind ("spark"/"shell"), pos, vel, age, life, size, color, drag}
+var particles: Array[Dictionary] = []
+## {pos, dir, age, life}
+var muzzles: Array[Dictionary] = []
+## Recoil kick: direction x px, decaying linearly over KICK_SECONDS.
+var kick_vector := Vector2.ZERO
+var kick_left := 0.0
 ## [time, seconds] of granted hit-stop inside the budget window.
 var _stops: Array = []
 
@@ -80,6 +114,9 @@ func clear() -> void:
     flashes.clear()
     numbers.clear()
     bursts.clear()
+    squashes.clear()
+    particles.clear()
+    muzzles.clear()
 
 
 ## Advances every timer. While `frozen` (hit-stop) only the hit-stop timer, the
@@ -88,8 +125,25 @@ func update(delta: float, frozen: bool = false) -> void:
     time += delta
     hitstop = maxf(0.0, hitstop - delta)
     shake_left = maxf(0.0, shake_left - delta)
+    kick_left = maxf(0.0, kick_left - delta)
     if frozen:
         return
+    for key in squashes.keys():
+        squashes[key]["left"] = float(squashes[key]["left"]) - delta
+        if float(squashes[key]["left"]) <= 0.0:
+            squashes.erase(key)
+    for i in range(particles.size() - 1, -1, -1):
+        var particle: Dictionary = particles[i]
+        particle["age"] = float(particle["age"]) + delta
+        if float(particle["age"]) >= float(particle["life"]):
+            particles.remove_at(i)
+            continue
+        particle["pos"] = Vector2(particle["pos"]) + Vector2(particle["vel"]) * delta
+        particle["vel"] = Vector2(particle["vel"]) * maxf(0.0, 1.0 - float(particle["drag"]) * delta)
+    for i in range(muzzles.size() - 1, -1, -1):
+        muzzles[i]["age"] = float(muzzles[i]["age"]) + delta
+        if float(muzzles[i]["age"]) >= float(muzzles[i]["life"]):
+            muzzles.remove_at(i)
     for key in flashes.keys():
         flashes[key]["left"] = float(flashes[key]["left"]) - delta
         if float(flashes[key]["left"]) <= 0.0:
@@ -169,16 +223,40 @@ func shake(cue: Array, duration_override: float = -1.0) -> void:
 func current_shake() -> float:
     if shake_left <= 0.0:
         return 0.0
-    var scale: float = minf(shake_scale, REDUCED_SHAKE_CAP) if reduced_flash else shake_scale
-    return shake_amplitude * (shake_left / shake_length) * scale
+    return shake_amplitude * (shake_left / shake_length) * shake_multiplier()
 
 
-## World-space renderer offset for this frame.
+## The shake-setting multiplier (capped with reduced_flash).
+func shake_multiplier() -> float:
+    return minf(shake_scale, REDUCED_SHAKE_CAP) if reduced_flash else shake_scale
+
+
+## World-space renderer offset for this frame: the shake plus the recoil kick
+## (the camera moves along the aim, so the world shifts the other way).
 func shake_offset() -> Vector2:
+    var offset: Vector2 = -current_kick()
     var amount: float = current_shake()
     if amount <= 0.0:
+        return offset
+    return offset + Vector2(sin(time * 71.0), cos(time * 59.0)) * amount
+
+
+# --- Recoil kick (PR 3) ------------------------------------------------------------
+
+## Nudges the camera `px` along `direction` (recoil); decays over KICK_SECONDS.
+## A new kick replaces the old one. Scaled by the screen-shake setting.
+func kick(direction: Vector2, px: float) -> void:
+    if direction.length_squared() < 0.0001 or px <= 0.0:
+        return
+    kick_vector = direction.normalized() * px
+    kick_left = KICK_SECONDS
+
+
+## Current kick offset in world px (already scaled by the setting).
+func current_kick() -> Vector2:
+    if kick_left <= 0.0:
         return Vector2.ZERO
-    return Vector2(sin(time * 71.0), cos(time * 59.0)) * amount
+    return kick_vector * (kick_left / KICK_SECONDS) * shake_multiplier()
 
 
 # --- Flash -----------------------------------------------------------------------
@@ -243,17 +321,69 @@ static func number_pose(entry: Dictionary) -> Dictionary:
 
 # --- Death bursts --------------------------------------------------------------------
 
-## 6-10 square particles flying out of `pos` in `color` for 0.3 s. `salt`
-## (e.g. a hash of the instance id) varies the pattern without any RNG state.
-func burst(pos: Vector2, color: Color, count: int = 8, salt: int = 0) -> Dictionary:
-    var particles: Array = []
-    var total: int = clampi(count, 6, 10)
+## A death burst: `count` (6-18) square particles flying out of `pos` in
+## `color` for BURST_LIFE s, plus a white pop ring. `salt` (e.g. a hash of
+## the instance id) varies the pattern without any RNG state.
+func burst(pos: Vector2, color: Color, count: int = 14, salt: int = 0) -> Dictionary:
+    var list: Array = []
+    var total: int = clampi(count, 6, 18)
     for i in range(total):
         var jitter: float = float(posmod(salt * 31 + i * 17, 13)) / 13.0
         var angle: float = TAU * (float(i) + jitter * 0.6) / float(total)
-        particles.append({"dir": Vector2.RIGHT.rotated(angle), "speed": 40.0 + 30.0 * jitter,
+        list.append({"dir": Vector2.RIGHT.rotated(angle), "speed": 55.0 + 95.0 * jitter,
             "size": 2.0 + float(posmod(salt + i, 3))})
     var entry := {"pos": pos, "color": color, "age": 0.0, "life": BURST_LIFE,
-        "particles": particles}
+        "particles": list, "ring": true}
     bursts.append(entry)
     return entry
+
+
+# --- Squash, sparks, shells, muzzle flashes (PR 3) --------------------------------------
+
+## Starts `key`'s hit squash (wider and flatter, easing back over SQUASH_SECONDS).
+func squash(key: String, length: float = SQUASH_SECONDS) -> void:
+    squashes[key] = {"left": length, "length": maxf(0.001, length)}
+
+
+## Scale to draw `key`'s sprite with (Vector2.ONE when not squashed). Halved
+## with reduced_flash.
+func squash_scale(key: String) -> Vector2:
+    if not squashes.has(key):
+        return Vector2.ONE
+    var t: float = clampf(float(squashes[key]["left"]) / float(squashes[key]["length"]), 0.0, 1.0)
+    var amount: Vector2 = SQUASH_AMOUNT * t * t * (0.5 if reduced_flash else 1.0)
+    return Vector2.ONE + amount
+
+
+## `count` short spark streaks bouncing back from a hit at `pos` (the shot
+## travelled along `direction`), spread over +-55 degrees around -direction.
+func sparks(pos: Vector2, direction: Vector2, color: Color, count: int = 4, salt: int = 0) -> void:
+    var back: Vector2 = -direction.normalized() if direction.length_squared() > 0.0001 else Vector2.UP
+    for i in range(clampi(count, 1, 8)):
+        var jitter: float = float(posmod(salt * 13 + i * 29, 17)) / 17.0
+        var angle: float = deg_to_rad(-55.0 + 110.0 * (float(i) + jitter) / float(maxi(1, count)))
+        _add_particle({"kind": "spark", "pos": pos, "vel": back.rotated(angle) * (90.0 + 80.0 * jitter),
+            "age": 0.0, "life": SPARK_LIFE * (0.7 + 0.6 * jitter), "size": 1.0, "color": color,
+            "drag": 6.0})
+
+
+## A spent casing flipped out to the right of the aim (screen-handed), slowing down.
+func shell(pos: Vector2, aim: Vector2, salt: int = 0) -> void:
+    var side: Vector2 = aim.normalized().orthogonal() if aim.length_squared() > 0.0001 else Vector2.DOWN
+    var jitter: float = float(posmod(salt * 7, 11)) / 11.0
+    _add_particle({"kind": "shell", "pos": pos, "vel": (side * (55.0 + 30.0 * jitter)
+        - aim.normalized() * 20.0), "age": 0.0, "life": SHELL_LIFE, "size": 1.5,
+        "color": Color("#d9a441"), "drag": 5.0})
+
+
+## A muzzle flash at `pos` pointing along `aim`.
+func muzzle(pos: Vector2, aim: Vector2) -> void:
+    muzzles.append({"pos": pos, "dir": aim.normalized(), "age": 0.0, "life": MUZZLE_SECONDS})
+    if muzzles.size() > 8:
+        muzzles.remove_at(0)
+
+
+func _add_particle(entry: Dictionary) -> void:
+    particles.append(entry)
+    if particles.size() > MAX_PARTICLES:
+        particles.remove_at(0)

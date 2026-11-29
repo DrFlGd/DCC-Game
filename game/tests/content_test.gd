@@ -152,25 +152,45 @@ func test_broken_records(db: Dictionary) -> void:
 func test_attack_profiles(db: Dictionary) -> void:
     var scores: Dictionary = RPG.player_base_scores()
     var pistol: Dictionary = ContentDB.attack_profile(ContentDB.weapon("wpn_nail_pistol", db), scores, 1)
-    check(pistol["die"] == 6 and is_equal_approx(float(pistol["cooldown"]), 0.28), "pistol matches prototype shot")
-    check(is_equal_approx(float(pistol["projectile_speed"]), 215.0) and is_equal_approx(float(pistol["ttl"]), 2.0),
-        "pistol speed/lifetime match prototype")
+    # Gameplay rework PR 3 tempo: 0.20 s, 380 px/s over 600 px.
+    check(pistol["die"] == 6 and is_equal_approx(float(pistol["cooldown"]), 0.2), "pistol: d6 every 0.20 s")
+    check(is_equal_approx(float(pistol["projectile_speed"]), 380.0)
+        and is_equal_approx(float(pistol["ttl"]), 600.0 / 380.0), "pistol speed/lifetime: 380 px/s over 600 px")
+    check(int(pistol["crit_range"]) == 3, "DEX 14 (+2) crits on 18-20: crit_range 3 (%d)" % int(pistol["crit_range"]))
+    var keen: Dictionary = ContentDB.attack_profile(ContentDB.weapon("wpn_nail_pistol", db), scores, 1,
+        [{"operation": "add", "stat": "crit_range", "magnitude": 1.0}])
+    check(int(keen["crit_range"]) == 4, "the crit_range stat widens the range (items)")
+    var dull: Dictionary = scores.duplicate()
+    dull["DEX"] = 8
+    check(int(ContentDB.attack_profile(ContentDB.weapon("wpn_nail_pistol", db), dull, 1)["crit_range"]) == 1,
+        "a negative DEX modifier never narrows below a natural 20")
+    var sharp: Dictionary = ContentDB.attack_profile(ContentDB.weapon("wpn_nail_pistol", db), scores, 1,
+        [{"operation": "set", "stat": "crit_threshold", "magnitude": 16.0}])
+    check(int(sharp["crit_range"]) == 5, "a lowered crit_threshold still widens the range (16-20)")
     check(pistol["attack_bonus"] == RPG.attack_bonus(scores, "DEX", 1)
         and pistol["damage_bonus"] == RPG.modifier(14), "ranged profile uses rpg_rules")
     var crowbar: Dictionary = ContentDB.attack_profile(ContentDB.weapon("wpn_crowbar", db), scores, 1)
-    check(is_equal_approx(float(crowbar["reach"]), 32.0) and is_equal_approx(float(crowbar["cooldown"]), 0.5),
-        "crowbar matches prototype swing")
+    check(is_equal_approx(float(crowbar["reach"]), 32.0) and is_equal_approx(float(crowbar["cooldown"]), 0.4),
+        "crowbar: 32 px every 0.40 s")
     check(absf(float(crowbar["dot_threshold"]) - 0.45) < 0.01, "127 degree arc ~ 0.45 dot threshold")
     var maul: Dictionary = ContentDB.weapon("wpn_demolition_maul", db)
     var buffed: Dictionary = ContentDB.attack_profile(maul, scores, 1,
         [ContentDB.effect("fx_brawler_dmg_2", db), ContentDB.effect("fx_melee_cooldown_x090", db),
          ContentDB.effect("fx_damage_bonus_plus_1", db)])
     check(buffed["damage_bonus"] == RPG.modifier(14) + 1 + 2 + 1, "maul damage = STR mod + weapon + modifiers")
-    check(is_equal_approx(float(buffed["cooldown"]), 0.85 * 0.9), "melee cooldown multiplier applies")
+    check(is_equal_approx(float(buffed["cooldown"]), 0.7 * 0.9), "melee cooldown multiplier applies")
     check(ContentDB.arc_dot_threshold(360.0) < -1.0, "spin weapons hit every direction")
     for entry in db["weapons"]:
         check(float(entry["cooldown"]) >= 0.15 and float(entry["cooldown"]) <= 1.2,
             "%s cooldown near prototype band" % entry["id"])
+        # PR 3 tempo guardrails: player projectiles fly 350-420 px/s, and
+        # every gun but the close-range ones covers the 544 px room (>= 560 px).
+        if entry["slot"] == "ranged" and String(entry["attack_pattern"]) != "beam":
+            check(float(entry["projectile_speed"]) >= 350.0 and float(entry["projectile_speed"]) <= 420.0,
+                "%s projectile speed %s within 350-420 px/s" % [entry["id"], entry["projectile_speed"]])
+            if not Array(entry.get("tags", [])).has("close_range"):
+                check(float(entry["range"]) >= 560.0, "%s range %s covers the room (>= 560 px)"
+                    % [entry["id"], entry["range"]])
         if entry["slot"] == "melee":
             check(float(entry["reach"]) >= 24.0 and float(entry["reach"]) <= 48.0,
                 "%s reach near 32px baseline" % entry["id"])

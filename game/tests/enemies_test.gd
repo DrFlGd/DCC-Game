@@ -22,8 +22,11 @@ func _initialize() -> void:
     _test_phases()
     _test_geometry()
     _test_state_machine()
+    _test_tempo_data()
+    _test_separation()
+    _test_flanking_and_strafing()
     if failures == 0:
-        print("PASS: enemy schema v2, roster, budgets, composition, spawns, scaling, phases, AI timing")
+        print("PASS: enemy schema v2, roster, budgets, composition, spawns, scaling, phases, AI timing, tempo, separation, flanking")
     quit(1 if failures > 0 else 0)
 
 
@@ -56,9 +59,10 @@ func _test_shipped_catalogue() -> void:
         elif not bool(data.get("summon_only", false)):
             normals += 1
             normal_roles[data["role"]] = true
+        var minimum: float = float(Enemies.band_rules(catalogue, int(data["band"]))["min_wind_up"])
         for attack in data["attacks"]:
-            check(float(attack["wind_up"]) >= 0.35 or int(data["band"]) > 1,
-                "%s.%s band I wind-up >= 0.35 s" % [enemy_id, attack["id"]])
+            check(float(attack["wind_up"]) >= minimum - 0.0001,
+                "%s.%s wind-up >= the band minimum %.2f s" % [enemy_id, attack["id"], minimum])
         var sheet: Dictionary = Enemies.sheet_info(catalogue, String(data["sprite"]))
         var texture: Texture2D = load(String(sheet["path"])) as Texture2D
         check(texture != null, "%s sprite sheet loads" % enemy_id)
@@ -289,7 +293,7 @@ func _test_scaling_and_elites() -> void:
     check(int(scavenger["attack_bonus_add"]) == 2 and int(scavenger["damage_bonus_add"]) == 2,
         "veteran attack and damage bonus")
     var bite: Dictionary = Enemies.attack_by_id(catalogue["enemies"]["rat_scavenger"], "bite")
-    check(is_equal_approx(Enemies.wind_up_of(scavenger, bite), 0.2835), "veteran wind-up x0.9^2")
+    check(is_equal_approx(Enemies.wind_up_of(scavenger, bite), 0.26 * 0.81), "veteran wind-up x0.9^2")
     var golem: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2.ZERO, 3, "bulwark")
     check(int(golem["max_hp"]) == 105, "bulwark elite HP 40 x1.75 x1.5")
     check(int(golem["xp"]) == 375 and int(golem["threat"]) == 12, "elite XP x2.5 and threat x2")
@@ -397,8 +401,8 @@ func _test_state_machine() -> void:
                 first_strike = elapsed
                 check(bool(action["hit"]), "bite connects with a crawler that stays in reach")
     check(wind_up_start >= 0.6 - 0.001, "no wind-up during dormancy (started %.3f)" % wind_up_start)
-    check(first_strike > 0.0 and first_strike - wind_up_start >= 0.35 - 0.02,
-        "strike resolves only after the 0.35 s wind-up (%.3f -> %.3f)" % [wind_up_start, first_strike])
+    check(first_strike > 0.0 and first_strike - wind_up_start >= 0.26 - 0.02,
+        "strike resolves only after the 0.26 s wind-up (%.3f -> %.3f)" % [wind_up_start, first_strike])
     # Ranged enemies check line of sight before winding up.
     var spitter: Dictionary = Enemies.make_instance(catalogue, "spitting_rat", Vector2(40, 200), 1, "", "t_1")
     var wall: Dictionary = {Vector2i(5, 12): true, Vector2i(5, 11): true, Vector2i(5, 13): true}
@@ -430,3 +434,154 @@ func _test_state_machine() -> void:
     var buddy: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2(190, 210), 3, "", "t_4")
     check(Enemies.choose_attack(acolyte, defs["bell_acolyte"], _world(Vector2(330, 200), [acolyte, buddy]))["id"]
         == "ward_peal", "support wards a nearby ally")
+
+
+## Gameplay rework PR 3: the tempo lives in data and stays inside the ranges
+## the rework plan asks for, and every attack keeps a visible telegraph.
+func _test_tempo_data() -> void:
+    var ai: Dictionary = catalogue.get("ai", {})
+    var defs: Dictionary = catalogue["enemies"]
+    check(is_equal_approx(float(ai.get("crawler_speed", 0)), 160.0), "ai.crawler_speed is the 160 px/s crawler")
+    var expected := {"chaser": [75.0, 110.0], "ranged": [50.0, 70.0], "tank": [45.0, 55.0]}
+    for role in expected:
+        var bounds: Array = ai.get("role_speeds", {}).get(role, [])
+        check(bounds.size() == 2 and float(bounds[0]) >= float(expected[role][0]) - 0.01
+            and float(bounds[1]) <= float(expected[role][1]) + 0.01,
+            "role_speeds.%s within %s: %s" % [role, expected[role], bounds])
+    for enemy_id in defs:
+        var data: Dictionary = defs[enemy_id]
+        var speed: float = float(data["speed"])
+        var role: String = String(data["role"])
+        if expected.has(role) and not bool(data.get("summon_only", false)):
+            check(speed >= float(expected[role][0]) and speed <= float(expected[role][1]),
+                "%s (%s) moves %.0f px/s, within %s" % [enemy_id, role, speed, expected[role]])
+        for attack in data["attacks"]:
+            check(float(attack["wind_up"]) > 0.0 and String(attack.get("telegraph", "")) != "",
+                "%s.%s is telegraphed" % [enemy_id, attack["id"]])
+            if String(attack["type"]) == "ranged":
+                var shot: float = float(attack["projectile_speed"])
+                check(shot >= 150.0 and shot <= 220.0 and shot < 350.0,
+                    "%s.%s shots fly %.0f px/s (150-220, slower than the crawler's)" % [enemy_id,
+                        attack["id"], shot])
+            if String(attack["type"]) == "dash" and role == "charger":
+                check(float(attack["dash_speed"]) >= 280.0, "%s charges fast (%s px/s)" % [enemy_id,
+                    attack["dash_speed"]])
+    # The rat scavenger crosses the 544 px room in under 7 s, the crawler in 3.4 s.
+    check(544.0 / float(defs["rat_scavenger"]["speed"]) < 7.0, "a chaser crosses the room in < 7 s")
+    # A role speed outside its range is rejected by the validator.
+    var broken: Dictionary = catalogue.duplicate(true)
+    broken["enemies"]["rat_scavenger"]["speed"] = 43
+    check(has_problem(Enemies.validate_catalogue(broken), "rat_scavenger: speed 43 outside the chaser range"),
+        "slow chasers are rejected")
+    broken = catalogue.duplicate(true)
+    broken["enemies"]["shellback_charger"]["attacks"][0]["dash_speed"] = 200
+    check(has_problem(Enemies.validate_catalogue(broken), "a charger's dash_speed must be within"),
+        "slow charges are rejected")
+
+
+func _ai_world(player_pos: Vector2, allies: Array) -> Dictionary:
+    var world: Dictionary = _world(player_pos, allies)
+    world["ai"] = catalogue["ai"]
+    return world
+
+
+## Stacked enemies drift apart; separation is deterministic and respects walls.
+func _test_separation() -> void:
+    var defs: Dictionary = catalogue["enemies"]
+    var make := func(id: String, pos: Vector2) -> Dictionary:
+        var foe: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", pos, 1, "", id)
+        foe["attack_cooldown"] = 99.0
+        return foe
+    var a: Dictionary = make.call("sep_a", Vector2(200, 150))
+    var b: Dictionary = make.call("sep_b", Vector2(200, 150))
+    var c: Dictionary = make.call("sep_c", Vector2(202, 151))
+    var allies: Array = [a, b, c]
+    var far := Vector2(500, 150)
+    for _i in range(60):
+        for foe in allies:
+            Enemies.step(foe, defs["rat_scavenger"], 1.0 / 60.0, _ai_world(far, allies))
+    var minimum := INF
+    for i in range(allies.size()):
+        for j in range(i + 1, allies.size()):
+            minimum = minf(minimum, Vector2(allies[i]["pos"]).distance_to(allies[j]["pos"]))
+    var reach: float = float(a["radius"]) * 2.0
+    check(minimum >= reach - 0.5, "stacked chasers separate to about their radii (closest %.1f px, want %.1f)"
+        % [minimum, reach])
+    # The same start replays to the same positions (no RNG).
+    var a2: Dictionary = make.call("sep_a", Vector2(200, 150))
+    var b2: Dictionary = make.call("sep_b", Vector2(200, 150))
+    var c2: Dictionary = make.call("sep_c", Vector2(202, 151))
+    var again: Array = [a2, b2, c2]
+    for _i in range(60):
+        for foe in again:
+            Enemies.step(foe, defs["rat_scavenger"], 1.0 / 60.0, _ai_world(far, again))
+    check(a2["pos"] == a["pos"] and b2["pos"] == b["pos"] and c2["pos"] == c["pos"],
+        "separation is deterministic")
+    # Without the ai block (pure tests, old behaviour) nothing pushes.
+    var d: Dictionary = make.call("sep_d", Vector2(300, 150))
+    var e: Dictionary = make.call("sep_e", Vector2(300, 150))
+    Enemies.separate(d, [d, e], 0.1, {}, {})
+    check(d["pos"] == Vector2(300, 150), "no ai block, no separation")
+    # Walls still stop the push.
+    var f: Dictionary = make.call("sep_f", Vector2(7.5, 150))
+    var g: Dictionary = make.call("sep_g", Vector2(10, 150))
+    for _i in range(30):
+        Enemies.separate(f, [f, g], 1.0 / 60.0, {}, catalogue["ai"])
+    check(float(f["pos"].x) >= float(f["radius"]) - 0.01, "separation never pushes through the wall")
+
+
+## Chasers spread around the crawler instead of conga-lining, and ranged
+## enemies strafe inside their preferred band.
+func _test_flanking_and_strafing() -> void:
+    var defs: Dictionary = catalogue["enemies"]
+    var player := Vector2(400, 144)
+    var pack: Array = []
+    for i in range(3):
+        var foe: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger",
+            Vector2(120, 144 + float(i) * 2.0), 1, "", "pack_%d" % i)
+        foe["attack_cooldown"] = 99.0
+        pack.append(foe)
+    var spread: float = deg_to_rad(float(catalogue["ai"]["flank"]["spread_degrees"]))
+    var angles: Array = []
+    for foe in pack:
+        angles.append(snappedf(Enemies.flank_angle(foe, pack, spread), 0.001))
+    check(angles[0] == 0.0 and absf(float(angles[1])) > 0.5 and absf(float(angles[2])) > 0.5
+        and signf(float(angles[1])) != signf(float(angles[2])),
+        "the pack takes slots 0, +1 and -1 around the crawler: %s" % [angles])
+    for _i in range(150):
+        for foe in pack:
+            Enemies.step(foe, defs["rat_scavenger"], 1.0 / 60.0, _ai_world(player, pack))
+    var bearings: Array = []
+    for foe in pack:
+        bearings.append((Vector2(foe["pos"]) - player).angle())
+    var widest := 0.0
+    for i in range(bearings.size()):
+        for j in range(i + 1, bearings.size()):
+            widest = maxf(widest, absf(angle_difference(float(bearings[i]), float(bearings[j]))))
+    check(widest > deg_to_rad(35.0), "the pack approaches from different sides (widest gap %.0f deg)"
+        % rad_to_deg(widest))
+    for foe in pack:
+        check(Vector2(foe["pos"]).distance_to(player) < 140.0, "flankers still close in (%s)" % foe["pos"])
+    # Without the ai block the old straight chase is unchanged.
+    var lone: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2(120, 144), 1, "", "lone")
+    lone["attack_cooldown"] = 99.0
+    check(Enemies.flank_target(lone, player, [lone], {}, {}) == player,
+        "no ai block: chasers head straight for the crawler")
+    var near: Vector2 = Vector2(pack[1]["pos"]) + Vector2(30, 0)
+    check(Enemies.flank_target(pack[1], near, pack, {}, catalogue["ai"]) == near,
+        "inside the commit distance a flanker goes straight in")
+    # Strafing: a spitting rat in its band slides sideways and keeps its distance.
+    var spitter: Dictionary = Enemies.make_instance(catalogue, "spitting_rat", Vector2(260, 144), 1, "", "strafer")
+    spitter["attack_cooldown"] = 99.0
+    var target := Vector2(260 + 150, 144)
+    var start: Vector2 = spitter["pos"]
+    var sides: Dictionary = {}
+    for _i in range(180):
+        Enemies.step(spitter, defs["spitting_rat"], 1.0 / 60.0, _ai_world(target, [spitter]))
+        sides[signf(float(spitter["pos"].y) - start.y)] = true
+    var distance: float = Vector2(spitter["pos"]).distance_to(target)
+    check(absf(float(spitter["pos"].y) - start.y) > 4.0 or sides.size() >= 2,
+        "the spitter strafes sideways (%s)" % spitter["pos"])
+    check(sides.has(1.0) and sides.has(-1.0), "the strafe switches sides over 3 s")
+    check(distance >= 130.0 and distance <= 200.0, "and keeps mid distance (%.0f px)" % distance)
+

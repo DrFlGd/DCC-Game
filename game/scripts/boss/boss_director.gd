@@ -6,6 +6,7 @@ extends Node
 ##   `intro_seconds` (1.5 s) name card with the boss's title, epithet and
 ##   sponsor gag. Game sits in State.BOSS_INTRO meanwhile, so the clock, the
 ##   boss and the crawler are frozen; Game calls update_intro() each frame.
+##   PR 8: the first walk-in also heals `touch_up_ratio` of the missing HP.
 ## - Phase transitions (Events.boss_phase_changed from BossRuntime): a
 ##   screen flash (faint with reduced_flash), a heavy shake, a phase banner
 ##   and the script's announcer line; the show scores a no-hit phase
@@ -92,7 +93,7 @@ func card_for(foe: Dictionary) -> Dictionary:
 
 # --- Intro -------------------------------------------------------------------------
 
-func _on_room_entered(_room_id: int, kind: String, _entry: Dictionary, _first: bool) -> void:
+func _on_room_entered(_room_id: int, kind: String, _entry: Dictionary, first: bool) -> void:
     intro = {}
     down_moment = false
     fighting = false
@@ -104,7 +105,20 @@ func _on_room_entered(_room_id: int, kind: String, _entry: Dictionary, _first: b
     fight_time = 0.0
     _clean_phases = 0
     fighting = true
+    if first:
+        touch_up()
     start_intro(boss)
+
+
+## PR 8: the first walk into a boss room heals `touch_up_ratio` of the missing
+## HP ("the sponsors want a fair fight"), so a fight starts from a known floor
+## of HP instead of whatever the last room left. Returns the HP healed.
+func touch_up() -> int:
+    var ratio: float = clampf(float(defaults().get("touch_up_ratio", 0.0)), 0.0, 1.0)
+    var healed: int = RunState.heal_player(int(ceil(float(RunState.max_hp - RunState.hp) * ratio)))
+    if healed > 0:
+        Events.say("Pre-show touch-up: the sponsors want a fair fight. +%d HP" % healed, "progression")
+    return healed
 
 
 ## Opens the intro card for `foe` (Game freezes in BOSS_INTRO while it shows).

@@ -8,6 +8,7 @@
         "stun_vulnerable_mult": 1.25,
         "close_call_px": 22,
         "intro_seconds": 1.5,
+        "touch_up_ratio": 0.6,
         "min_gap_px": 24,
         "bullet_ttl": 3.2,
         "speed_phase_seconds": 18,

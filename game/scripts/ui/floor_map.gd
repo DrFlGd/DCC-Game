@@ -69,9 +69,13 @@ func close() -> void:
 ##   cleared}], edges: [{a, b, label}], current_id, clock, bounds: Rect2i}.
 ## Edge `label` is the door preview of the far room through a door of the
 ## current room (PR 5: CollapsePolicy.door_label, "+8s" / "II" / "1/2";
-## "sealed" for the exit before the boss dies; "" for other edges).
+## "sealed" for the exit before the boss dies; "" for other edges). In the
+## per-room clock mode the label leads with the move's cost ("-10s +5s",
+## visited rooms at the revisit rate; `free_moves` (grace) drops the cost),
+## and the model carries `per_room` for the header.
 static func build_model(floor: Dictionary, visited: Dictionary, current_id: int, clock: float,
-        policy, room_states: Dictionary = {}, boss_defeated: bool = false) -> Dictionary:
+        policy, room_states: Dictionary = {}, boss_defeated: bool = false,
+        free_moves: bool = false) -> Dictionary:
     var rooms: Array = floor.get("rooms", [])
     var known: Dictionary = {}
     for room in rooms:
@@ -117,10 +121,13 @@ static func build_model(floor: Dictionary, visited: Dictionary, current_id: int,
                 elif policy != null:
                     var far_state: Dictionary = room_states.get(far, {})
                     label = policy.door_label(kind, not far_state.is_empty()
-                        and not Waves.hostiles_remaining(far_state) and Waves.pending(far_state) == 0)
+                        and not Waves.hostiles_remaining(far_state) and Waves.pending(far_state) == 0,
+                        visited.has(far), free_moves)
             edges.append({"a": a, "b": b, "label": label})
+    var per_room: bool = policy != null and policy.per_room()
     return {"rooms": entries, "edges": edges, "current_id": current_id, "clock": clock,
-        "bounds": bounds}
+        "bounds": bounds, "per_room": per_room,
+        "move_cost": policy.move_cost("normal") if per_room else 0.0}
 
 
 ## Size of one grid step for a map of `span` grid cells in `area` px: as large
@@ -139,8 +146,11 @@ func _draw_map() -> void:
     var font: Font = ThemeDB.fallback_font
     var close_hint: String = "%s / B: close" % InputBindings.hint("map") if InputBindings.is_gamepad() \
         else "%s / Esc: close" % InputBindings.hint("map")
+    var clock_text: String = Collapse.format(float(model["clock"]))
+    if bool(model.get("per_room", false)):
+        clock_text += " (-%ds per door)" % roundi(float(model.get("move_cost", 0.0)))
     canvas.draw_string(font, Vector2(12, 8 + Accessibility.px(10)), "FLOOR MAP  |  CLOCK %s  |  %s"
-        % [Collapse.format(float(model["clock"])), close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
+        % [clock_text, close_hint], HORIZONTAL_ALIGNMENT_LEFT, -1.0, Accessibility.px(10),
         Color("#f2da99"))
     var bounds: Rect2i = model["bounds"]
     var span := Vector2(maxi(1, bounds.size.x), maxi(1, bounds.size.y))
@@ -160,7 +170,7 @@ func _draw_map() -> void:
         canvas.draw_line(a, b, Color("#56657a"), 1.0)
         if String(edge["label"]) != "":
             var label_size: int = Accessibility.px(8)
-            var label_at: Vector2 = (a + b) * 0.5 + Vector2(-6, -2)
+            var label_at: Vector2 = (a + b) * 0.5 + Vector2(-6 - 2 * maxi(0, String(edge["label"]).length() - 4), -2)
             canvas.draw_string_outline(font, label_at, String(edge["label"]),
                 HORIZONTAL_ALIGNMENT_LEFT, -1.0, label_size, 3, Color(0, 0, 0, 0.85))
             canvas.draw_string(font, label_at, String(edge["label"]),

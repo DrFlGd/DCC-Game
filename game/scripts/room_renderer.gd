@@ -323,14 +323,15 @@ func advance_art(step: float) -> void:
 ## Gameplay rework PR 5: the door preview for neighbour `next_id` of `kind`
 ## (CollapsePolicy.door_label: "+8s" for a fight still ahead, "II" paused,
 ## "1/2" slowed, "" none). A room counts as cleared once visited with no
-## hostiles left.
+## hostiles left. Per-room clock mode: the move's cost too ("-10s +5s"; a
+## visited room at the revisit rate, every door free during grace).
 static func door_preview(policy, kind: String, next_id: int) -> String:
     if policy == null:
         return ""
     var state: Dictionary = RunState.room_states.get(next_id, {})
     var cleared: bool = not state.is_empty() and not Waves.hostiles_remaining(state) \
         and Waves.pending(state) == 0
-    return policy.door_label(kind, cleared)
+    return policy.door_label(kind, cleared, RunState.visited.has(next_id), RunState.grace_active())
 
 
 func _draw() -> void:
@@ -813,7 +814,12 @@ func _draw_door_labels(links: Dictionary) -> void:
             continue
         var label_pos: Vector2 = {"N": Vector2(MID.x - 16, 30), "S": Vector2(MID.x - 16, ROOM.end.y - 19),
             "W": Vector2(16, MID.y + 6), "E": Vector2(ROOM.end.x - 40, MID.y + 6)}[direction]
-        _text_outlined(label, label_pos, 11, Color("#9be7a1") if label.begins_with("+") else Color("#9fd3ff"))
+        # Per-room clock mode: a "-10s" cost (coral) leads the label.
+        var tint: Color = Color("#9be7a1") if label.begins_with("+") else (
+            Color("#ff9d8f") if label.begins_with("-") else Color("#9fd3ff"))
+        if label.length() > 5 and direction == "E":
+            label_pos.x -= 6.0 * float(label.length() - 5)
+        _text_outlined(label, label_pos, 11, tint)
 
 
 ## Room-kind label centred two tiles below the north wall (top pass).

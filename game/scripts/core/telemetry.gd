@@ -6,6 +6,8 @@ extends Node
 ## Never references the Events/RunState identifiers, so tests may preload it.
 ## The Announcer creates it, calls attach(Events) and, on run_ended, calls
 ## build_report() + write_report(). Reports are for tuning (GAME_DESIGN.md §10).
+## Each report names the run's floor clock mode (`clock_mode`, top level and in
+## the summary), so playtest data says which mode was played.
 const DEFAULT_DIR := "user://telemetry"
 const MAX_FILES := 50
 const SCHEMA_VERSION := 1
@@ -80,6 +82,7 @@ func build_report(summary: Dictionary, clock_ledger: Array, announcer_lines: Arr
     return {
         "schema_version": SCHEMA_VERSION, "written_at_unix": unix,
         "seed": int(summary.get("seed", 0)), "outcome": String(summary.get("outcome", "")),
+        "clock_mode": String(summary.get("clock_mode", "realtime")),
         "summary": summary.duplicate(true), "clock_ledger": clock_ledger.duplicate(true),
         "room_seconds": rounded, "event_counts": event_counts.duplicate(),
         "achievements": unlocks.duplicate(true), "announcer_lines": lines

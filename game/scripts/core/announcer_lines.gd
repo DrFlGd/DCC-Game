@@ -6,7 +6,9 @@ extends RefCounted
 ## File shape:
 ##   {"schema_version": 1, "settings": {...}, "lines": {"<trigger>": [<line>, ...]}}
 ## A line is {"text", "weight", "priority", "cooldown_seconds", "once_per_run",
-## "category"}. `text` may contain `{placeholders}` (see placeholders_for()).
+## "category"}, plus an optional "clock_mode" ("realtime" or "per_room"): such
+## a line is only picked in runs with that floor clock mode (a line about the
+## clock running is wrong when only doors cost time). `text` may contain `{placeholders}` (see placeholders_for()).
 ## Triggers are fixed keys (FIXED_TRIGGERS), `room_entered.<kind>` for every
 ## ROOM_KINDS entry, `kill_streak.<n>` for every settings threshold, and the
 ## optional `enemy_killed.<definition_id>`.
@@ -56,7 +58,10 @@ const TRIGGER_PLACEHOLDERS := {
     "boss_intro": ["enemy", "sponsor"], "boss_pattern_dodged": ["enemy", "pattern"],
     "miniboss_spotted": ["enemy"]
 }
-const LINE_KEYS := ["text", "weight", "priority", "cooldown_seconds", "once_per_run", "category"]
+const LINE_KEYS := ["text", "weight", "priority", "cooldown_seconds", "once_per_run", "category",
+    "clock_mode"]
+## Values of a line's optional `clock_mode` (CollapsePolicy.MODES).
+const CLOCK_MODES := ["realtime", "per_room"]
 const MAX_SEGMENTS := 2
 const MAX_SEGMENT_CHARS := 90
 ## Defaults for every scheduling and detection setting; data may override.
@@ -268,7 +273,15 @@ static func _validate_line(trigger: String, index: int, line, seen_texts: Dictio
         problems.append(where + ": once_per_run must be true or false")
     if not CATEGORIES.has(line.get("category")):
         problems.append("%s: category must be one of %s" % [where, CATEGORIES])
+    if line.has("clock_mode") and not CLOCK_MODES.has(line["clock_mode"]):
+        problems.append("%s: clock_mode must be one of %s" % [where, CLOCK_MODES])
     return problems
+
+
+## True when `line` may play in a run with clock mode `mode` (a line without
+## `clock_mode` plays in every mode).
+static func fits_clock_mode(line: Dictionary, mode: String) -> bool:
+    return not line.has("clock_mode") or String(line["clock_mode"]) == mode
 
 
 static func _check_number(line: Dictionary, key: String, where: String, low: float, high: float,

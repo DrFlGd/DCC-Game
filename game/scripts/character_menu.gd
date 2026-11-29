@@ -595,10 +595,11 @@ func _skill_list(content: VBoxContainer, height: float, with_slots: bool) -> But
 
 func _pause_content(content: VBoxContainer) -> void:
     content.add_child(_text("PAUSED", 17, Color("#f6d48d")))
-    content.add_child(_text("Floor %d/%d  •  Room %d  •  Collapse %s (paused)" % [
+    content.add_child(_text("Floor %d/%d  •  Room %d  •  Collapse %s (%s)" % [
         int(context.get("depth", 1)), int(context.get("target_depth", 6)),
         int(context.get("room_id", 0)),
-        preload("res://scripts/collapse_policy.gd").format(float(context.get("clock", 0.0)))],
+        preload("res://scripts/collapse_policy.gd").format(float(context.get("clock", 0.0))),
+        "per room" if String(context.get("clock_mode", "")) == "per_room" else "paused"],
         10, Color("#d2e0e8")))
     content.add_child(_text("Level %d    XP %d    HP %d/%d    AC %d" % [
         int(context.get("level", 1)), int(context.get("xp", 0)),

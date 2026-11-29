@@ -25,13 +25,29 @@ A 20-minute script for a first playtest of the reworked game. It walks one run f
 
 If you die early, start a **New run** and continue the script from the floor you reached; the timings matter more than the outcome.
 
+## Try both floor clocks
+
+The game has two clock modes (**Settings → Floor clock**; a change applies from the next run):
+
+- **Real time** (the default): the clock drains while you play; menus and safe rooms pause it.
+- **Per room**: time only passes when you move between rooms. Every door costs 10 s (the HUD clock reads `DOOR -10s`, door labels show the cost); fights, looting and reading are free.
+
+Please play **one run in each mode**, on the same seed if you can (5150, then **Retry seed** after switching the setting). For each, note:
+
+- Did you explore side rooms, or head for the boss? Why?
+- Was the clock tense, relaxing, or ignorable? Did you ever run out, and was it your choice?
+- In per-room mode, did you plan routes on the map (M)? Did the door costs make backtracking feel bad?
+- Which mode would you keep, and why?
+
+The run report and the telemetry file record the mode (`clock_mode`), so you do not need to label the runs yourself.
+
 ## After the run (2 minutes)
 
-1. On the summary screen, press **Copy run report**. It puts a short JSON summary on the clipboard: version, seed, outcome, cause, level, build (perks and synergies) and one record per floor (start time, clock left, time spent and earned, grace, peak ratings, rooms explored, damage taken).
+1. On the summary screen, press **Copy run report**. It puts a short JSON summary on the clipboard: version, seed, floor clock mode, outcome, cause, level, build (perks and synergies) and one record per floor (start time, clock left, time spent and earned, time spent on doors, grace, peak ratings, rooms explored, damage taken).
 2. Paste it into your report (a GitHub issue, a chat message or a text file).
 3. Answer three questions in one line each:
    - **Best moment** and **worst moment** (with seed + floor + room).
-   - **Clock:** too generous, about right, or too tight? (Floor by floor if it changed.)
+   - **Clock:** too generous, about right, or too tight? (Floor by floor if it changed; for both modes if you played both.)
    - **Difficulty:** where did you die, and did the death feel fair?
 
 ### How to report a bug

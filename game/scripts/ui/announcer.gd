@@ -466,7 +466,7 @@ func _context(extra: Dictionary) -> Dictionary:
         "depth": RunState.depth, "kills": int(RunState.telemetry.get("kills", 0)),
         "clock": Collapse.format(RunState.clock), "seed": RunState.seed, "level": RunState.level,
         "hp": maxi(0, RunState.hp), "max_hp": RunState.max_hp, "xp": RunState.xp,
-        "room": RunState.current_room_id
+        "room": RunState.current_room_id, "clock_mode": RunState.clock_mode
     }
     context.merge(extra, true)
     return context

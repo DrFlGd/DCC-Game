@@ -2,6 +2,16 @@
 
 All notable player-facing changes. Versions follow [semantic versioning](https://semver.org/); the version lives in `config/version` in [`game/project.godot`](game/project.godot).
 
+## Unreleased
+
+### Floor clock: real time or per room
+
+- New setting **Floor clock** (Settings, from the title screen or the pause menu): **Real time** (the default, unchanged) or **Per room**. Playtest feedback was that the real-time clock forces a sprint to the exit with no exploring; in per-room mode time only passes when you move between rooms.
+- **Per room:** nothing drains while you fight, loot or read. Every door move costs **10 s** (a visited room too; the exit is free). Each floor starts with time for the main route plus an exploration allowance (150 s on floor 1 up to 210 s on floor 6 with the starting values). Clears, secrets, ratings and perks still buy time back (same per-floor cap); running out still starts the 10 s grace, during which doors are free.
+- The HUD clock reads `DOOR -10s`, every move pops a `-10s`, and door labels on the walls and the floor map show each move's cost (`-10s +5s`).
+- The mode is fixed when a run starts; changing it mid-run applies from the next run. The summary screen, **Copy run report** and the telemetry file say which mode was played.
+- The per-room numbers are untuned starting values, to be set by playtesting; every one is in `game/data/prototype_rules.json` under `collapse.clock.per_room` ([COLLAPSE_SYSTEM §14](docs/design/COLLAPSE_SYSTEM.md#14-clock-modes-real-time-and-per-room)).
+
 ## v0.2.0 — the gameplay rework
 
 The eight-PR gameplay rework ([plan](docs/plans/2026-11-29-gameplay-rework-plan.md)) turns the v0.1.0 slice into a faster, louder action roguelite. **Play it in the browser: https://drflgd.github.io/DCC-Game/**

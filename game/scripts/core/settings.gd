@@ -17,6 +17,11 @@ extends RefCounted
 ## as "key:90", "mouse:1", "joy_button:2", "joy_axis:4:+"}) and is saved under
 ## the [input] section. Game applies it at boot with apply_bindings().
 ##
+## Clock mode (playtest feedback after v0.2.0): `clock_mode` is "realtime"
+## (the default) or "per_room" (CLOCK_MODES, COLLAPSE_SYSTEM §14). Game reads
+## it at every run start (RunState.clock_mode), so a change made mid-run
+## applies from the next run.
+##
 ## Under a `--script` test run the shared instance uses `user://settings_test.cfg`
 ## so tests never overwrite a player's settings.
 ## No autoload references here: tests and character_menu.gd preload this file.
@@ -43,9 +48,12 @@ const WEB_FILL_MIN := 0.8
 ## Setting keys, in the order the settings screen shows them.
 const KEYS := ["resolution", "fullscreen", "master_volume", "music_volume", "sfx_volume",
     "show_damage_numbers", "screen_shake", "text_scale", "high_contrast", "reduced_flash",
-    "colorblind_telegraphs", "aim_assist", "lighting", "broadcast_filter"]
+    "colorblind_telegraphs", "aim_assist", "lighting", "broadcast_filter", "clock_mode"]
 ## Art direction PR: dynamic lighting quality (scripts/art/lighting.gd).
 const LIGHTING_MODES := ["full", "reduced", "off"]
+## Floor clock modes offered by the settings screen (CollapsePolicy.MODES):
+## the real-time clock, or a clock that only changes when you move between rooms.
+const CLOCK_MODES := ["realtime", "per_room"]
 
 static var _shared
 
@@ -80,6 +88,9 @@ var lighting := "full"
 ## The subtle broadcast look (scanlines, vignette, chromatic edge). It is
 ## never drawn in high contrast; reduced flash keeps it static.
 var broadcast_filter := true
+## Floor clock: "realtime" (drains while you play) or "per_room" (each door
+## move costs time). Applies from the next run start.
+var clock_mode := "realtime"
 ## Remapped controls: {action: PackedStringArray} (see the class comment).
 var bindings: Dictionary = {}
 
@@ -158,6 +169,10 @@ func set_value(key: String, value) -> bool:
             if not LIGHTING_MODES.has(String(value)):
                 return false
             lighting = String(value)
+        "clock_mode":
+            if not (value is String or value is StringName) or not CLOCK_MODES.has(String(value)):
+                return false
+            clock_mode = String(value)
         _:
             return false
     return true

@@ -10,7 +10,8 @@
       {"text": "This descent is brought to you by our sponsors, who would like you to keep moving.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "sponsor"},
       {"text": "Orientation has been skipped to save time. You will learn by doing, briefly.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
       {"text": "Seed {seed} loaded. Management has reviewed your odds and is smiling politely.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
-      {"text": "Reminder: the clock is running, and every second is somebody's quarterly target.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"}
+      {"text": "Reminder: the clock is running, and every second is somebody's quarterly target.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system", "clock_mode": "realtime"},
+      {"text": "Tonight's format: every door has a price. Spend your seconds wisely.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system", "clock_mode": "per_room"}
     ],
     "floor_started": [
       {"text": "Floor {depth} unlocked. The elevator music was cut for budget reasons.", "weight": 1.0, "priority": 3, "cooldown_seconds": 0, "once_per_run": false, "category": "system"},
@@ -69,8 +70,9 @@
       {"text": "Guild hall. Catch your breath. It is the only free thing down here.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
       {"text": "A safe room! Terms, conditions and the word 'safe' may vary.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
       {"text": "The guild welcomes members, guests and anyone still breathing.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
-      {"text": "Rest stop reached. The clock stops, the dread does not.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
-      {"text": "Guild hall open. Please wipe your boots of whatever that is.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"}
+      {"text": "Rest stop reached. The clock stops, the dread does not.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour", "clock_mode": "realtime"},
+      {"text": "Guild hall open. Please wipe your boots of whatever that is.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
+      {"text": "Rest stop reached. The door fee was the only fee.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour", "clock_mode": "per_room"}
     ],
     "room_entered.exit": [
       {"text": "The stairs down. Up was never on the menu.", "weight": 1.0, "priority": 2, "cooldown_seconds": 10, "once_per_run": false, "category": "flavour"},
@@ -266,10 +268,11 @@
       {"text": "Standing still is a valid strategy. It is not a good one.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "The dungeon does not do intermissions. Kindly crawl.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "{idle} seconds of stillness. The audience is riveted, apparently.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
-      {"text": "Gentle reminder: the clock runs whether you do or not.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
+      {"text": "Gentle reminder: the clock runs whether you do or not.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt", "clock_mode": "realtime"},
       {"text": "If you are thinking, please think faster.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
       {"text": "Pausing for dramatic effect? The effect has landed. Please move.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
-      {"text": "This silence has been noted in your permanent record.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"}
+      {"text": "This silence has been noted in your permanent record.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt"},
+      {"text": "Take your time. The ceiling only bills you at the door.", "weight": 1.0, "priority": 1, "cooldown_seconds": 30, "once_per_run": false, "category": "taunt", "clock_mode": "per_room"}
     ],
     "chest_opened": [
       {"text": "Chest opened! Your loot box has been delivered, minus handling fees.", "weight": 1.0, "priority": 3, "cooldown_seconds": 5, "once_per_run": false, "category": "celebration"},

@@ -1,8 +1,8 @@
 # Collapse System — clock v2 (real time)
 
-- **Status:** Implemented (gameplay rework PR 5; re-tuned with a per-floor earned-time cap in PR 8). Clock v1 (integer ticks charged on room transitions, Waves 2A and 2E, re-derived in PR 4) is superseded; its record is kept in [§12](#12-history-tick-clock-v0-and-v1).
+- **Status:** Implemented (gameplay rework PR 5; re-tuned with a per-floor earned-time cap in PR 8). Clock v1 (integer ticks charged on room transitions, Waves 2A and 2E, re-derived in PR 4) is superseded; its record is kept in [§12](#12-history-tick-clock-v0-and-v1). After v0.2.0 a **per-room clock mode** joins it as a setting ([§14](#14-clock-modes-real-time-and-per-room)); real time stays the default and everything in §1–§11 describes it.
 - **Code:** [`collapse_policy.gd`](../../game/scripts/collapse_policy.gd) (pure rules), [`collapse_clock.gd`](../../game/scripts/collapse_clock.gd) (the live clock), [`run_state.gd`](../../game/scripts/core/run_state.gd) (`clock`, `add_time`, `drain_clock`, the ledger), [`hazards.gd`](../../game/scripts/hazards.gd), [`run_rules.gd`](../../game/scripts/core/run_rules.gd) (route weights), [`prototype_rules.json`](../../game/data/prototype_rules.json) (`collapse.*`).
-- **Last updated:** 2026-11-29 (gameplay rework PR 8: pace, gains and the earned-time cap, [BALANCE.md](BALANCE.md))
+- **Last updated:** 2026-11-29 (clock modes, §14; before that gameplay rework PR 8: pace, gains and the earned-time cap, [BALANCE.md](BALANCE.md))
 - **Decisions covered:** D-03 (what the clock charges for), D-04 (unit and starting time), D-05 (zero-clock outcome)
 - **Related:** [Ratings and sponsors](RATINGS_AND_SPONSORS.md) (ratings buy time back) · [Game design](GAME_DESIGN.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Encounter rules §3.2](ENCOUNTER_RULES.md) (room pace)
 
@@ -202,3 +202,72 @@ The competent bot clears a route room in 8–35 s and earns back about as much a
 2. Should difficulty modes scale `route_factor` / `slack_seconds` / `earned_cap.ratio` (for example Relaxed 1.3 / 20 s / 0.3, Standard 1.08 / 0 / 0.2)? Default: not yet; decide after the first playtests ([PLAYTEST.md](../PLAYTEST.md)).
 3. ~~Should the boss clear give time?~~ **Resolved (PR 7, PR 8):** the boss kill pays `boss_down.clock_seconds` (10 s + 2 s per floor since PR 8), never capped; the room clear itself still gives 0.
 4. Should leftover time convert to something at the intermission (XP, credits)? Default: no; the ratings bonus already rewards a strong floor.
+
+## 14. Clock modes: real time and per room
+
+**Why.** The first playtest feedback on v0.2.0 (Jerred) was that the real-time clock "really forces you to sprint to the finish without any exploring". He asked for a toggle between the current timing and "a version where moving to a new room takes time off the counter". Both now exist as the **Floor clock** setting.
+
+| | **Real time** (`realtime`, default) | **Per room** (`per_room`) |
+| --- | --- | --- |
+| What costs time | every running frame (§2), × the room rate | each **door move**; time in a room is free |
+| Door | free | `transit_seconds` (10 s); a visited room `revisit_ratio` × that (1.0); **the exit 0** |
+| Room rates (start, guild hall, shrine) | 0 / 0 / 0.5 | do not apply |
+| Starting time | route pace (§4) | route moves + an exploration allowance (below) |
+| Gains, earned cap (§5) | yes | the same, unchanged |
+| Hitting 0 | grace (§6) | the same grace, in real time; **moves during grace are free** |
+| Low-time warnings | the drain crosses 30 s / 10 s | a move (or any loss) crosses 30 s / 10 s |
+
+**The setting.** `clock_mode` in `user://settings.cfg` (`Settings.CLOCK_MODES`, validated; anything else loads as `realtime`). The settings page (title screen and pause menu) shows it as **Floor clock: Real time / Per room** with a one-line hint for each ("Drains while you play." / "Only door moves cost time."). **A change applies at the next run start**: `Game.start_run` reads the setting once and `RunState.start_run(seed, mode)` stores it in `RunState.clock_mode`, so it cannot be flipped mid-floor (from the pause menu the hint adds "From the next run."). `Game.start_run(seed, mode)` takes an explicit mode for tests and the bot.
+
+**Per-room rules** (data `collapse.clock.per_room`, defaults in `CollapsePolicy.CLOCK_DEFAULTS`, pure functions in `collapse_policy.gd`; every number is **untuned, set by playtesting**, see the knobs below):
+
+- `CollapseClock.update` skips the drain (`RunState.clock_rate` 0) but still runs the grace countdown.
+- `Game._enter_neighbor` charges `CollapsePolicy.move_cost(kind, revisit)` through `RunState.add_time(−cost, "transition")`, so the ledger, telemetry (`time_spent`, the floor's `transit_time`), the HUD and `Events.clock_changed` all see it. A move is never refused; a move that reaches 0 starts the normal grace (10 s, then 5 s, a third zero collapses). During grace every move is free. The exit always resolves first.
+- `CollapseClock` fires `Events.clock_low` when a move (or any other loss) crosses a `low_seconds` threshold, since there is no drain to do it.
+- `move_cost(kind, revisit)` = `by_kind[kind]` (else `transit_seconds`) × (`revisit_ratio` if the room was visited). `by_kind` defaults to `{"exit": 0}`.
+
+**Starting time** (`CollapsePolicy.per_room_start_seconds`; the depth does not enter, bigger floors get more time):
+
+```
+route   = Σ move_cost(kind) over the mandatory route, start excluded          (3 normal + boss + exit = 40 s)
+explore = explore_ratio × backtrack_factor × Σ move_cost(kind) over the rooms off the route (hidden secret rooms excluded)
+start   = round_up_to(route + explore + slack_seconds, round_to), capped at max_start_seconds
+```
+
+**Knobs — untuned, set by playtesting.** Every per-room number lives in `game/data/prototype_rules.json` under `collapse.clock.per_room`, each with a `_doc_<key>` line saying what it does; edit them there (the code defaults only apply when a key is missing). The defaults are a sensible starting point, not a measured balance; the owner tunes them from playtests.
+
+| Key (`collapse.clock.per_room`) | Default | Meaning |
+| --- | --- | --- |
+| `transit_seconds` | 10 | one door move into a new room |
+| `by_kind` | `{"exit": 0}` | per destination kind; the exit is free |
+| `revisit_ratio` | 1.0 | a move into a visited room costs this × the cost |
+| `explore_ratio` | 1.0 | share of the off-route rooms the allowance pays for |
+| `backtrack_factor` | 2 | each off-route room is paid twice: in and back out |
+| `slack_seconds` | 10 | a flat cushion |
+| `round_to` | 5 | starting times are multiples of 5 s |
+| `max_start_seconds` | 600 | readability cap |
+
+With the starting values (every seed of a depth has the same room count and route length, so the start only varies with depth):
+
+| Depth | Rooms (visible) | Route | Off-route allowance | **Start** | Real-time start |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 11 | 40 s | 5 × 20 = 100 s | **150 s** | 130 s |
+| 2–3 | 12 | 40 s | 6 × 20 = 120 s | **170 s** | 145 / 160 s |
+| 4–5 | 13 | 40 s | 7 × 20 = 140 s | **190 s** | 175 / 190 s |
+| 6 | 14 | 40 s | 8 × 20 = 160 s | **210 s** | 205 s |
+
+Worked example, floor 1 of seed 424242: route 3 × 10 + 10 (boss) + 0 (exit) = 40 s; 5 rooms off the route × 10 s × 1.0 × 2 = 100 s; + 10 s = **150 s** (`clock_mode_test`).
+
+**Intent for tuning.** A player who explores most of a floor should feel the pressure but usually fit; one who explores everything and backtracks a lot should run out. Knobs to reach for first: `transit_seconds` (the price of every door), `explore_ratio` (how much exploring the start pays for), `revisit_ratio` (how much backtracking hurts) and `slack_seconds`.
+
+**What else changes in per-room mode:**
+
+- **HUD:** the clock's label row reads `DOOR -10s` instead of `COLLAPSE` / `PAUSED` / `SLOWED`; every move shows its `−10s` float (the same float as gains, in red) and a `−10s` pop over the crawler; under 30 s the panel turns red but holds steady instead of pulsing, since nothing drains until the next door.
+- **Door labels** (room and floor map) lead with the move's cost: `-10s +5s` (cost, then the clear bonus of a fight still ahead), `-10s` for a cleared or fightless room, nothing for the exit or during grace. The floor map header adds `(-10s per door)`. Paused / slowed labels (`II`, `1/2`) do not appear.
+- **Pause menu:** `Collapse m:ss (per room)`.
+- **Announcer:** lines may carry `"clock_mode"`; such a line only plays in runs of that mode (`AnnouncerLines.fits_clock_mode`). The three real-time lines that would lie ("the clock runs whether you do or not", "the clock is running…", "the clock stops" at the guild hall) are tagged `realtime`, and one per-room line each replaces them.
+- **Unchanged, and still true:** sponsor `speed_clear` challenges and the speed ratings measure real seconds in a room, which is a style test, not the clock; ratings, secrets, perks, items, shrines and the boss bonus still buy time (with the same earned cap); drain plates still cost 8 s; `photo_finish` still means a floor cleared with ≤ 10 s left.
+- **Data:** `RunState.summary()`, every floor record and the telemetry report carry `clock_mode`; the floor record adds `transit_time`; the summary screen shows the mode ("… · per room clock") and **Copy run report** includes `clock_mode` and per-floor `transit_time`.
+
+**Open questions.** Should revisits be cheaper (a `revisit_ratio` of 0.5 makes backtracking to the guild hall or shop less punishing)? Should some kinds cost less (`by_kind`, for example a cheap guild hall)? Decide from playtest reports, which name the mode.
+

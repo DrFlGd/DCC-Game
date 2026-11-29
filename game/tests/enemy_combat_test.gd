@@ -153,25 +153,27 @@ func _test_boss_phases() -> void:
     _arena([brute], Vector2(40, 40))
     game.combat.projectiles.append({"pos": Vector2(50, 50), "velocity": Vector2.ZERO, "ttl": 5.0,
         "owner": "enemy", "die": 4, "bonus": 0, "attack_bonus": 0, "source": "test"})
-    check(game.combat.apply_damage(brute, 21) == 21 and int(brute["phase"]) == 0,
+    # PR 4 HP: the brute has 110 HP at band I (was 42).
+    check(game.combat.apply_damage(brute, 55) == 55 and int(brute["phase"]) == 0,
         "brute stays in phase 1 at exactly 50 %")
     game.combat.apply_damage(brute, 1)
     check(int(brute["phase"]) == 1, "brute enters phase 2 below 50 %")
     check(float(brute["invulnerable"]) > 0.0 and game.combat.projectiles.is_empty(),
         "phase change roars and clears hostile projectiles")
     check(messages.back().contains("charging"), "phase announcement: %s" % messages.back())
-    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 20, "roar is invulnerable")
+    check(game.combat.apply_damage(brute, 5) == 0 and int(brute["hp"]) == 54, "roar is invulnerable")
     check(Enemies.active_attack_ids(brute, game.catalogue["enemies"]["armored_brute"])[0]
         == "shoulder_charge", "phase 2 adds the shoulder charge")
     var warden: Dictionary = _spawn("sump_warden", Enemies.MID, 2, "", "warden_test")
     _arena([warden], Vector2(40, 40))
-    game.combat.apply_damage(warden, 36)
+    # PR 4 HP: the warden has 220 HP at band II (was 90).
+    game.combat.apply_damage(warden, 88)
     check(int(warden["phase"]) == 0, "warden phase 1 at 60 %")
     game.combat.apply_damage(warden, 1)
     check(int(warden["phase"]) == 1, "warden phase 2 below 60 %")
     warden["invulnerable"] = 0.0
-    game.combat.apply_damage(warden, 31)
-    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 22, "warden phase 3 below 25 %")
+    game.combat.apply_damage(warden, 77)
+    check(int(warden["phase"]) == 2 and int(warden["hp"]) == 54, "warden phase 3 below 25 %")
 
 
 func _test_elites() -> void:

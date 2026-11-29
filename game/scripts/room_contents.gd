@@ -26,12 +26,14 @@ const STAGING := Rect2i(13, 6, 8, 6)
 ## The 4x4 spawn centre (plates, patches and dressing stay out).
 const SPAWN_CENTRE := Rect2i(15, 7, 4, 4)
 ## Safe kinds: no enemies, doors never lock (COMBAT_AND_RPG §9).
-const SAFE_KINDS := ["start", "guild_hall", "exit", "treasure", "shrine"]
+const SAFE_KINDS := ["start", "guild_hall", "exit", "treasure", "shrine", "secret"]
 ## Cells around the staging area where props (chest, shrine, rest station)
 ## may stand: its corners, off the central cross.
 const FEATURE_RING := [Vector2i(13, 6), Vector2i(14, 6), Vector2i(13, 7), Vector2i(20, 6),
     Vector2i(19, 6), Vector2i(20, 7), Vector2i(13, 11), Vector2i(13, 10), Vector2i(14, 11),
     Vector2i(20, 11), Vector2i(19, 11), Vector2i(20, 10)]
+## PR 4: the challenge altar (north edge of the staging area, off the centre cell).
+const ALTAR_CELL := Vector2i(17, 7)
 ## Guild hall rest station and shop cells (two staging corners).
 const GUILD_REST_CELL := Vector2i(13, 6)
 const GUILD_SHOP_CELL := Vector2i(20, 6)
@@ -239,6 +241,13 @@ static func _add_features(result: Dictionary, seed_value: int, room_id: int, lin
                 {"once": false}))
         "trap":
             result["plates"] = _trap_plates(rng, room_id, blocked, links, plate_rules)
+        # PR 4: the challenge altar stands just north of the centre; the
+        # secret room's chest on a staging corner (table secret_room).
+        "challenge":
+            features.append(Interactables.make("altar", ALTAR_CELL, room_id))
+        "secret":
+            features.append(Interactables.make("chest", ring[rng.randi_range(0, ring.size() - 1)],
+                room_id, {"table": "secret_room", "salt": 5, "bonus_credits": true}))
     for feature in features:
         var cell: Vector2i = feature["cell"]
         blocked[cell] = true

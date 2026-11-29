@@ -2,9 +2,9 @@
   "seed": 424242,
   "run": {
     "target_depth": 6,
-    "rooms_by_depth": [22, 26, 30, 34, 40, 44],
-    "rooms_per_extra_depth": 6,
-    "max_rooms": 80,
+    "rooms_by_depth": [11, 12, 12, 13, 13, 14],
+    "rooms_per_extra_depth": 2,
+    "max_rooms": 24,
     "intermission_heal_ratio": 0.5,
     "starting_loadout": ["wpn_crowbar", "wpn_nail_pistol"]
   },
@@ -43,11 +43,17 @@
       },
       "shrine": {
         "first_entry_cost": 1
+      },
+      "challenge": {
+        "first_entry_cost": 2
+      },
+      "secret": {
+        "first_entry_cost": 0
       }
     },
     "budget": {
-      "min_slack": 8,
-      "slack_ratio": 0.45,
+      "min_slack": 3,
+      "slack_ratio": 0.25,
       "max_start_ticks": 70,
       "guild_max_ratio": 0.5
     },
@@ -91,25 +97,33 @@
           "min_depth": 1,
           "treasure": 1,
           "elite": 0,
+          "challenge": 1,
           "trap": 0,
-          "shrine": 0
-        },
-        {
-          "min_depth": 2,
-          "elite": 1,
-          "trap": 1
-        },
-        {
-          "min_depth": 3,
           "shrine": 1
         },
         {
-          "min_depth": 5,
-          "trap": 2
+          "min_depth": 2,
+          "elite": 1
+        },
+        {
+          "min_depth": 3,
+          "elite": 0,
+          "trap": 1
+        },
+        {
+          "min_depth": 4,
+          "elite": 1,
+          "trap": 1
+        }
+      ],
+      "secret_by_depth": [
+        {
+          "min_depth": 1,
+          "count": 1
         }
       ],
       "guild_min_hops": 2,
-      "elite_min_hops": 3
+      "elite_min_hops": 2
     },
     "feasibility": {
       "max_attempts": 20,
@@ -144,12 +158,89 @@
     "shrine": 14,
     "trap": 21,
     "elite": 32,
-    "boss": 26
+    "boss": 26,
+    "challenge": 26,
+    "secret": 6
   },
   "interaction": {
     "radius": 26,
     "shrine_ticks": 2,
     "shrine_heal_ratio": 0.5
+  },
+  "shrine": {
+    "_doc": "Gameplay rework PR 4: a shrine offers `offers` of these trade-offs (seeded per shrine; tithe only with at least tithe.min_credits credits) plus walking away. Pacts are hidden passive items tagged no_loot (items.json).",
+    "offers": 2,
+    "blood_pact": {"item": "itm_pact_blood"},
+    "borrowed_time": {"ticks": 3, "hp_cost_ratio": 0.3},
+    "tithe": {"credit_ratio": 0.5, "min_credits": 8, "ticks": 1},
+    "cursed_gift": {"table": "treasure_room", "item": "itm_pact_curse"}
+  },
+  "challenge": {
+    "_doc": "Gameplay rework PR 4: the challenge altar arms the room (3 waves at x1.6 budget, enemies.json) and seals the doors; clearing it places a chest that rolls `table`.",
+    "table": "challenge_room"
+  },
+  "gauntlet": {
+    "_doc": "Gameplay rework PR 4: trap rooms hold no enemies. Between the doors and a reward chest (rolls `table`, placed on the walkable cell farthest from every door) stand spike lines (full rows/columns that warn then strike on a cycle), rolling debris (bounces along a lane, knocks back) and timed plates (single cells on their own cycle). Cycles are seconds; damage scales +1 per damage_per_depth floors.",
+    "table": "trap_room",
+    "spike_lines": [2, 3],
+    "rollers": [1, 2],
+    "timed_plates": [3, 5],
+    "period": [2.2, 3.0],
+    "warn": 0.6,
+    "active": 0.35,
+    "damage": 3,
+    "damage_per_depth": 3,
+    "roller_speed": [70, 105],
+    "roller_radius": 7,
+    "roller_knockback": 34,
+    "roller_cooldown": 0.8
+  },
+  "props": {
+    "_doc": "Gameplay rework PR 4: destructible props per room kind ([min, max] each). Crates and barrels break on hit and may drop credits or a health orb; explosive barrels light on any hit (or a nearby blast), burn `fuse` s (chained ones chain_fuse s), then blast `radius` px: enemy_damage (+per_depth each floor below 1) to enemies, player_damage to the crawler, knockback for both, chaining other explosives and breaking crates. Props count as obstacles until destroyed; placement keeps every door reachable without breaking anything.",
+    "kinds": {
+      "normal": {"crate": [1, 3], "barrel": [0, 2], "explosive": [0, 3]},
+      "elite": {"crate": [1, 2], "barrel": [0, 2], "explosive": [1, 3]},
+      "challenge": {"crate": [1, 3], "barrel": [0, 1], "explosive": [1, 3]},
+      "boss": {"crate": [0, 2], "barrel": [0, 1], "explosive": [0, 2]},
+      "treasure": {"crate": [1, 3], "barrel": [0, 1]},
+      "secret": {"crate": [2, 4], "barrel": [0, 2]},
+      "start": {"crate": [0, 2]},
+      "shrine": {"crate": [0, 2]}
+    },
+    "hp": {"crate": 1, "barrel": 2, "explosive": 1},
+    "drops": {"credits_chance": 0.3, "credits": [2, 5], "health_chance": 0.12, "health": 3},
+    "fuse": 0.5,
+    "chain_fuse": 0.22,
+    "radius": 46,
+    "enemy_damage": 14,
+    "enemy_damage_per_depth": 3,
+    "player_damage": 4,
+    "player_damage_per_depth": 0.5,
+    "knockback": 48,
+    "min_door_distance": 5
+  },
+  "room_rewards": {
+    "_doc": "Gameplay rework PR 4: one seeded roll when a combat room is cleared (on top of credits.room_clear). Weights per kind: nothing, credits (credits [min,max] + per_depth), health (a health orb healing health_ratio of max HP, at least health_min), consumable (one from consumable_table) or choice (two different items from choice_table; taking one makes the other vanish).",
+    "kinds": {
+      "normal": {"nothing": 30, "credits": 30, "health": 17, "consumable": 15, "choice": 8},
+      "elite": {"credits": 25, "health": 20, "consumable": 20, "choice": 35},
+      "challenge": {"credits": 50, "health": 50},
+      "boss": {"health": 100}
+    },
+    "credits": [4, 8],
+    "credits_per_depth": 2,
+    "health_ratio": 0.3,
+    "health_min": 4,
+    "consumable_table": "room_consumable",
+    "choice_table": "room_choice"
+  },
+  "secret": {
+    "_doc": "Gameplay rework PR 4: a host room's cracked wall opens after `hits` hits (shots or melee; an explosion within blast_reach px of it opens it at once). The secret room holds a chest rolling `table` plus `credits` credits.",
+    "hits": 3,
+    "hit_cooldown": 0.12,
+    "blast_reach": 64,
+    "table": "secret_room",
+    "credits": [10, 18]
   },
   "feel": {
     "hit": {
@@ -218,7 +309,7 @@
       "delay": 0.5,
       "inset": 24,
       "failsafe_seconds": 15,
-      "locking_kinds": ["normal", "elite", "boss", "trap"]
+      "locking_kinds": ["normal", "elite", "boss", "trap", "challenge"]
     }
   },
   "input": {
@@ -245,21 +336,7 @@
     "hover_radius": 14,
     "drop_spread": 18,
     "floor_start_every_floor": true,
-    "room_clear_kinds": ["normal", "elite", "trap"],
-    "room_clear_chance_by_depth": [
-      {
-        "min_depth": 1,
-        "chance": 0.8
-      },
-      {
-        "min_depth": 3,
-        "chance": 0.9
-      },
-      {
-        "min_depth": 5,
-        "chance": 1.0
-      }
-    ],
+    "room_reward_kinds": ["normal", "elite", "challenge"],
     "nearby_enemy_radius": 64
   },
   "credits": {
@@ -269,7 +346,7 @@
     "room_clear": {
       "normal": 4,
       "elite": 10,
-      "trap": 4,
+      "challenge": 12,
       "boss": 20
     }
   },

@@ -96,9 +96,11 @@ func _run() -> void:
     check(game.hud.visible, "HUD visible while running")
 
     # --- Floor 1 budget ----------------------------------------------------
-    check(rs.depth == 1 and rs.floor["rooms"].size() == 22, "floor 1 has 22 rooms")
-    check(rs.ticks == 26 and rs.floor_budget == 26, "floor 1 budget is 26 for seed 424242")
-    check(int(rs.telemetry["ticks_granted"]) == 26, "floor budget counted as ticks_granted")
+    # Gameplay rework PR 4: 11 visible rooms (plus a hidden secret), budget 13.
+    check(rs.depth == 1 and RunRules.visible_rooms(rs.floor) == 11
+        and rs.floor["rooms"].size() == 12, "floor 1 has 11 rooms and a secret room")
+    check(rs.ticks == 13 and rs.floor_budget == 13, "floor 1 budget is 13 for seed 424242")
+    check(int(rs.telemetry["ticks_granted"]) == 13, "floor budget counted as ticks_granted")
 
     # --- Exit -> intermission -> floor 2 ------------------------------------
     var first_dir := ""
@@ -124,7 +126,7 @@ func _run() -> void:
         "run continues; floors_cleared counted")
     var recap: Dictionary = game.intermission_screen.recap
     check(int(recap["depth"]) == 1 and int(recap["rooms_explored"]) == rs.visited.size()
-        and int(recap["rooms_total"]) == 22 and int(recap["budget"]) == 26,
+        and int(recap["rooms_total"]) == 11 and int(recap["budget"]) == 13,
         "intermission recap: floor, rooms explored / total, budget")
     check(int(recap["healed"]) == 3 and rs.hp == rs.max_hp - 3,
         "intermission heals half the missing HP, rounded up")
@@ -138,14 +140,14 @@ func _run() -> void:
     game.intermission_screen.descend_requested.emit()
     check(game.state == S.RUNNING and rs.depth == 2, "Descend starts floor 2")
     check(seen.get("floor_started", []).back() == [2], "floor_started(2)")
-    check(rs.floor["seed"] == rs.floor_seed(2) and rs.floor["rooms"].size() == 26,
-        "floor 2 uses floor_seed(2) and 26 rooms")
+    check(rs.floor["seed"] == rs.floor_seed(2) and RunRules.visible_rooms(rs.floor) == 12,
+        "floor 2 uses floor_seed(2) and 12 rooms")
     check(rs.visited.keys() == [int(rs.floor["start_id"])] and rs.room_states.size() == 1,
         "visited and room_states reset (start room only)")
     check(not rs.boss_defeated and rs.tick_ledger.is_empty(), "boss flag and ledger reset")
     var expected_budget: int = RunRules.floor_budget(rs.floor, game.rules, rs.config)
-    check(rs.ticks == expected_budget and rs.floor_budget == expected_budget and expected_budget == 30,
-        "fresh floor 2 budget (30 for seed 424242)")
+    check(rs.ticks == expected_budget and rs.floor_budget == expected_budget and expected_budget == 13,
+        "fresh floor 2 budget (13 for seed 424242)")
     check(rs.xp == xp_before and rs.level == level_before and rs.ability_scores == scores_before
         and rs.hp == hp_carry, "XP, level, scores and HP carry over")
     check(game.player.world_position == game.ROOM.get_center(), "player placed at start centre")
@@ -160,12 +162,12 @@ func _run() -> void:
     var target: int = RunRules.target_depth(rs.config)
     check(target == 6, "default target_depth is 6")
     while rs.depth < target:
-        check(rs.floor["rooms"].size() == RunRules.room_count(rs.depth, rs.config),
+        check(RunRules.visible_rooms(rs.floor) == RunRules.room_count(rs.depth, rs.config),
             "floor %d room count" % rs.depth)
         _take_exit(game, rs)
         check(game.state == S.INTERMISSION, "floor %d -> intermission" % rs.depth)
         game.descend()
-    check(rs.depth == 6 and rs.floor["rooms"].size() == 44, "floor 6 has 44 rooms")
+    check(rs.depth == 6 and RunRules.visible_rooms(rs.floor) == 14, "floor 6 has 14 rooms")
     _take_exit(game, rs)
     check(game.state == S.SUMMARY and rs.outcome == "victory", "exit on floor 6 wins the run")
     var won: Dictionary = seen["run_ended"].back()[1]
@@ -228,7 +230,7 @@ func _run() -> void:
 
     # --- Legacy direct start_run from any state ------------------------------
     game.start_run(SEED)
-    check(game.state == S.RUNNING and rs.ticks == 26, "start_run works directly from TITLE")
+    check(game.state == S.RUNNING and rs.ticks == 13, "start_run works directly from TITLE")
     check(seen.get("run_ended", []).size() > runs_before, "runs ended during the test")
 
     game.queue_free()
@@ -243,16 +245,17 @@ func _rules_checks(rs: Node) -> void:
     var counts: Array = []
     for depth in range(1, 8):
         counts.append(RunRules.room_count(depth, rs.config))
-    check(counts == [22, 26, 30, 34, 40, 44, 50], "rooms_by_depth then +6: %s" % [counts])
-    check(RunRules.room_count(12, rs.config) == 80 and RunRules.room_count(30, rs.config) == 80,
-        "room count capped at 80")
-    check(RunRules.slack(22, rs.config) == 10 and RunRules.slack(10, rs.config) == 8
-        and RunRules.slack(20, rs.config) == 9, "slack = max(8, ceil(0.45 x rooms))")
+    check(counts == [11, 12, 12, 13, 13, 14, 16], "rooms_by_depth then +2: %s" % [counts])
+    check(RunRules.room_count(12, rs.config) == 24 and RunRules.room_count(30, rs.config) == 24,
+        "room count capped at 24")
+    check(RunRules.slack(11, rs.config) == 3 and RunRules.slack(13, rs.config) == 4
+        and RunRules.slack(24, rs.config) == 6 and RunRules.slack(4, rs.config) == 3,
+        "slack = max(3, ceil(0.25 x rooms))")
     var policy = Collapse.new(rs.config["collapse"])
-    var floor_one: Dictionary = Generator.generate(SEED, 22)
-    check(RunRules.mandatory_route_cost(floor_one, policy) == 16
-        and RunRules.floor_budget(floor_one, policy, rs.config) == 26,
-        "seed 424242 floor 1: route 16 + slack 10 = 26")
+    var floor_one: Dictionary = Generator.generate(SEED, 11)
+    check(RunRules.mandatory_route_cost(floor_one, policy) == 10
+        and RunRules.floor_budget(floor_one, policy, rs.config) == 13,
+        "seed 424242 floor 1: route 10 + slack 3 = 13")
     # COLLAPSE_SYSTEM §9: slack >= min_slack and budgets stay readable.
     for run_seed in [1, 7, 99, 424242, 1234567]:
         for depth in range(1, 7):
@@ -260,7 +263,7 @@ func _rules_checks(rs: Node) -> void:
             var generated: Dictionary = Generator.generate(d_seed, RunRules.room_count(depth, rs.config))
             var route: int = RunRules.mandatory_route_cost(generated, policy)
             var budget: int = RunRules.floor_budget(generated, policy, rs.config)
-            check(route > 0 and budget - route >= 8 and budget <= 70,
+            check(route > 0 and budget - route >= 3 and budget <= 70,
                 "seed %d depth %d budget %d route %d" % [run_seed, depth, budget, route])
 
 

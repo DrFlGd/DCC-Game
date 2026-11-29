@@ -4,14 +4,18 @@
 # game under Xvfb with Godot's OpenGL renderer (llvmpipe is enough; no GPU).
 #
 # Usage (from anywhere):
-#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens] [--clip-frames N] [--web]
+#   tools/capture.sh [--seed N] [--out DIR] [--set moments|readme|screens|rooms] [--room KIND]
+#                    [--clip-frames N] [--web]
 #
 #   --seed N         run seed (default 5150)
 #   --out DIR        output folder (default captures/seed-<N>/ in the repository;
 #                    captures/ is git-ignored)
 #   --set NAME       moments (default): 01-title, 02-first-room, 03-combat,
 #                    04-pause, 05-level-up; readme: the four README shots;
-#                    screens: every menu and overlay, plus 150 % text
+#                    screens: every menu and overlay, plus 150 % text;
+#                    rooms: one shot per PR 4 room kind and feature
+#   --room KIND      with --set rooms: only challenge, shrine, trap, elite,
+#                    secret, explosive, reward or waves
 #   --clip-frames N  also save N frames of the fight (every second frame) to
 #                    DIR/clip/ and, when ffmpeg is installed, DIR/combat.mp4
 #   --web            also boot the browser build in headless Chromium and save
@@ -30,15 +34,17 @@ SEED=5150
 OUT=""
 SET=moments
 CLIP=0
+ROOM=""
 WEB=0
 
-usage() { sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;
         --out) OUT="${2:?--out needs a value}"; shift 2 ;;
         --set) SET="${2:?--set needs a value}"; shift 2 ;;
         --clip-frames) CLIP="${2:?--clip-frames needs a value}"; shift 2 ;;
+        --room) ROOM="${2:?--room needs a value}"; shift 2 ;;
         --web) WEB=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "capture.sh: unknown argument '$1' (see --help)" >&2; exit 2 ;;
@@ -80,7 +86,7 @@ set +e
 XDG_DATA_HOME="$USER_HOME/data" timeout "$TIMEOUT" "${RUNNER[@]}" "$GODOT" --path "$ROOT/game" \
     --rendering-driver opengl3 --audio-driver Dummy \
     --script "$ROOT/tools/screenshot.gd" -- \
-    --seed "$SEED" --out "$OUT" --set "$SET" --clip-frames "$CLIP" >"$LOG" 2>&1
+    --seed "$SEED" --out "$OUT" --set "$SET" --clip-frames "$CLIP" ${ROOM:+--room "$ROOM"} >"$LOG" 2>&1
 code=$?
 set -e
 grep -E '^(screenshot|CAPTURE)' "$LOG" || true

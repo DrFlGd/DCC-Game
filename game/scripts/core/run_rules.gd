@@ -7,18 +7,20 @@ extends RefCounted
 ##
 ## Config keys (game/data/prototype_rules.json):
 ##   run.target_depth            floor whose exit wins the run (default 6)
-##   run.rooms_by_depth          room counts for depths 1..N (default 22..44)
-##   run.rooms_per_extra_depth   rooms added per depth past the table (default 6)
-##   run.max_rooms               room-count cap (default 80)
-##   collapse.budget.min_slack   minimum slack ticks (default 8)
-##   collapse.budget.slack_ratio slack per room (default 0.45)
+##   run.rooms_by_depth          room counts for depths 1..N (default 11..14, PR 4)
+##   run.rooms_per_extra_depth   rooms added per depth past the table (default 2)
+##   run.max_rooms               room-count cap (default 24)
+##   collapse.budget.min_slack   minimum slack ticks (default 3)
+##   collapse.budget.slack_ratio slack per room (default 0.25)
+## Gameplay rework PR 4 shrank floors from 22-44 to 11-14 rooms and re-derived
+## the slack so the transition clock keeps its tension (COLLAPSE_SYSTEM §4).
 
 const DEFAULT_TARGET_DEPTH := 6
-const DEFAULT_ROOMS_BY_DEPTH := [22, 26, 30, 34, 40, 44]
-const DEFAULT_ROOMS_PER_EXTRA_DEPTH := 6
-const DEFAULT_MAX_ROOMS := 80
-const DEFAULT_MIN_SLACK := 8
-const DEFAULT_SLACK_RATIO := 0.45
+const DEFAULT_ROOMS_BY_DEPTH := [11, 12, 12, 13, 13, 14]
+const DEFAULT_ROOMS_PER_EXTRA_DEPTH := 2
+const DEFAULT_MAX_ROOMS := 24
+const DEFAULT_MIN_SLACK := 3
+const DEFAULT_SLACK_RATIO := 0.25
 
 
 static func target_depth(config: Dictionary) -> int:
@@ -78,9 +80,22 @@ static func mandatory_route_cost(floor_data: Dictionary, policy) -> int:
 
 
 ## Starting ticks for a generated floor:
-## mandatory_route_cost + slack(room_count of that floor).
+## mandatory_route_cost + slack(visible room count of that floor; PR 4 secret
+## rooms are not counted).
 static func floor_budget(floor_data: Dictionary, policy, config: Dictionary) -> int:
-    return mandatory_route_cost(floor_data, policy) + slack(floor_data["rooms"].size(), config)
+    return mandatory_route_cost(floor_data, policy) + slack(visible_rooms(floor_data), config)
+
+
+## Rooms that count toward the floor size: `room_count` when the generator set
+## it, else every room that is not a hidden `secret` room.
+static func visible_rooms(floor_data: Dictionary) -> int:
+    if floor_data.has("room_count"):
+        return int(floor_data["room_count"])
+    var count := 0
+    for room in floor_data.get("rooms", []):
+        if String(room.get("kind", "")) != "secret":
+            count += 1
+    return count
 
 
 ## Public entry to the Dijkstra below (used by CollapsePolicy.mandatory_route

@@ -68,9 +68,15 @@ var reticle_assisted := false
 var canvas: Control
 ## Seconds left on the "ROOM CLEAR" flourish (show_room_clear, Wave 2D).
 var room_clear_left := 0.0
+## PR 4: the wave banner ("WAVE 2/3", "FINAL WAVE") and its seconds left.
+var banner_text := ""
+var banner_left := 0.0
 ## Wave 3E: the Companion node while the prototype is on (set by Game), else null.
 var companion = null
 const ROOM_CLEAR_SECONDS := 1.1
+const BANNER_SECONDS := 1.0
+const WaveDirector = preload("res://scripts/wave_director.gd")
+const Waves = preload("res://scripts/waves.gd")
 
 
 func _ready() -> void:
@@ -88,12 +94,20 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     room_clear_left = maxf(0.0, room_clear_left - delta)
+    banner_left = maxf(0.0, banner_left - delta)
     refresh()
 
 
 ## Starts the ~1 s "ROOM CLEAR" flourish (DoorLock calls it on a locking room's clear).
 func show_room_clear() -> void:
     room_clear_left = ROOM_CLEAR_SECONDS
+    refresh()
+
+
+## PR 4: a short banner over the room (WaveDirector: "WAVE 2/3", "FINAL WAVE").
+func show_banner(text: String) -> void:
+    banner_text = text
+    banner_left = BANNER_SECONDS
     refresh()
 
 
@@ -122,6 +136,7 @@ func _draw_hud() -> void:
     _draw_reticle()
     _draw_prompt(view)
     _draw_room_clear(view)
+    _draw_banner(view)
 
 
 # --- Top strip (D-16) -----------------------------------------------------------
@@ -153,10 +168,13 @@ func _draw_status(view: Vector2) -> void:
     for foe in RunState.current_room().get("enemies", []):
         if int(foe.get("hp", 0)) > 0:
             foes += 1
-    var title: String = "FLOOR %d/%d  ·  ROOM %d %s  ·  %s" % [RunState.depth,
+    # PR 4: the wave counter ("WAVE 2/3") while a multi-wave room is running.
+    var wave: String = WaveDirector.label_for(RunState.current_room())
+    var pending: bool = Waves.hostiles_remaining(RunState.current_room())
+    var title: String = "FLOOR %d/%d  ·  ROOM %d %s  ·  %s%s" % [RunState.depth,
         int(RunState.config.get("run", {}).get("target_depth", 6)), RunState.current_room_id,
         String(room["kind"]).replace("_", " ").to_upper(),
-        "CLEAR" if foes == 0 else "%d FOE%s" % [foes, "" if foes == 1 else "S"]]
+        "" if wave == "" or not pending else wave + "  ·  ", room_status(RunState.current_room(), foes)]
     var width: float = _center_right(view) - CENTER_LEFT
     _fit_centered(title, Vector2(CENTER_LEFT, 12.0 * row), width, 10, Color("#f2da99"))
     _fit_centered(message, Vector2(CENTER_LEFT, 12.0 * row + 11.0 * row), width, 8,
@@ -165,6 +183,18 @@ func _draw_status(view: Vector2) -> void:
     if statuses != "":
         _fit_centered(statuses, Vector2(CENTER_LEFT, 12.0 * row + 21.0 * row), width, 8,
             Color("#c9e3ff"))
+
+
+## The title strip's room status: "N FOES", "INCOMING" while only spawn
+## telegraphs remain, "RING THE ALTAR" in an unarmed challenge room, "CLEAR".
+static func room_status(state: Dictionary, foes: int) -> String:
+    if foes > 0:
+        return "%d FOE%s" % [foes, "" if foes == 1 else "S"]
+    if not Waves.armed(state) and Waves.pending(state) > 0:
+        return "RING THE ALTAR"
+    if Waves.hostiles_remaining(state):
+        return "INCOMING"
+    return "CLEAR"
 
 
 ## The crawler's statuses as one short line ("" when none).
@@ -304,6 +334,26 @@ func _draw_room_clear(view: Vector2) -> void:
         Color(0.1, 0.06, 0.0, alpha))
     canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size,
         Color(1.0, 0.86, 0.4, alpha))
+
+
+## PR 4: the wave banner, a slimmer cousin of ROOM CLEAR (no border pulse),
+## across the middle of the room so the announcer toasts never cover it.
+func _draw_banner(view: Vector2) -> void:
+    if banner_left <= 0.0 or room_clear_left > 0.0:
+        return
+    var t: float = 1.0 - banner_left / BANNER_SECONDS
+    var alpha: float = clampf(minf(t * 8.0, banner_left * 4.0), 0.0, 1.0)
+    var size: int = Accessibility.px(16.0 * (1.0 + 0.2 * maxf(0.0, 1.0 - t * 6.0)))
+    var font: Font = ThemeDB.fallback_font
+    var width: float = font.get_string_size(banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+    # Mid-room, below the announcer toasts that stack from the top strip.
+    var at := Vector2(roundf((view.x - width) * 0.5), roundf(view.y * 0.5 + size * 0.35))
+    canvas.draw_rect(Rect2(Vector2(0, at.y - size - 2), Vector2(view.x, size + 8)),
+        Color(0.08, 0.01, 0.03, 0.5 * alpha))
+    canvas.draw_string_outline(font, at, banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, 3,
+        Color(0.1, 0.0, 0.02, alpha))
+    canvas.draw_string(font, at, banner_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size,
+        Color(1.0, 0.45, 0.45, alpha))
 
 
 ## HP bar for a live boss in the current room (any enemy with "boss": true)

@@ -6,9 +6,12 @@ extends Node
 ## transition; RoomRenderer reads `visual` to draw sealed doors and the HUD
 ## shows prompt().
 ##
-## - Locking kinds (`feel.door_lock.locking_kinds`): normal, elite, boss, and
-##   trap when it holds hostiles. start / guild_hall / exit / treasure /
-##   shrine never lock.
+## - Locking kinds (`feel.door_lock.locking_kinds`): normal, elite, boss,
+##   challenge, and trap when it holds hostiles. start / guild_hall / exit /
+##   treasure / shrine / secret never lock.
+## - Gameplay rework PR 4: waves still to come count as hostiles (the doors
+##   stay sealed between waves), and a challenge room only locks once its
+##   altar armed it (WaveDirector.arm_room calls rearm()).
 ## - Doors seal `delay` (0.5 s) after entry, once the crawler is `inset`
 ##   (24 px) away from every doorway of the room.
 ## - They open on `room_cleared` (summons count: Combat only clears the room
@@ -22,10 +25,11 @@ extends Node
 ##   `room_cleared` line.
 const Enemies = preload("res://scripts/enemy_system.gd")
 const Contents = preload("res://scripts/room_contents.gd")
+const Waves = preload("res://scripts/waves.gd")
 
 const DEFAULTS := {"delay": 0.5, "inset": 24.0, "failsafe_seconds": 15.0,
-    "locking_kinds": ["normal", "elite", "boss", "trap"]}
-const NEVER_LOCK := ["start", "guild_hall", "exit", "treasure", "shrine"]
+    "locking_kinds": ["normal", "elite", "boss", "trap", "challenge"]}
+const NEVER_LOCK := ["start", "guild_hall", "exit", "treasure", "shrine", "secret"]
 const PROMPT := "Sealed until clear"
 const PATH_CHECK_SECONDS := 0.25
 const BUMP_SECONDS := 1.2
@@ -63,10 +67,13 @@ func setup(game_node) -> void:
     _connect(Events.player_damaged, _on_player_damaged)
 
 
-## True when a room of `kind` holding `enemies` locks its doors.
-static func kind_locks(room_kind: String, enemies: Array, kinds: Array) -> bool:
+## True when a room of `kind` holding `enemies` (and `pending` enemies still to
+## come in armed waves, PR 4) locks its doors.
+static func kind_locks(room_kind: String, enemies: Array, kinds: Array, pending: int = 0) -> bool:
     if NEVER_LOCK.has(room_kind) or not kinds.has(room_kind):
         return false
+    if pending > 0:
+        return true
     for foe in enemies:
         if int(foe.get("hp", 0)) > 0:
             return true
@@ -128,7 +135,7 @@ func update(delta: float) -> void:
     if not lockable or game == null or RunState.current_room_id != room_id:
         return
     var foes: Array = RunState.current_room().get("enemies", [])
-    if foes.is_empty():
+    if not Waves.hostiles_remaining(RunState.current_room()):
         lockable = false
         if locked:
             _unlock("cleared")
@@ -144,7 +151,9 @@ func update(delta: float) -> void:
                 links, float(config["inset"])):
             _lock()
         return
-    _update_failsafe(delta, foes)
+    # Between waves nobody is there to be unreachable.
+    if not foes.is_empty():
+        _update_failsafe(delta, foes)
 
 
 func _update_failsafe(delta: float, foes: Array) -> void:
@@ -173,6 +182,8 @@ func _despawn(foes: Array) -> void:
             RunState.boss_defeated = true
             Events.boss_defeated.emit(String(foe["definition"]))
     foes.clear()
+    RunState.current_room()["waves"] = []
+    RunState.current_room()["incoming"] = []
     push_warning("DoorLock failsafe: room %d (%s, floor seed %d) had %d unreachable hostiles %s; despawned." % [
         room_id, kind, RunState.floor_seed(), count, names])
     RunState.record_failsafe_despawn(count)
@@ -197,11 +208,17 @@ func _unlock(reason: String) -> void:
     Events.doors_unlocked.emit(room_id, reason)
 
 
+## PR 4: a challenge altar armed the room; the doors seal `delay` s from now.
+func rearm() -> void:
+    _on_room_entered(room_id, kind, {}, false)
+
+
 func _on_room_entered(id: int, room_kind: String, _entry: Dictionary, _first: bool) -> void:
     room_id = id
     kind = room_kind
-    lockable = kind_locks(room_kind, RunState.current_room().get("enemies", []),
-        config["locking_kinds"])
+    var state: Dictionary = RunState.current_room()
+    lockable = kind_locks(room_kind, state.get("enemies", []), config["locking_kinds"],
+        Waves.pending(state) if Waves.armed(state) else 0)
     locked = false
     since_entry = 0.0
     failsafe = 0.0

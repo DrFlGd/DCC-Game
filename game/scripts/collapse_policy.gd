@@ -9,11 +9,11 @@ extends RefCounted
 
 const RunRules = preload("res://scripts/core/run_rules.gd")
 ## Kinds that must never lie on the cheapest mandatory route (COLLAPSE_SYSTEM §9.3).
-const OPTIONAL_KINDS := ["elite", "trap", "shrine"]
+const OPTIONAL_KINDS := ["elite", "trap", "shrine", "challenge"]
 ## OPTIONAL_KINDS plus the guild hall, which is kept off the cheapest route too
 ## (§9.4 "not on the spine"): a free guild on an equal-length detour would
 ## otherwise make the route, and so the budget, 2 ticks cheaper.
-const OFF_ROUTE_KINDS := ["elite", "trap", "shrine", "guild_hall"]
+const OFF_ROUTE_KINDS := ["elite", "trap", "shrine", "challenge", "guild_hall"]
 ## Tie-break weight so the route search prefers routes without optional kinds.
 const _SPECIAL_PENALTY := 1
 const _COST_SCALE := 1000

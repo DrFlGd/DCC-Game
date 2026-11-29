@@ -4,6 +4,9 @@ extends RefCounted
 ## Algorithm per roll: empty_chance check -> pick a rarity from the depth curve x table
 ## multipliers (only rarities that still have an eligible record) -> pick a record of
 ## that rarity weighted by its source weight x optional loot_weight.
+## Records tagged NO_LOOT_TAG (shrine pacts, PR 4) are never candidates.
+
+const NO_LOOT_TAG := "no_loot"
 
 ## Highest band of rarity_weights_by_depth whose min_depth <= depth.
 static func rarity_weights(db: Dictionary, depth: int) -> Dictionary:
@@ -34,6 +37,9 @@ static func eligible_candidates(db: Dictionary, table_id: String, depth: int,
                 continue
             var record_id: String = String(entry.get("id", ""))
             if excluded.has(record_id) or int(entry.get("min_depth", 1)) > depth:
+                continue
+            # PR 4: shrine pacts and other scripted records never drop or sell.
+            if Array(entry.get("tags", [])).has(NO_LOOT_TAG):
                 continue
             if source.has("kind") and String(entry.get("kind", "")) != String(source["kind"]):
                 continue

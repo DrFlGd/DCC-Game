@@ -16,6 +16,12 @@ extends SceneTree
 ##   moments (the default of tools/capture.sh) 01-title.png, 02-first-room.png,
 ##           03-combat.png, 04-pause.png, 05-level-up.png: key moments of one
 ##           seed, for before/after comparisons in pull requests.
+##   rooms   (PR 4) one shot per room kind and room feature, jumping straight
+##           to the first room of that kind on floors 1-6 of the seed:
+##           10-challenge-altar, 11-challenge-waves, 12-shrine, 13-trap-gauntlet,
+##           14-elite, 15-secret-wall, 16-secret-revealed, 17-secret-room,
+##           18-explosive-fuse, 19-explosive-blast, 20-room-reward,
+##           21-wave-two (add --room KIND to only jump to that kind).
 ##   screens every menu and overlay (title, settings, controls, a stocked HUD
 ##           with a pickup tooltip, floor map, choice dialog, pause pages,
 ##           level-up, intermission, summary), then the HUD, level-up and
@@ -32,7 +38,7 @@ extends SceneTree
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const Layout = preload("res://scripts/room_layout.gd")
-const SETS := ["readme", "moments", "screens"]
+const SETS := ["readme", "moments", "screens", "rooms"]
 ## Frames after entering the fight room at which 03-combat.png is taken.
 const COMBAT_SHOT_FRAME := 50
 
@@ -40,6 +46,7 @@ var seed_value := 5150
 var out_dir := ""
 var set_name := "readme"
 var clip_frames := 0
+var room_filter := ""
 var game
 var run_state: Node
 var saved := 0
@@ -58,6 +65,8 @@ func _initialize() -> void:
             set_name = args[i + 1]
         elif args[i] == "--clip-frames" and has_value:
             clip_frames = maxi(0, int(args[i + 1]))
+        elif args[i] == "--room" and has_value:
+            room_filter = args[i + 1]
     if not SETS.has(set_name):
         push_error("screenshot: unknown --set '%s' (use one of %s)" % [set_name, SETS])
         quit(2)
@@ -84,6 +93,8 @@ func _run() -> void:
         await _moments()
     elif set_name == "screens":
         await _screens()
+    elif set_name == "rooms":
+        await _rooms()
     else:
         await _readme()
     print("CAPTURE %s %d files in %s (seed %d, set %s)" % [
@@ -255,6 +266,170 @@ func _screens() -> void:
     game.settings_screen.close()
     settings.set_value("text_scale", saved_scale)
     settings.set_value("high_contrast", saved_contrast)
+
+
+## PR 4: one shot per new room kind and feature (see the class comment).
+func _rooms() -> void:
+    game.start_run(seed_value)
+    await _frames(5)
+    if _wants("challenge") and _jump_to("challenge"):
+        await _idle(40)
+        await _shot("10-challenge-altar.png")
+        for feature in run_state.current_room()["interactables"]:
+            if String(feature["kind"]) == "altar":
+                game.player.world_position = Vector2(feature["pos"]) + Vector2(0, 20)
+                game.services.use_altar(feature)
+        await _idle(24)
+        await _shot("11-challenge-waves.png")
+    if _wants("shrine") and _jump_to("shrine"):
+        for feature in run_state.current_room()["interactables"]:
+            if String(feature["kind"]) == "shrine":
+                game.player.world_position = Vector2(feature["pos"]) + Vector2(0, 16)
+        await _idle(10)
+        game.services.try_interact()
+        await _frames(10)
+        await _shot("12-shrine.png")
+        game.services.dialog.cancel()
+        await _frames(2)
+    if _wants("trap") and _jump_to("trap"):
+        await _idle(20)
+        var gauntlet: Dictionary = run_state.current_room().get("gauntlet", {})
+        var gauntlet_script: Script = load("res://scripts/gauntlet.gd")
+        for _i in range(240):
+            var warning := 0
+            for device in gauntlet.get("devices", []):
+                if String(device["kind"]) == "spike_line" and gauntlet_script.cycle_state(device,
+                        float(gauntlet["clock"])) != "idle":
+                    warning += 1
+            if warning > 0:
+                break
+            await _idle(1)
+        await _idle(6)
+        await _shot("13-trap-gauntlet.png")
+    if _wants("elite") and _jump_to("elite"):
+        await _fight(90)
+        await _shot("14-elite.png")
+        Input.action_release("fire")
+    if _wants("secret") and _jump_to("secret"):
+        var wall: Dictionary = run_state.current_room()["secret_wall"]
+        var door: Vector2 = Layout.DOOR_CENTERS[String(wall["direction"])]
+        game.player.world_position = door + (Layout.MID - door).normalized() * 40.0
+        game.player.aim_at(door)
+        for _hit in range(2):
+            game.props.hit_wall(door)
+            await _idle(10)
+        await _idle(10)
+        await _shot("15-secret-wall.png")
+        game.props.hit_wall(door)
+        await _idle(8)
+        await _shot("16-secret-revealed.png")
+        await _idle(20)
+        game._enter_neighbor(String(wall["direction"]))
+        await _idle(30)
+        await _shot("17-secret-room.png")
+    if _wants("explosive") and _jump_to("explosive"):
+        var barrels: Array = []
+        for prop in run_state.current_room().get("destructibles", []):
+            if String(prop["kind"]) == "explosive":
+                barrels.append(prop)
+        for foe in run_state.current_room().get("enemies", []):
+            foe["dormant"] = 999.0
+        game.player.world_position = Vector2(barrels[0]["pos"]) + Vector2(0, 70).limit_length(70)
+        game.player.world_position = game.player.world_position.clamp(Vector2(16, 16), Layout.ARENA.size - Vector2(16, 16))
+        game.props.damage_prop(barrels[0], 1, "player")
+        await _idle(16)
+        await _shot("18-explosive-fuse.png")
+        for _i in range(60):
+            if not game.props.blasts.is_empty():
+                break
+            await _idle(1)
+        await _idle(3)
+        await _shot("19-explosive-blast.png")
+    # The staged kills below would open the level-up screen: Game's XP award
+    # is unhooked for these shots (and hooked up again after them).
+    var events: Node = get_root().get_node("Events")
+    events.enemy_killed.disconnect(game._on_enemy_killed)
+    if _wants("reward") and (_jump_to("reward") or _jump_to("reward:consumable")):
+        var room: Dictionary = run_state.current_room()
+        for _i in range(600):
+            if not load("res://scripts/waves.gd").hostiles_remaining(room):
+                break
+            for foe in room["enemies"].duplicate():
+                if int(foe["hp"]) > 0:
+                    game.combat.apply_damage(foe, int(foe["hp"]) + 50, {"source": "player"})
+            game.waves.land_all_now()
+            await _idle(1)
+        await _idle(40)
+        await _shot("20-room-reward.png")
+    if _wants("waves") and _jump_to("normal"):
+        var room: Dictionary = run_state.current_room()
+        for foe in room["enemies"].duplicate():
+            if int(foe["hp"]) > 0:
+                game.combat.apply_damage(foe, int(foe["hp"]) + 50, {"source": "player"})
+        await _idle(45)
+        await _shot("21-wave-two.png")
+    events.enemy_killed.connect(game._on_enemy_killed)
+
+
+func _wants(kind: String) -> bool:
+    return room_filter == "" or room_filter == kind
+
+
+## Plays `frames` frames without input, the crawler's HP topped up.
+func _idle(frames: int) -> void:
+    Input.action_release("fire")
+    for _i in frames:
+        run_state.hp = run_state.max_hp
+        await process_frame
+
+
+## Moves the run to the first room of `kind` on floors 1-6 (changing floor if
+## needed) and enters it through its first door, as a real transition would
+## look (room_entered fires; no ticks are spent). "secret" finds a room with a
+## hidden secret wall; "explosive" a normal room with explosive barrels;
+## "reward" a normal room whose clear reward is a pick-1-of-2 ("reward:<kind>"
+## for another reward kind); "normal" the
+## first normal room. Returns false if none exists.
+func _jump_to(kind: String) -> bool:
+    var generator: Script = load("res://scripts/floor_generator.gd")
+    for depth in range(1, 7):
+        if depth != int(run_state.depth):
+            game._start_floor(depth)
+        for room in run_state.floor["rooms"]:
+            var id: int = int(room["id"])
+            var match_kind: bool = String(room["kind"]) == kind
+            if kind == "secret":
+                match_kind = generator.has_hidden_secret(room)
+            elif kind == "explosive":
+                match_kind = String(room["kind"]) == "normal" and _has_explosive(id)
+            elif kind.begins_with("reward"):
+                var rewards: Script = load("res://scripts/room_rewards.gd")
+                var wanted: String = "choice" if kind == "reward" else kind.trim_prefix("reward:")
+                match_kind = String(room["kind"]) == "normal" and String(rewards.roll(
+                    load("res://scripts/content/content_db.gd").default_db(), rewards.rules(run_state.config),
+                    "normal", run_state.floor_seed(), int(run_state.depth), id, int(run_state.max_hp))["reward"]) == wanted
+            if not match_kind or id == int(run_state.floor["start_id"]):
+                continue
+            var door: String = String(room["neighbors"].keys()[0])
+            run_state.current_room_id = id
+            run_state.visited[id] = true
+            game.combat.clear_projectiles()
+            game.combat.clear_hazards()
+            game.player.enter_through({"N": "S", "S": "N", "E": "W", "W": "E"}[door])
+            game._load_room(id)
+            run_state.get_node("/root/Events").room_entered.emit(id, String(room["kind"]), {}, true)
+            return true
+    push_warning("screenshot: no %s room on floors 1-6 for seed %d" % [kind, seed_value])
+    return false
+
+
+## Loads room `id` (if needed) and reports whether it holds an explosive barrel.
+func _has_explosive(id: int) -> bool:
+    game._load_room(id)
+    for prop in run_state.room_states[id].get("destructibles", []):
+        if String(prop["kind"]) == "explosive":
+            return true
+    return false
 
 
 ## Gives the crawler an active item, consumables, a passive and an active

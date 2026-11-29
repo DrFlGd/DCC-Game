@@ -29,6 +29,16 @@ extends SceneTree
 ## of every 2.4 s), which is also what the ratings call passive. Prints one
 ## line per depth: start seconds, clock left at the exit (mean / min), how many
 ## floors collapsed or went into grace, the mean peak tier and seconds earned.
+##
+## PR 6 adds --perks none|greedy (both modes): before each depth the crawler
+## is levelled to LEVEL_AT_DEPTH (a typical level on arrival) through the real
+## level-up flow (auto stats + one pick per level), and the greedy perk
+## picker takes, from each offer, a card that completes a synergy, else the
+## perk sharing the most build tags, else the rarest perk, else the first
+## card. `none` levels the same way but only takes stat packages (or skips
+## the pick), so the two runs differ only by perks. Both step the ratings
+## meter and the BuildSystem (orbitals, streaks) with the room.
+##   godot --headless --path game --script ../tools/room_pace.gd -- --perks greedy --depths 1-3
 ## Game scripts use autoloads, so everything is load()ed at runtime.
 
 const FRAME := 1.0 / 60.0
@@ -56,6 +66,13 @@ var _burst := 0.0
 ## Degrees of aim error per frame and the retarget delay of the human-ish bot.
 const AIM_ERROR := 9.0
 const REACTION := 0.3
+## --perks: "" (off, the PR 4 / PR 5 numbers), "none" or "greedy".
+var perks := ""
+## Level on arrival at depth 1..6 for --perks (from PR 5 floor runs: about
+## two levels on floor 1, one per floor after).
+const LEVEL_AT_DEPTH := [1, 3, 4, 5, 6, 7]
+const RARITY_RANK := {"common": 0, "uncommon": 1, "rare": 2, "sponsored": 3, "epic": 3, "legendary": 4}
+var _picked: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -70,6 +87,8 @@ func _initialize() -> void:
             floors = true
         elif args[i] == "--passive":
             passive = true
+        elif args[i] == "--perks" and has_value:
+            perks = args[i + 1]
         elif args[i] == "--kind" and has_value:
             kind = args[i + 1]
         elif args[i] == "--rooms" and has_value:
@@ -98,8 +117,8 @@ func _run() -> void:
         game.queue_free()
         quit(0)
         return
-    print("room pace: kind %s, %d seeds, up to %d rooms per floor, %s bot (seconds)" % [kind, seeds,
-        rooms_per_floor, "human-ish" if human else "perfect"])
+    print("room pace: kind %s, %d seeds, up to %d rooms per floor, %s bot%s (seconds)" % [kind, seeds,
+        rooms_per_floor, "human-ish" if human else "perfect", (", perks " + perks) if perks != "" else ""])
     for depth in depths:
         var times: Array[float] = []
         var waves := 0
@@ -107,6 +126,7 @@ func _run() -> void:
             game.start_run(seed_value * 977)
             if depth > 1:
                 game._start_floor(depth)
+            _build_up(depth)
             var played := 0
             for room in rs.floor["rooms"]:
                 if played >= rooms_per_floor:
@@ -125,9 +145,9 @@ func _run() -> void:
         if count == 0:
             print("depth %d: no %s rooms" % [depth, kind])
             continue
-        print("depth %d: %d rooms, %.1f waves, mean %.1f, median %.1f, p10 %.1f, p90 %.1f" % [depth, count,
+        print("depth %d: %d rooms, %.1f waves, mean %.1f, median %.1f, p10 %.1f, p90 %.1f%s" % [depth, count,
             float(waves) / float(count), total / float(count), times[count / 2],
-            times[int(count * 0.1)], times[mini(count - 1, int(count * 0.9))]])
+            times[int(count * 0.1)], times[mini(count - 1, int(count * 0.9))], _build_note()])
     game.queue_free()
     quit(0)
 
@@ -151,6 +171,7 @@ func _run_floors() -> void:
             game.start_run(seed_value * 977)
             if depth > 1:
                 game._start_floor(depth)
+            _build_up(depth)
             starts.append(rs.clock)
             var route: Array = rs.floor["mandatory_route"]
             var outcome := "exit"
@@ -211,6 +232,8 @@ func _run_floors() -> void:
         print("depth %d: start %.0f s, clock left at exit mean %.1f s, min %.1f s, %d/%d collapsed, %d died, %d graces, peak tier %.1f, earned %.1f s" % [
             depth, starts[0], total / float(count), lowest, collapsed, seeds, died, graces,
             peaks / float(seeds), earned / float(seeds)])
+        if perks != "":
+            print("  " + _build_note())
 
 
 ## Runs `seconds` of clock-only frames (the walk to a door).
@@ -353,5 +376,80 @@ func _bot(step: float, state: Dictionary) -> void:
     game.combat.update_hazards(step)
     game.props.update(step)
     game.items.update(step)
+    if perks != "":
+        game.builds.update(step)
+        if not floors:
+            game.show_director.update(step)
     game.services.update(step)
     game.door_lock.update(step)
+
+
+## --perks: levels the crawler to LEVEL_AT_DEPTH[depth - 1] through the real
+## level-up flow and picks every card (see the class comment).
+func _build_up(depth: int) -> void:
+    if perks == "":
+        return
+    var target: int = int(LEVEL_AT_DEPTH[clampi(depth - 1, 0, LEVEL_AT_DEPTH.size() - 1)])
+    var RPG = load("res://scripts/rpg_rules.gd")
+    if target > rs.level:
+        rs.award_xp(maxi(0, int(RPG.XP_THRESHOLDS[target - 1]) - rs.xp))
+    var guard := 0
+    while rs.pending_perk_picks > 0 and guard < 20:
+        guard += 1
+        var offer: Array = game.current_perk_offer()
+        var index: int = _greedy(offer) if perks == "greedy" else _stats_only(offer)
+        if index < 0:
+            rs.pending_perk_picks -= 1
+            continue
+        var card: Dictionary = offer[index]
+        _picked[String(card.get("name", ""))] = int(_picked.get(String(card.get("name", "")), 0)) + 1
+        game._on_perk_picked(index)
+    game.character_menu.close_menu()
+    game._change_state(game.State.RUNNING)
+    game.items.recompute()
+
+
+## Greedy: completes a synergy > most shared build tags > rarest > first.
+func _greedy(offer: Array) -> int:
+    var owned: Dictionary = {}
+    for entry in rs.inventory.get("passives", []):
+        for tag in load("res://scripts/content/content_db.gd").item(String(entry["id"])).get("tags", []):
+            owned[String(tag)] = true
+    var best := -1
+    var best_score := -1.0
+    for i in range(offer.size()):
+        var card: Dictionary = offer[i]
+        if String(card.get("kind", "")) != "perk":
+            continue
+        var score: float = 0.0
+        if not Array(card.get("completes", [])).is_empty():
+            score += 100.0
+        for tag in card.get("tags", []):
+            if owned.has(String(tag)):
+                score += 10.0
+        score += float(RARITY_RANK.get(String(card.get("rarity", "common")), 0))
+        if score > best_score:
+            best_score = score
+            best = i
+    return best if best >= 0 else 0
+
+
+## --perks none: a stat package when one is offered, else no pick.
+func _stats_only(offer: Array) -> int:
+    for i in range(offer.size()):
+        if String(offer[i].get("kind", "")) == "stats":
+            return i
+    return -1
+
+
+func _build_note() -> String:
+    if perks == "":
+        return ""
+    var names: Array = _picked.keys()
+    names.sort_custom(func(a, b): return int(_picked[a]) > int(_picked[b]))
+    var top: PackedStringArray = []
+    for name in names.slice(0, 6):
+        top.append("%s x%d" % [name, int(_picked[name])])
+    _picked.clear()
+    return "  | level %d, synergies %s, top picks: %s" % [rs.level, str(rs.build.get("synergies", [])),
+        ", ".join(top)]

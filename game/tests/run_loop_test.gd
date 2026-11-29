@@ -97,10 +97,10 @@ func _run() -> void:
 
     # --- Floor 1 clock -----------------------------------------------------
     # Gameplay rework PR 4: 11 visible rooms (plus a hidden secret). PR 5: the
-    # real-time clock starts at 195 s (COLLAPSE_SYSTEM §4).
+    # real-time clock starts at 130 s (COLLAPSE_SYSTEM §4).
     check(rs.depth == 1 and RunRules.visible_rooms(rs.floor) == 11
         and rs.floor["rooms"].size() == 12, "floor 1 has 11 rooms and a secret room")
-    check(rs.clock == 195.0 and rs.floor_budget == 195.0, "floor 1 starts at 195 s for seed 424242")
+    check(rs.clock == 130.0 and rs.floor_budget == 130.0, "floor 1 starts at 130 s for seed 424242")
     check(float(rs.telemetry["time_earned"]) == 0.0, "the floor's starting time is not time_earned")
 
     # --- Exit -> intermission -> floor 2 ------------------------------------
@@ -127,7 +127,7 @@ func _run() -> void:
         "run continues; floors_cleared counted")
     var recap: Dictionary = game.intermission_screen.recap
     check(int(recap["depth"]) == 1 and int(recap["rooms_explored"]) == rs.visited.size()
-        and int(recap["rooms_total"]) == 11 and float(recap["budget"]) == 195.0
+        and int(recap["rooms_total"]) == 11 and float(recap["budget"]) == 130.0
         and float(recap["clock_left"]) > 0.0 and recap.has("show"),
         "intermission recap: floor, rooms explored / total, clock budget and left, show record")
     check(int(recap["healed"]) == 3 and rs.hp == rs.max_hp - 3,
@@ -148,8 +148,8 @@ func _run() -> void:
         "visited and room_states reset (start room only)")
     check(not rs.boss_defeated and rs.clock_ledger.is_empty(), "boss flag and ledger reset")
     var expected_budget: float = game.rules.start_seconds(rs.floor, 2)
-    check(rs.clock == expected_budget and rs.floor_budget == expected_budget and expected_budget == 220.0,
-        "fresh floor 2 clock (220 s for seed 424242)")
+    check(rs.clock == expected_budget and rs.floor_budget == expected_budget and expected_budget == 145.0,
+        "fresh floor 2 clock (145 s for seed 424242)")
     check(rs.xp == xp_before and rs.level == level_before and rs.ability_scores == scores_before
         and rs.hp == hp_carry, "XP, level, scores and HP carry over")
     check(game.player.world_position == game.ROOM.get_center(), "player placed at start centre")
@@ -192,6 +192,14 @@ func _run() -> void:
             "damage_dealt", "damage_taken", "kills", "level", "xp", "seed"]:
         check(died.has(key), "summary has " + key)
     check(game.summary_screen.retry_button.has_focus(), "Retry seed has focus")
+    # PR 8: Copy run report (PLAYTEST.md): compact JSON for playtest notes.
+    var report = JSON.parse_string(game.summary_screen.copy_report())
+    check(report is Dictionary and int(report["seed"]) == SEED and report["outcome"] == "defeated"
+        and report["cause"] == "rat_scavenger" and Array(report["floors"]).size() == 1
+        and String(report["version"]).begins_with("v") and report.has("perks") and report.has("synergies")
+        and Dictionary(report["floors"][0]).has("clock_left") and Dictionary(report["floors"][0]).has("peak_tier"),
+        "the run report carries seed, outcome, version, build and floors")
+    check(game.summary_screen.copy_label.text.begins_with("Run report copied"), "the copy is confirmed on screen")
     game.summary_screen.retry_requested.emit()
     check(game.state == S.RUNNING and rs.seed == SEED and not game.summary_screen.is_open(),
         "Retry seed restarts")
@@ -232,7 +240,7 @@ func _run() -> void:
 
     # --- Legacy direct start_run from any state ------------------------------
     game.start_run(SEED)
-    check(game.state == S.RUNNING and rs.clock == 195.0, "start_run works directly from TITLE")
+    check(game.state == S.RUNNING and rs.clock == 130.0, "start_run works directly from TITLE")
     check(seen.get("run_ended", []).size() > runs_before, "runs ended during the test")
 
     game.queue_free()

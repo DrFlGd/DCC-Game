@@ -19,7 +19,11 @@ const DEFAULT_CAPS := {"start": 14, "guild_hall": 14, "exit": 14, "treasure": 14
     "shrine": 14, "trap": 21, "elite": 32}
 ## Obstacles in a normal room when the config gives none (prototype_rules.json
 ## `obstacle_count`).
-const DEFAULT_DENSITY := 40
+const DEFAULT_DENSITY := 32
+## Share of static obstacles drawn as rubble (skull piles); the rest are
+## pillars (barrels). PR 8: 0.63 -> 0.5 with 40 -> 32 obstacles in normal
+## rooms, so about 16 skull piles instead of 25 and the same barrels.
+const RUBBLE_SHARE := 0.5
 ## The always-open staging area around the room centre (8x6 cells), where the
 ## crawler arrives on a floor start and props stand.
 const STAGING := Rect2i(13, 6, 8, 6)
@@ -155,7 +159,7 @@ static func generate(seed_value: int, room_id: int, links: Dictionary, kind: Str
         if not exits_reachable(blocked, links):
             blocked.erase(cell)
             continue
-        var kind_name := "rubble" if rng.randf() < 0.63 else "pillar"
+        var kind_name := "rubble" if rng.randf() < RUBBLE_SHARE else "pillar"
         props.append({"cell": cell, "kind": kind_name})
     var result := {"blocked": blocked, "props": props, "interactables": [], "plates": []}
     _add_features(result, seed_value, room_id, links, kind, plate_rules)

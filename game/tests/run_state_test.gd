@@ -51,7 +51,7 @@ func _run() -> void:
     check(rs.depth == 1 and rs.outcome == "running" and not rs.boss_defeated, "fresh run flags")
     check(rs.clock == float(rs.config["collapse"]["clock"]["slack_seconds"]) and rs.show.is_empty(),
         "clock from config until the first floor sets it; show state reset")
-    check(rs.xp == 0 and rs.level == 1 and rs.pending_stat_points == 0 and rs.pending_perk_picks == 0,
+    check(rs.xp == 0 and rs.level == 1 and not ("pending_stat_points" in rs) and rs.pending_perk_picks == 0,
         "fresh progression")
     check(rs.ability_scores == rs.config["player_ability_scores"], "scores from config")
     check(rs.hp == rs.max_hp and rs.max_hp == 12 and rs.ac == 12 and rs.proficiency == 2,
@@ -72,7 +72,7 @@ func _run() -> void:
     var start: Dictionary = rs.ability_scores.duplicate()
     rs.award_xp(2700)
     check(rs.xp == 2700 and rs.level == 4, "2700 XP reaches level 4")
-    check(rs.pending_perk_picks == 3 and rs.pending_stat_points == 0, "three levels bank three picks")
+    check(rs.pending_perk_picks == 3 and not ("pending_stat_points" in rs), "three levels bank three picks")
     check(seen["xp_gained"] == [[2700, 2700]], "xp_gained(amount, total)")
     check(seen["level_up"] == [[4, 3]], "one level_up for a multi-level award")
     check(int(rs.ability_scores["CON"]) == int(start["CON"]) + 2 and int(rs.ability_scores["DEX"])

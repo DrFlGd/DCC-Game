@@ -310,8 +310,27 @@ static func pick_boss(catalogue: Dictionary, depth: int, rng: RandomNumberGenera
     if options.is_empty():
         return {}
     var option: Dictionary = options[rng.randi_range(0, options.size() - 1)]
-    return {"id": String(option["id"]), "elite": String(option.get("elite", "")),
+    var pick := {"id": String(option["id"]), "elite": String(option.get("elite", "")),
         "role": "boss", "threat": 0, "boss": true}
+    if not option.get("rematch", {}).is_empty():
+        pick["rematch"] = option["rematch"].duplicate()
+    return pick
+
+
+## PR 8: a boss met again on the second floor of its pair is tougher
+## (`encounters.boss_pool` option `rematch`): HP x hp_mult, +damage_add to
+## every hit and its attack rolls, and pauses between patterns x pause_mult
+## (BossBrain reads `pause_mult`).
+static func apply_rematch(foe: Dictionary, rematch: Dictionary) -> void:
+    if rematch.is_empty():
+        return
+    var hp_total: int = maxi(1, int(round(float(foe.get("max_hp", 1)) * float(rematch.get("hp_mult", 1.0)))))
+    foe["hp"] = hp_total
+    foe["max_hp"] = hp_total
+    foe["damage_bonus_add"] = int(foe.get("damage_bonus_add", 0)) + int(rematch.get("damage_add", 0))
+    foe["attack_bonus_add"] = int(foe.get("attack_bonus_add", 0)) + int(rematch.get("damage_add", 0))
+    foe["pause_mult"] = float(rematch.get("pause_mult", 1.0))
+    foe["rematch"] = true
 
 
 ## Chooses the enemies for a room (ENCOUNTER_RULES §4.1, waves §3.1) and
@@ -702,6 +721,8 @@ static func generate_waves(catalogue: Dictionary, kind: String, seed_value: int,
                 continue
             var foe: Dictionary = make_instance(catalogue, enemy_id, candidates[0], int(plan["band"]),
                 String(pick.get("elite", "")), "%d_%d" % [room_id, serial])
+            if bool(pick.get("boss", false)):
+                apply_rematch(foe, pick.get("rematch", {}))
             serial += 1
             foe["attack_cooldown"] = rng.randf_range(float(first[0]), float(first[1]))
             foe["rng_seed"] = rng.randi()
@@ -1719,6 +1740,14 @@ static func _validate_settings(catalogue: Dictionary, problems: Array[String]) -
             var elite: String = String(option.get("elite", ""))
             if elite != "" and not modifiers.has(elite):
                 problems.append("encounters.boss_pool: unknown elite modifier '%s'" % elite)
+            var rematch: Dictionary = option.get("rematch", {})
+            if not rematch.is_empty():
+                var hp_mult: float = float(rematch.get("hp_mult", 1.0))
+                var damage_add: int = int(rematch.get("damage_add", 0))
+                var pause_mult: float = float(rematch.get("pause_mult", 1.0))
+                if hp_mult < 1.0 or hp_mult > 1.5 or damage_add < 0 or damage_add > 3 \
+                        or pause_mult < 0.5 or pause_mult > 1.0:
+                    problems.append("encounters.boss_pool: rematch of '%s' needs hp_mult 1-1.5, damage_add 0-3, pause_mult 0.5-1" % boss_id)
 
 
 static func _validate_enemy(catalogue: Dictionary, enemy_id: String, data: Dictionary,

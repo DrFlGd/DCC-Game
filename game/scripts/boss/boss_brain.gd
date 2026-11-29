@@ -503,7 +503,8 @@ static func _finish(foe: Dictionary, script: Dictionary, actions: Array[Dictiona
     st["plans"] = []
     st["telegraphs"] = []
     var pause: Array = script.get("pause", [0.45, 0.8])
-    st["pause"] = rng_for(foe, "pause").randf_range(float(pause[0]), float(pause[1]))
+    st["pause"] = rng_for(foe, "pause").randf_range(float(pause[0]), float(pause[1])) \
+        * float(foe.get("pause_mult", 1.0))
     _set_mode(foe, "idle", 0.0)
     foe["state"] = "idle"
 

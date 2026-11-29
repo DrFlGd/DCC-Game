@@ -8,10 +8,11 @@
         "stun_vulnerable_mult": 1.25,
         "close_call_px": 22,
         "intro_seconds": 1.5,
+        "touch_up_ratio": 0.6,
         "min_gap_px": 24,
         "bullet_ttl": 3.2,
         "speed_phase_seconds": 18,
-        "boss_down": {"slowmo_seconds": 0.5, "slowmo_scale": 0.3, "clock_seconds": [20, 5], "per_clean_phase": 0.5},
+        "boss_down": {"slowmo_seconds": 0.5, "slowmo_scale": 0.3, "clock_seconds": [10, 2], "per_clean_phase": 0.5},
         "styles": {
             "orb": {"rim": "#16040f", "body": "#ff3fa0", "core": "#ffd2ec", "radius": 4.5},
             "venom": {"rim": "#0c1404", "body": "#b6ff3a", "core": "#f4ffd6", "radius": 4.5},
@@ -37,7 +38,7 @@
     },
     "scripts": {
         "armored_brute": {
-            "pause": [0.9, 1.4],
+            "pause": [1.2, 1.7],
             "title": "THE ARMORED BRUTE",
             "epithet": "Undefeated in 41 hallway brawls",
             "sponsor": "Knuckle Butter: spreads on anything, including you",
@@ -80,8 +81,8 @@
                     "name": "Maul Combo", "telegraph": 0.5, "recovery": 0.55, "cooldown": 2.0,
                     "move": "chase", "range": [0, 70],
                     "steps": [
-                        {"type": "swipe", "at": 0.0, "arc": 130, "reach": 36, "die": 6, "bonus": -1, "knockback": 26},
-                        {"type": "swipe", "at": 0.45, "arc": 130, "reach": 40, "die": 6, "bonus": -1, "knockback": 30, "track": true}
+                        {"type": "swipe", "at": 0.0, "arc": 130, "reach": 36, "die": 4, "bonus": -1, "knockback": 26},
+                        {"type": "swipe", "at": 0.45, "arc": 130, "reach": 40, "die": 4, "bonus": -1, "knockback": 30, "track": true}
                     ]
                 },
                 "shoulder_charge": {
@@ -89,14 +90,14 @@
                     "move": "hold", "range": [60, 999],
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 300, "distance": 240, "bounces": 0, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 48, "stun": 1.1}
+                            "die": 4, "bonus": 0, "knockback": 48, "stun": 1.1}
                     ]
                 },
                 "ground_pound": {
                     "name": "Ground Pound", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 40, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 125, "max_radius": 230, "thickness": 10, "gap": 70}]}
                     ]
                 },
@@ -105,14 +106,14 @@
                     "move": "hold",
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 330, "distance": 520, "bounces": 2, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 50, "stun": 1.0}
+                            "die": 4, "bonus": 0, "knockback": 50, "stun": 1.0}
                     ]
                 },
                 "quake_stomp": {
                     "name": "Quake Stomp", "telegraph": 0.7, "recovery": 0.6, "cooldown": 5.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 44, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 44, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 130, "max_radius": 240, "thickness": 10, "gap": 70},
                                 {"speed": 95, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 180}]}
                     ]
@@ -132,8 +133,8 @@
                     "move": "hold",
                     "steps": [
                         {"type": "charge", "at": 0.0, "speed": 340, "distance": 760, "bounces": 3, "width": 28,
-                            "die": 6, "bonus": 0, "knockback": 50, "stun": 0.0},
-                        {"type": "slam", "at": "after", "radius": 40, "die": 6, "bonus": 0, "knockback": 40,
+                            "die": 4, "bonus": 0, "knockback": 50, "stun": 0.0},
+                        {"type": "slam", "at": "after", "radius": 40, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 130, "max_radius": 220, "thickness": 10, "gap": 70}]}
                     ]
                 },
@@ -141,7 +142,7 @@
                     "name": "Aftershock", "telegraph": 0.7, "recovery": 0.6, "cooldown": 6.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 42, "die": 6, "bonus": 0, "knockback": 40,
+                        {"type": "slam", "at": 0.0, "radius": 42, "die": 4, "bonus": 0, "knockback": 40,
                             "waves": [{"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70},
                                 {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 120, "delay": 0.5},
                                 {"speed": 135, "max_radius": 240, "thickness": 10, "gap": 70, "gap_offset": 240, "delay": 1.0}]}
@@ -168,7 +169,7 @@
             ]
         },
         "sump_warden": {
-            "pause": [0.8, 1.2],
+            "pause": [0.4, 0.7],
             "title": "THE SUMP WARDEN",
             "epithet": "Keeper of the drains nobody cleans",
             "sponsor": "Drip-Dri Grout Sealant: because some leaks talk back",
@@ -214,16 +215,16 @@
                     "name": "Tide Spray", "telegraph": 0.5, "recovery": 0.4, "cooldown": 2.5,
                     "move": "track",
                     "steps": [
-                        {"type": "fan", "at": 0.0, "count": 7, "spread": 72, "speed": 135, "die": 6, "bonus": 0,
-                            "style": "venom", "repeat": 2, "interval": 0.4, "stagger": 6}
+                        {"type": "fan", "at": 0.0, "count": 9, "spread": 72, "speed": 165, "die": 10, "bonus": 0,
+                            "style": "venom", "repeat": 3, "interval": 0.4, "stagger": 6}
                     ]
                 },
                 "sluice_ring": {
                     "name": "Sluice Ring", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "ring", "at": 0.0, "count": 22, "gaps": 2, "gap_slots": 3, "speed": 100,
-                            "die": 6, "bonus": 0, "style": "venom", "repeat": 2, "interval": 0.55, "rotate": 16}
+                        {"type": "ring", "at": 0.0, "count": 26, "gaps": 2, "gap_slots": 3, "speed": 125,
+                            "die": 10, "bonus": 0, "style": "venom", "repeat": 3, "interval": 0.55, "rotate": 16}
                     ]
                 },
                 "flood_pulse": {
@@ -247,15 +248,15 @@
                     "name": "Whirlpool", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.4, "rate": 6, "spin": 70, "speed": 95,
-                            "die": 4, "bonus": 0, "style": "venom"}
+                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.4, "rate": 8, "spin": 70, "speed": 115,
+                            "die": 8, "bonus": 0, "style": "venom"}
                     ]
                 },
                 "undertow": {
                     "name": "Undertow", "telegraph": 0.7, "recovery": 0.7, "cooldown": 7.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "slam", "at": 0.0, "radius": 52, "pull": 34, "die": 8, "bonus": 1, "knockback": 34,
+                        {"type": "slam", "at": 0.0, "radius": 52, "pull": 34, "die": 10, "bonus": 1, "knockback": 34,
                             "waves": [{"speed": 115, "max_radius": 220, "thickness": 10, "gap": 70}]}
                     ]
                 },
@@ -263,16 +264,16 @@
                     "name": "Double Sluice", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "ring", "at": 0.0, "count": 24, "gaps": 2, "gap_slots": 3, "speed": 105,
-                            "die": 6, "bonus": 0, "style": "venom", "repeat": 3, "interval": 0.5, "rotate": 20}
+                        {"type": "ring", "at": 0.0, "count": 28, "gaps": 2, "gap_slots": 3, "speed": 130,
+                            "die": 10, "bonus": 0, "style": "venom", "repeat": 3, "interval": 0.5, "rotate": 20}
                     ]
                 },
                 "whirlpool_reverse": {
                     "name": "Riptide", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "spiral", "at": 0.0, "arms": 4, "duration": 2.4, "rate": 6, "spin": -85, "speed": 100,
-                            "die": 4, "bonus": 0, "style": "venom"}
+                        {"type": "spiral", "at": 0.0, "arms": 4, "duration": 2.4, "rate": 6, "spin": -85, "speed": 120,
+                            "die": 8, "bonus": 0, "style": "venom"}
                     ]
                 },
                 "pressure_hose": {
@@ -280,7 +281,7 @@
                     "move": "hold",
                     "steps": [
                         {"type": "beam", "at": 0.0, "length": 300, "width": 8, "sweep": 140, "duration": 1.6,
-                            "die": 8, "bonus": 0}
+                            "die": 10, "bonus": 0}
                     ]
                 }
             },
@@ -338,14 +339,14 @@
                     "move": "track",
                     "steps": [
                         {"type": "spotlight", "at": 0.0, "count": 3, "radius": 22, "follow": 1.2, "follow_speed": 120,
-                            "telegraph": 1.8, "duration": 0.5, "damage": 5, "spread": 70}
+                            "telegraph": 1.8, "duration": 0.5, "damage": 7, "spread": 70}
                     ]
                 },
                 "confetti_cannon": {
                     "name": "Confetti Cannon", "telegraph": 0.5, "recovery": 0.4, "cooldown": 3.0,
                     "move": "track",
                     "steps": [
-                        {"type": "fan", "at": 0.0, "count": 5, "spread": 48, "speed": 160, "die": 6, "bonus": 0,
+                        {"type": "fan", "at": 0.0, "count": 5, "spread": 48, "speed": 185, "die": 10, "bonus": 0,
                             "style": "star", "repeat": 3, "interval": 0.35, "stagger": 6}
                     ]
                 },
@@ -353,8 +354,8 @@
                     "name": "Marquee Lights", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "ring", "at": 0.0, "count": 20, "gaps": 3, "gap_slots": 2, "speed": 110,
-                            "die": 6, "bonus": 0, "style": "star", "repeat": 2, "interval": 0.5, "rotate": 9}
+                        {"type": "ring", "at": 0.0, "count": 20, "gaps": 3, "gap_slots": 2, "speed": 135,
+                            "die": 10, "bonus": 0, "style": "star", "repeat": 2, "interval": 0.5, "rotate": 9}
                     ]
                 },
                 "pyro_lines": {
@@ -363,16 +364,16 @@
                     "steps": [
                         {"type": "pyro", "at": 0.0, "lines": [{"axis": "row", "at": "player"},
                             {"axis": "row", "at": "offset", "offset": 64}, {"axis": "row", "at": "offset", "offset": -64}],
-                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 5, "gap": 56}
+                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 7, "gap": 56}
                     ]
                 },
                 "audience_toss": {
                     "name": "Audience Participation", "telegraph": 0.4, "recovery": 0.4, "cooldown": 6.0,
                     "move": "track",
                     "steps": [
-                        {"type": "debris", "at": 0.0, "count": 7, "radius": 16, "telegraph": 1.0, "damage": 4,
+                        {"type": "debris", "at": 0.0, "count": 7, "radius": 16, "telegraph": 1.0, "damage": 6,
                             "on_player": true, "label": "!"},
-                        {"type": "fan", "at": 0.6, "count": 6, "spread": 60, "speed": 150, "die": 6, "bonus": 0,
+                        {"type": "fan", "at": 0.6, "count": 6, "spread": 60, "speed": 175, "die": 8, "bonus": 0,
                             "style": "star"}
                     ]
                 },
@@ -380,8 +381,8 @@
                     "name": "Confetti Spiral", "telegraph": 0.6, "recovery": 0.5, "cooldown": 6.0,
                     "move": "hold",
                     "steps": [
-                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.2, "rate": 7, "spin": 95, "speed": 110,
-                            "die": 6, "bonus": 0, "style": "star"}
+                        {"type": "spiral", "at": 0.0, "arms": 3, "duration": 2.2, "rate": 7, "spin": 95, "speed": 130,
+                            "die": 10, "bonus": 0, "style": "star"}
                     ]
                 },
                 "stagehands": {
@@ -396,7 +397,7 @@
                     "move": "hold",
                     "steps": [
                         {"type": "beam", "at": 0.0, "length": 320, "width": 9, "sweep": 110, "duration": 1.8,
-                            "die": 8, "bonus": 1, "mirror": true}
+                            "die": 12, "bonus": 1, "mirror": true}
                     ]
                 },
                 "pyro_cross": {
@@ -405,18 +406,18 @@
                     "steps": [
                         {"type": "pyro", "at": 0.0, "lines": [{"axis": "row", "at": "player"},
                             {"axis": "column", "at": "player"}],
-                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 6, "gap": 56},
-                        {"type": "ring", "at": 0.7, "count": 18, "gaps": 2, "gap_slots": 3, "speed": 110,
-                            "die": 6, "bonus": 0, "style": "star"}
+                            "radius": 12, "telegraph": 1.0, "duration": 0.5, "damage": 8, "gap": 56},
+                        {"type": "ring", "at": 0.7, "count": 18, "gaps": 2, "gap_slots": 3, "speed": 135,
+                            "die": 8, "bonus": 0, "style": "star"}
                     ]
                 },
                 "encore_ring": {
                     "name": "Encore", "telegraph": 0.6, "recovery": 0.5, "cooldown": 4.5,
                     "move": "hold",
                     "steps": [
-                        {"type": "ring", "at": 0.0, "count": 22, "gaps": 2, "gap_slots": 3, "speed": 115,
-                            "die": 6, "bonus": 1, "style": "star", "repeat": 3, "interval": 0.45, "rotate": -18},
-                        {"type": "fan", "at": 1.2, "count": 5, "spread": 44, "speed": 170, "die": 6, "bonus": 1,
+                        {"type": "ring", "at": 0.0, "count": 22, "gaps": 2, "gap_slots": 3, "speed": 140,
+                            "die": 8, "bonus": 1, "style": "star", "repeat": 3, "interval": 0.45, "rotate": -18},
+                        {"type": "fan", "at": 1.2, "count": 5, "spread": 44, "speed": 190, "die": 8, "bonus": 1,
                             "style": "star"}
                     ]
                 }

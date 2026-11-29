@@ -1,7 +1,7 @@
 # Encounter Rules — budgets, composition, spawning
 
 - **Status:** **Implemented** (Wave 2C; **waves, budgets, HP and rewards revised by gameplay rework PR 4**: see [§3.1](#31-waves-gameplay-rework-pr-4), [§3.2](#32-target-room-durations-pr-4) and [§7.1](#71-room-clear-rewards-and-room-kind-chests-pr-4), which win over older sections) in [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_encounter`, `generate_encounter`) with settings under `encounters` in [`enemies.json`](../../game/data/enemies.json); deviations in [§0](#0-implementation-status-wave-2c). §1 describes the replaced prototype.
-- **Last updated:** 2026-11-29 (gameplay rework PR 4; PR 7: bosses fight alone, elites by depth, mini-bosses, boss pace in [§3.3](#33-bosses-elites-and-mini-bosses-pr-7))
+- **Last updated:** 2026-11-29 (gameplay rework PR 4; PR 8: budgets, band I–II HP and boss numbers, [BALANCE.md](BALANCE.md); PR 7: bosses fight alone, elites by depth, mini-bosses, boss pace in [§3.3](#33-bosses-elites-and-mini-bosses-pr-7))
 - **Roadmap:** Phase 4 (encounter budgets, composition, spawn constraints, validation)
 - **Related:** [Enemy tiers](ENEMY_TIERS.md) · [Procedural generation](PROCEDURAL_GENERATION.md) · [Collapse system](COLLAPSE_SYSTEM.md) · [Combat and RPG](COMBAT_AND_RPG.md)
 
@@ -50,16 +50,18 @@ Each archetype has a `threat` value in [ENEMY_TIERS.md §5](ENEMY_TIERS.md#5-sta
 
 ## 3. Threat budget by depth
 
-**PR 4 (current):** `budget(room) = round((14 + 5 × depth) × intensity × kind_multiplier)`, kind multipliers normal 1.0 · elite 1.5 · **challenge 1.6** · boss escort 0.35; trap rooms hold no enemies (their danger is the gauntlet). The budget is spent in waves (§3.1), so a room holds two to three times the enemies of a Wave 2C room, but never more than the band maximum at once per wave.
+**PR 8 (current):** `budget(room) = round((14 + 6 × depth) × intensity × kind_multiplier)`, kind multipliers normal 1.0 · elite 1.5 · **challenge 1.6** · boss 0 (bosses fight alone since PR 7, §3.3); trap rooms hold no enemies (their danger is the gauntlet). PR 8 raised `per_depth` from 5 to 6 so rooms grow with depth ([BALANCE.md](BALANCE.md)). The budget is spent in waves (§3.1), so a room holds two to three times the enemies of a Wave 2C room, but never more than the band maximum at once per wave.
 
-| Depth (band) | Light | **Standard** | Heavy | Elite (std) | Challenge (std) | Boss escort |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 (I) | 13 | **19** | 25 | 29 | 30 | 7 |
-| 2 (I) | 17 | **24** | 31 | 36 | 38 | 8 |
-| 3 (II) | 20 | **29** | 38 | 44 | 46 | 10 |
-| 4 (II) | 24 | **34** | 44 | 51 | 54 | 12 |
-| 5 (III) | 27 | **39** | 51 | 59 | 62 | 14 |
-| 6 (III) | 31 | **44** | 57 | 66 | 70 | 15 |
+| Depth (band) | Light | **Standard** | Heavy | Elite (std) | Challenge (std) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 (I) | 14 | **20** | 26 | 30 | 32 |
+| 2 (I) | 18 | **26** | 34 | 39 | 42 |
+| 3 (II) | 22 | **32** | 42 | 48 | 51 |
+| 4 (II) | 27 | **38** | 49 | 57 | 61 |
+| 5 (III) | 31 | **44** | 57 | 66 | 70 |
+| 6 (III) | 35 | **50** | 65 | 75 | 80 |
+
+PR 4 used `per_depth` 5 (standard 19 / 24 / 29 / 34 / 39 / 44 on floors 1–6) and a boss escort of 0.35.
 
 The Wave 2C formula and table below are kept for history.
 
@@ -82,7 +84,7 @@ round            half away from zero (GDScript round())
 
 Bands IV and V use the same formula with maximum enemy counts of 7 and 8. Config: `encounters.budget.base` 5, `encounters.budget.per_depth` 3, `encounters.intensity` (weights and multipliers), `encounters.kind_multiplier`.
 
-**Collapse interaction (PR 5):** the clock is real time, so fight length is the cost: a heavy room costs the seconds it takes, and its clear pays the same +8 s (+15 s elite and challenge) plus the ratings seconds. The starting time comes from the room pace in §3.2 ([COLLAPSE_SYSTEM §4](COLLAPSE_SYSTEM.md#4-starting-time--d-04)). The door preview does not reveal intensity, so heavy rooms carry better drops (§7) to make the risk worth it. *(Clock v1, before PR 5: transitions cost ticks, so fight length never cost anything.)*
+**Collapse interaction (PR 5, gains PR 8):** the clock is real time, so fight length is the cost: a heavy room costs the seconds it takes, and its clear pays the same +5 s (+10 s elite and challenge) plus the ratings seconds, up to the floor's earned-time cap. The starting time comes from the room pace in §3.2 ([COLLAPSE_SYSTEM §4](COLLAPSE_SYSTEM.md#4-starting-time--d-04)). The door preview does not reveal intensity, so heavy rooms carry better drops (§7) to make the risk worth it. *(Clock v1, before PR 5: transitions cost ticks, so fight length never cost anything.)*
 
 ### 3.1 Waves (gameplay rework PR 4)
 
@@ -103,22 +105,25 @@ Code: [`enemy_system.gd`](../../game/scripts/enemy_system.gd) (`compose_waves`, 
 - **Signals (PR 5 hooks):** `Events.wave_started(room_id, wave, total)` (wave 1 on entry or on arming), `Events.wave_cleared(room_id, wave, total)` (every enemy of that wave and its summons dead; always before `room_cleared` for the last wave). `WaveDirector.timers` (`since_wave`, `since_empty`) are there for speed-clear scoring. Kills also emit `Events.enemy_killed_by(definition_id, flavour)` with `wave` and `environment_kill`.
 - **Re-entry:** spawns still telegraphing when the crawler leaves (only possible during grace) re-pick their spot for the new entry and restart their telegraph.
 
-### 3.2 Target room durations (PR 4)
+### 3.2 Target room durations (PR 4, retuned in PR 8)
 
-**Target:** a normal room takes about **20–40 s** on floor 1 and grows with depth (about 35–60 s by floor 6 for a player at the expected level); elite and challenge rooms run about 1.5× a normal room.
+**Target (PR 8):** the competent bot ([BALANCE.md](BALANCE.md), it dodges and levels like a player) clears a normal room in about **15–25 s on floor 1, rising to 25–35 s on floor 6**; a player takes somewhat longer. Elite and challenge rooms run about 1.5× a normal room. PR 8 raised band I and II HP and `budget.per_depth` (5 → 6) because floor 1 rooms fell in about 15 s and deeper rooms barely grew; the measured times are in [BALANCE.md §4](BALANCE.md#4-results-before-and-after). The PR 4 target and measurement below are kept as history.
+
+**Target (PR 4):** a normal room takes about **20–40 s** on floor 1 and grows with depth (about 35–60 s by floor 6 for a player at the expected level); elite and challenge rooms run about 1.5× a normal room.
 
 HP was rebalanced with the budget (enemy HP in [`enemies.json`](../../game/data/enemies.json), band guardrails widened accordingly):
 
-| Enemy | HP (PR 3 → PR 4) |
-| --- | --- |
-| rat_scavenger / spitting_rat / rat_pup | 16 / 12 / 5 |
-| hulking_rat / shellback_charger / spore_puffer | 38 / 32 / 26 |
-| nest_mother / bell_acolyte / lobber | 36 / 22 / 26 |
-| rubble_golem | 85 |
-| armored_brute (boss) | 110 (band 3: 280) |
-| sump_warden (boss) | 220 (band 3: 320) |
+| Enemy | HP PR 4 | HP PR 8 |
+| --- | --- | --- |
+| rat_scavenger / spitting_rat / rat_pup | 16 / 12 / 5 | **22 / 16** / 5 |
+| hulking_rat / shellback_charger / spore_puffer | 38 / 32 / 26 | **44 / 36 / 28** |
+| nest_mother / bell_acolyte / lobber | 36 / 22 / 26 | **40** / 22 / 26 |
+| rubble_golem | 85 | 85 |
+| armored_brute (boss) | 110 (650 since PR 7) | **520** (floor 2 rematch 572) |
+| sump_warden (boss) | 220 (720 since PR 7) | 720 (floor 4 rematch 828) |
+| grand_marquee (boss, PR 7) | 820 | **880** (floor 6 rematch 1012) |
 
-**Measured** with [`tools/room_pace.gd`](../../tools/room_pace.gd), a bot with a level-1 crawler and the starting loadout at every depth (so deeper numbers are an upper bound: a real run has levels and items by then). It aims at the nearest enemy with ±9° error, re-targets every 0.3 s, sidesteps without firing while a nearby enemy winds up, never dodge-rolls and never needs to heal. Seconds from walking in to `room_cleared`, 8 seeds × 3 normal rooms per depth:
+**Measured (PR 4, historical)** with [`tools/room_pace.gd`](../../tools/room_pace.gd), a bot with a level-1 crawler and the starting loadout at every depth (so deeper numbers are an upper bound: a real run has levels and items by then). It aims at the nearest enemy with ±9° error, re-targets every 0.3 s, sidesteps without firing while a nearby enemy winds up, never dodge-rolls and never needs to heal. Seconds from walking in to `room_cleared`, 8 seeds × 3 normal rooms per depth:
 
 | Depth | Rooms | Waves (mean) | Mean | Median | p10 | p90 | Elite median | Challenge median |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -144,7 +149,7 @@ These rules win over the boss-escort column above, R9 and R12.
 - **Bosses fight alone.**
   - `kind_multiplier.boss` is 0 and `min_enemies.boss` is 0, so a boss room holds only its boss.
   - Adds come from summon patterns. Those go through `room_state.incoming` with a spawn sigil, never within 64 px of the crawler, capped per boss and by `summon_room_cap`. They die with the boss.
-  - The boss comes from `encounters.boss_pool` by depth: brute on 1–2, warden on 3–4, Grand Marquee on 5+.
+  - The boss comes from `encounters.boss_pool` by depth: brute on 1–2, warden on 3–4, Grand Marquee on 5+. Since PR 8 the second floor of each pair is a **rematch** (more HP and harder hits; from floor 4 also shorter pauses), and the first walk into a boss room heals 60 % of the missing HP (the pre-show touch-up; [ENEMY_TIERS §0.2](ENEMY_TIERS.md#02-bosses-elites-and-mini-bosses-pr-7)).
 - **Elites in normal rooms:**
   - The final wave of a normal room carries one elite with probability `encounters.elite_chance_by_depth`: 0 / 6 / 10 / 14 / 18 / 22 % on floors 1–6, and the last entry covers deeper floors. This replaces the per-band `elite_chance`.
   - Elite rooms keep R9 (the elite in the last wave).
@@ -154,7 +159,8 @@ These rules win over the boss-escort column above, R9 and R12.
   - The mini-boss takes `threat` 8 of that wave's share, so the wave around it is smaller.
   - The mini-boss still counts toward the wave's minimum of 2 enemies.
   - The roll uses the room's encounter RNG, so a seed always gives the same rooms.
-- **Boss pace.** The target is about 36–72 s for the bot per boss fight, which is about 60–120 s for a player.
+- **Boss pace and damage (PR 8).** Targets: the competent, dodging bot finishes a boss with about **30–60 % HP** left; a bot that never rolls usually dies on floors 2–4, not on floor 1; a boss fight starts with the pre-show touch-up (60 % of the missing HP). The fight lasts about 40–65 s for the bot (60–120 s for a player). Results: [BALANCE.md §4](BALANCE.md#4-results-before-and-after). The PR 7 measurement below (no dodge roll, HP topped up) is kept as history.
+- **Boss pace (PR 7).** The target is about 36–72 s for the bot per boss fight, which is about 60–120 s for a player.
   - Measured with `room_pace.gd --kind boss` (8 seeds, the crawler levelled to a typical level at that floor's boss).
   - The bot reads telegraphs: it steps out of ground hazards and swipe / slam / charge shapes, sidesteps incoming bullets, walks to a shockwave's gap and leaves a beam's sweep. It never dodge-rolls, and its HP is topped up.
   - Seconds from walking in to the kill:
@@ -170,7 +176,7 @@ These rules win over the boss-escort column above, R9 and R12.
 
 \* One of the eight depth-5 no-perk fights hit the 120 s cap. Tracking spotlights pinned the bot in a bottom corner, out of reach of the marquee at the back of the stage. A player walks up; the bot's approach weight was raised for this, but it still happens about 1 time in 48.
 
-Boss HP went up about 4× from PR 4 (brute 110 → 650, warden 220 → 720) because, alone, a boss died in 11–24 s. The pattern pause (`scripts.<boss>.pause`) sets how often a pattern starts. It was raised for the brute (0.9–1.4 s) and the warden (0.8–1.2 s) to bring down the hits they land in a longer fight. Damage taken is still high for the bot on floors 1 and 4, and PR 8 revisits it with real playtests. To retune, change the boss's `hp` (time to kill) or its script's `pause` and pattern cooldowns (pressure), then re-run:
+Boss HP went up about 4× from PR 4 (brute 110 → 650, warden 220 → 720) because, alone, a boss died in 11–24 s. The pattern pause (`scripts.<boss>.pause`) sets how often a pattern starts. It was raised for the brute (0.9–1.4 s) and the warden (0.8–1.2 s) to bring down the hits they land in a longer fight. Damage taken is still high for the bot on floors 1 and 4, and PR 8 revisits it. *(PR 8: with a dodging bot the warden and the marquee turned out far too gentle, finishing with 85–95 % of the crawler's HP, so they were made faster and harder-hitting; [BALANCE.md](BALANCE.md).)* To retune, change the boss's `hp` (time to kill) or its script's `pause` and pattern cooldowns (pressure), then re-run:
 
 ```
 godot --headless --path game --script ../tools/room_pace.gd -- --kind boss --perks none --depths 1-6

@@ -49,6 +49,10 @@ var current_room_id := 0
 var clock := 0.0
 ## Starting seconds of the current floor (CollapsePolicy.start_seconds; 0 until set).
 var floor_budget := 0.0
+## PR 8 (COLLAPSE_SYSTEM §4.2): seconds bought back this floor from the capped
+## gains (`collapse.clock.earned_cap.reasons`), and seconds the cap refused.
+var floor_capped_earned := 0.0
+var floor_capped_lost := 0.0
 ## Current drain multiplier (1 = real time, 0 = paused, 0.5 = slowed), set
 ## every frame by the CollapseClock node for the HUD.
 var clock_rate := 1.0
@@ -64,7 +68,6 @@ var hp := 12
 var max_hp := 12
 var ac := 12
 var proficiency := 2
-var pending_stat_points := 0
 ## Gameplay rework PR 6: level-up perk picks still to make (one per level
 ## gained; Game opens the 1-of-3 card screen while > 0) and the rerolls used
 ## on the current pick.
@@ -188,7 +191,6 @@ func start_run(new_seed: int) -> void:
     clock_rate = 1.0
     show = {}
     xp = 0
-    pending_stat_points = 0
     pending_perk_picks = 0
     perk_rerolls_used = 0
     build = {}
@@ -199,6 +201,8 @@ func start_run(new_seed: int) -> void:
     cause = ""
     floor_history.clear()
     floor_budget = 0.0
+    floor_capped_earned = 0.0
+    floor_capped_lost = 0.0
     inventory = {}
     statuses = {}
     stat_modifiers = []
@@ -236,6 +240,8 @@ func reset_for_floor(new_depth: int, budget: float = -1.0) -> void:
     # Before the budget is set, so its clock_changed never reads as a stabilise.
     grace = Collapse.grace_initial()
     clock_rate = 1.0
+    floor_capped_earned = 0.0
+    floor_capped_lost = 0.0
     if budget >= 0.0:
         floor_budget = budget
         _set_clock(budget, "floor %d budget" % depth)
@@ -366,9 +372,9 @@ func count(key: String, amount: int = 1) -> void:
 ## Adds XP; emits `xp_gained`, then `level_up` once per award that crosses one or
 ## more thresholds. Gameplay rework PR 6: each level gained raises two
 ## abilities by 1 at once (auto_stat_growth) and banks one perk pick
-## (pending_perk_picks; level_up's second argument). Stat points
-## (`stat_points_per_level`) and skill points (`skills.points_per_level`) are
-## 0 by default now and stay only as tunables.
+## (pending_perk_picks; level_up's second argument). Skill points
+## (`skills.points_per_level`, 0 by default) stay as a tunable for the Skills
+## page; the Wave 2F free stat points were removed in PR 8.
 func award_xp(amount: int) -> void:
     var gained: int = maxi(0, amount)
     var prior_level: int = level
@@ -379,7 +385,6 @@ func award_xp(amount: int) -> void:
     if level > prior_level:
         hp = mini(max_hp, hp + (max_hp - old_max))
         var earned_levels: int = level - prior_level
-        pending_stat_points += earned_levels * maxi(0, int(config.get("stat_points_per_level", 0)))
         var skill_gain: int = earned_levels * maxi(0, int(config.get("skills", {}).get(
             "points_per_level", 0)))
         skill_points += skill_gain
@@ -439,23 +444,6 @@ func apply_stat_package(package: Dictionary) -> Dictionary:
     return added
 
 
-## Applies a staged level-up allocation. Returns false (and changes nothing) if
-## RPG.apply_allocation rejects it. Raising CON heals by the max-HP gain.
-func apply_stat_allocation(changes: Dictionary) -> bool:
-    var cap: int = int(config.get("stat_score_cap", 20))
-    var next_scores: Dictionary = RPG.apply_allocation(ability_scores, changes,
-        pending_stat_points, cap)
-    if next_scores.is_empty():
-        return false
-    var old_max: int = max_hp
-    ability_scores = next_scores
-    pending_stat_points = 0
-    sync_progression()
-    hp = mini(max_hp, hp + maxi(0, max_hp - old_max))
-    Events.stats_changed.emit(ability_scores.duplicate(true))
-    return true
-
-
 ## Removes HP (clamped at 0) and emits `player_damaged`; emits `player_died`
 ## when HP reaches 0. Returns the damage applied (0 if already dead).
 func apply_damage_to_player(amount: int, source: String = "") -> int:
@@ -488,6 +476,8 @@ func heal_player(amount: int) -> int:
 ## starts grace, and any gain during grace stabilises the floor. Returns the
 ## change actually applied.
 func add_time(seconds: float, reason: String) -> float:
+    if seconds > 0.0:
+        seconds = _capped_gain(seconds, reason)
     var before: float = clock
     var next: float = maxf(0.0, clock + seconds)
     if is_equal_approx(next, before):
@@ -500,6 +490,43 @@ func add_time(seconds: float, reason: String) -> float:
         "after": next, "amount": next - before})
     _set_clock(next, reason)
     return next - before
+
+
+## PR 8: the per-floor cap on bought-back time (COLLAPSE_SYSTEM §4.2). Gains
+## whose reason is in `collapse.clock.earned_cap.reasons` (room and wave
+## clears, secrets, ratings, perk triggers) add up to at most `ratio` x the floor's start
+## time; the rest is refused (counted in floor_capped_lost). Gains during the
+## grace period, boss kills, shrines and used items are never capped. Returns the
+## seconds allowed.
+func _capped_gain(seconds: float, reason: String) -> float:
+    var cap: Dictionary = config.get("collapse", {}).get("clock", {}).get("earned_cap", {})
+    if cap.is_empty() or floor_budget <= 0.0 or grace_active() or not _capped_reason(cap, reason):
+        return seconds
+    var allowed: float = minf(seconds, earned_cap_left())
+    floor_capped_earned += allowed
+    if allowed < seconds:
+        if floor_capped_lost <= 0.0:
+            Events.say("The sponsors stop buying time on this floor.", "collapse")
+        floor_capped_lost += seconds - allowed
+    return allowed
+
+
+## True when `reason` is listed in the cap's `reasons`, exactly or under a
+## listed prefix ending in ":" ("perk:" covers "perk:itm_x").
+static func _capped_reason(cap: Dictionary, reason: String) -> bool:
+    for entry in cap.get("reasons", []):
+        var listed: String = String(entry)
+        if reason == listed or (listed.ends_with(":") and reason.begins_with(listed)):
+            return true
+    return false
+
+
+## Seconds the capped gains can still buy on this floor (INF without a cap).
+func earned_cap_left() -> float:
+    var cap: Dictionary = config.get("collapse", {}).get("clock", {}).get("earned_cap", {})
+    if cap.is_empty() or floor_budget <= 0.0:
+        return INF
+    return maxf(0.0, float(cap.get("ratio", 1.0)) * floor_budget - floor_capped_earned)
 
 
 ## The continuous real-time drain (CollapseClock, RUNNING frames only):
@@ -531,7 +558,8 @@ func floor_stats() -> Dictionary:
         "clock_left": clock, "boss_defeated": boss_defeated,
         "grace_triggered": int(grace.get("count", 0)),
         "grace_outcome": String(grace.get("outcome", "")),
-        "grace_time_used": float(grace.get("elapsed", 0.0))
+        "grace_time_used": float(grace.get("elapsed", 0.0)),
+        "time_capped": floor_capped_lost
     }
     for key in FLOOR_KEYS:
         var gained = telemetry.get(key, 0) - _floor_baseline.get(key, 0)
@@ -599,6 +627,7 @@ func summary() -> Dictionary:
         "inventory": inventory.duplicate(true), "skills": skills.duplicate(true),
         "skill_points": skill_points, "skill_points_earned": skill_points_earned,
         "skill_slots": skill_slots.duplicate(),
+        "synergies": Array(build.get("synergies", [])).duplicate(),
         "ledger_entries": clock_ledger.size(),
         "show": Dictionary(show.get("run", {})).duplicate(true),
         "grace_triggered": int(grace.get("count", 0)),

@@ -17,8 +17,8 @@ const STEP := 1.0 / 60.0
 ## unchanged since PR 4: route 10, slack max(3, ceil(0.25 x rooms))).
 const DOCUMENTED_BUDGETS := [13, 13, 13, 14, 14, 14]
 ## COLLAPSE_SYSTEM §4: starting seconds for depths 1-6 of seed 424242 (route
-## 3 normal + boss + exit; 11/12/12/13/13/14 visible rooms).
-const DOCUMENTED_START_SECONDS := [195.0, 220.0, 245.0, 270.0, 290.0, 315.0]
+## 3 normal + boss + exit; PR 8 pace, BALANCE.md).
+const DOCUMENTED_START_SECONDS := [130.0, 145.0, 160.0, 175.0, 190.0, 205.0]
 var failures := 0
 var grace_started: Array = []
 var grace_ended: Array = []
@@ -87,6 +87,7 @@ func _run() -> void:
     _test_full_grace_waves(game, rs)
     _test_exit_during_grace(game, rs)
     _test_freeze_and_elite(game, rs, events)
+    _test_earned_cap(game, rs)
     game.queue_free()
     if failures == 0:
         print("PASS: real-time clock (drain, pauses, gains, low time), free doors, grace in seconds, waves, hazards, budgets, feasibility")
@@ -97,19 +98,19 @@ func _test_policy_and_hazards() -> void:
     var cfg: Dictionary = Generator.default_config()
     var policy = Collapse.new(cfg["collapse"])
     # Pace (ENCOUNTER_RULES §3.2): base + per_depth x (depth - 1).
-    check(policy.pace_seconds("normal", 1) == 22.0 and policy.pace_seconds("normal", 3) == 30.0
-        and policy.pace_seconds("elite", 2) == 39.0 and policy.pace_seconds("boss", 1) == 45.0
-        and policy.pace_seconds("exit", 4) == 0.0 and policy.pace_seconds("treasure", 1) == 22.0,
+    check(policy.pace_seconds("normal", 1) == 18.0 and policy.pace_seconds("normal", 3) == 25.0
+        and policy.pace_seconds("elite", 2) == 34.0 and policy.pace_seconds("boss", 1) == 45.0
+        and policy.pace_seconds("exit", 4) == 0.0 and policy.pace_seconds("treasure", 1) == 18.0,
         "pace by kind and depth (unknown kinds use default)")
     check(policy.room_rate("start") == 0.0 and policy.room_rate("guild_hall") == 0.0
         and policy.room_rate("shrine") == 0.5 and policy.room_rate("normal") == 1.0
         and policy.room_rate("boss") == 1.0, "room rates: start / guild hall paused, shrine half")
-    check(policy.clear_seconds("normal") == 8.0 and policy.clear_seconds("elite") == 15.0
-        and policy.clear_seconds("challenge") == 15.0 and policy.clear_seconds("boss") == 0.0
+    check(policy.clear_seconds("normal") == 5.0 and policy.clear_seconds("elite") == 10.0
+        and policy.clear_seconds("challenge") == 10.0 and policy.clear_seconds("boss") == 0.0
         and policy.clear_seconds("treasure") == 0.0 and policy.clear_seconds("start") == 0.0,
         "room clear gains by kind (no gain without a fight)")
-    check(policy.wave_seconds() == 2.0 and policy.secret_seconds() == 10.0, "wave and secret gains")
-    check(policy.door_label("normal", false) == "+8s" and policy.door_label("elite", false) == "+15s"
+    check(policy.wave_seconds() == 1.0 and policy.secret_seconds() == 8.0, "wave and secret gains")
+    check(policy.door_label("normal", false) == "+5s" and policy.door_label("elite", false) == "+10s"
         and policy.door_label("normal", true) == "" and policy.door_label("guild_hall", false) == "II"
         and policy.door_label("shrine", false) == "1/2" and policy.door_label("treasure", false) == "",
         "door labels: no door cost, only what the room does to the clock")
@@ -123,11 +124,11 @@ func _test_policy_and_hazards() -> void:
     # Start time formula (COLLAPSE_SYSTEM §4) by hand for seed 424242 floor 1:
     # route 3 normal + boss + exit, 11 visible rooms.
     var floor_one: Dictionary = Generator.generate(SEED, 11)
-    var expected: float = 3.0 * (22.0 + 4.0) + (45.0 + 4.0) + (0.0 + 4.0)
-    var raw: float = 1.15 * expected + 20.0 + 2.0 * 11.0
+    var expected: float = 3.0 * (18.0 + 4.0) + (45.0 + 4.0) + (0.0 + 4.0)
+    var raw: float = 1.08 * expected + 0.0 + 0.0 * 11.0
     check(is_equal_approx(policy.start_seconds(floor_one, 1), ceilf(raw / 5.0) * 5.0)
-        and policy.start_seconds(floor_one, 1) == 195.0, "start seconds formula (%s)" % policy.start_seconds(floor_one, 1))
-    check(policy.start_seconds({}, 1) == 20.0, "empty floor: slack only")
+        and policy.start_seconds(floor_one, 1) == 130.0, "start seconds formula (%s)" % policy.start_seconds(floor_one, 1))
+    check(policy.start_seconds({}, 1) == 0.0, "empty floor: slack only (0 since PR 8)")
     for kind in ["treasure", "elite", "trap", "shrine", "challenge"]:
         check(policy.route_weight(kind) > 0, "route weight for " + kind)
     check(policy.route_weight("elite") == 3 and policy.route_weight("trap") == 1
@@ -283,7 +284,7 @@ func _enter_kind(game, rs: Node, kind: String) -> int:
 func _test_live_clock(game, rs: Node, events: Node) -> void:
     game.start_run(SEED)
     check(rs.clock == DOCUMENTED_START_SECONDS[0] and rs.floor_budget == DOCUMENTED_START_SECONDS[0],
-        "floor 1 starts with 195 s (got %s)" % rs.clock)
+        "floor 1 starts with 130 s (got %s)" % rs.clock)
     # The start room pauses the clock.
     _steps(game, 60)
     check(rs.clock == DOCUMENTED_START_SECONDS[0] and rs.clock_rate == 0.0,
@@ -348,15 +349,15 @@ func _test_live_clock(game, rs: Node, events: Node) -> void:
     for entry in rs.clock_ledger.slice(ledger_size):
         if String(entry["source"]) == "room_clear":
             clear_gain += float(entry["amount"])
-    check(is_equal_approx(clear_gain, 8.0), "a normal room clear buys 8 s (+%s)" % clear_gain)
+    check(is_equal_approx(clear_gain, 5.0), "a normal room clear buys 5 s (+%s)" % clear_gain)
     var gained: float = rs.clock
     gained = rs.clock
     events.wave_cleared.emit(room_id, 1, 3)
-    check(is_equal_approx(rs.clock - gained, 2.0), "a non-final wave clear buys 2 s")
+    check(is_equal_approx(rs.clock - gained, 1.0), "a non-final wave clear buys 1 s")
     gained = rs.clock
     events.wave_cleared.emit(room_id, 3, 3)
     check(rs.clock == gained, "the last wave is paid by the room clear")
-    check(float(rs.telemetry["time_earned"]) >= 10.0, "gains count as time_earned")
+    check(float(rs.telemetry["time_earned"]) >= 6.0, "gains count as time_earned")
     # Low-time events: once per threshold on the way down.
     clock_low.clear()
     rs.clock = 30.4
@@ -516,12 +517,38 @@ func _test_freeze_and_elite(game, rs: Node, events: Node) -> void:
     _steps(game, 1)
     check(float(rs.grace["remaining"]) < remaining, "timer resumes after the map closes")
 
-    # Elite clear: +15 s on room_cleared, which also stabilises grace.
+    # Elite clear: +10 s on room_cleared, which also stabilises grace.
     var elite_id: int = int(rs.floor["rooms"].size() - 1)
     var kind: String = String(rs.floor["rooms"][elite_id]["kind"])
     rs.floor["rooms"][elite_id]["kind"] = "elite"
     var before_ended: int = grace_ended.size()
     events.room_cleared.emit(elite_id)
-    check(rs.clock >= 15.0 and not rs.grace_active() and grace_ended.size() == before_ended + 1,
-        "elite clear buys 15 s and stabilises (clock %s)" % rs.clock)
+    check(rs.clock >= 10.0 and not rs.grace_active() and grace_ended.size() == before_ended + 1,
+        "elite clear buys 10 s and stabilises (clock %s)" % rs.clock)
     rs.floor["rooms"][elite_id]["kind"] = kind
+
+
+## PR 8 (COLLAPSE_SYSTEM §4.2): clears, waves, secrets, ratings and perk
+## triggers buy at most earned_cap.ratio x the start per floor; the boss kill,
+## shrines, used items and gains during grace are never capped.
+func _test_earned_cap(game, rs: Node) -> void:
+    game.start_run(SEED)
+    var ratio: float = float(rs.config["collapse"]["clock"]["earned_cap"]["ratio"])
+    var cap: float = ratio * rs.floor_budget
+    check(is_equal_approx(rs.earned_cap_left(), cap), "a fresh floor can earn %.0f s" % cap)
+    var start: float = rs.clock
+    var got: float = rs.add_time(cap - 1.0, "room_clear")
+    check(is_equal_approx(got, cap - 1.0), "gains below the cap pass in full")
+    check(is_equal_approx(rs.add_time(5.0, "ratings"), 1.0), "the cap clips the gain that crosses it")
+    check(rs.add_time(3.0, "perk:itm_sponsor_stopwatch") == 0.0 and rs.add_time(2.0, "wave_clear") == 0.0,
+        "perk triggers and waves are capped too")
+    check(is_equal_approx(float(rs.floor_stats()["time_capped"]), 9.0), "refused seconds are counted (9 s)")
+    check(rs.add_time(10.0, "shrine") == 10.0 and rs.add_time(4.0, "item:itm_tick_shard") == 4.0
+        and rs.add_time(6.0, "boss_down") == 6.0, "shrines, used items and the boss kill are never capped")
+    check(is_equal_approx(rs.clock, start + cap + 20.0), "the clock holds exactly the allowed gains")
+    rs.grace["active"] = true
+    check(rs._capped_gain(5.0, "room_clear") == 5.0, "a clear during grace is never capped")
+    rs.grace["active"] = false
+    rs.reset_for_floor(2, 140.0)
+    check(is_equal_approx(rs.earned_cap_left(), ratio * 140.0) and float(rs.floor_stats()["time_capped"]) == 0.0,
+        "the cap resets with the floor")

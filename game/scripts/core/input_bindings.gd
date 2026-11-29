@@ -20,23 +20,24 @@ extends RefCounted
 ## Gameplay actions shown on the controls screen, in order: [action, label].
 ## Gameplay rework PR 6 trimmed the list to the actions the game really uses:
 ## two ability slots (skills or the active item) and one consumable button.
+## PR 8: the System log (toggle_log, L / L3) is listed and remappable again.
 const ACTIONS := [
     ["move_up", "Move up"], ["move_down", "Move down"], ["move_left", "Move left"],
     ["move_right", "Move right"], ["aim_up", "Aim up"], ["aim_down", "Aim down"],
     ["aim_left", "Aim left"], ["aim_right", "Aim right"], ["fire", "Shoot"],
     ["melee", "Melee"], ["dodge", "Dodge"], ["ability_1", "Ability 1"],
     ["ability_2", "Ability 2"], ["interact", "Interact"], ["use_consumable", "Use consumable"],
-    ["map", "Floor map"], ["pause", "Pause / back"],
+    ["map", "Floor map"], ["toggle_log", "System log"], ["pause", "Pause / back"],
 ]
 ## Developer and extra actions: bound in project.godot, never listed or
 ## remapped, but their keys stay reserved (rebinding onto them is refused).
-## toggle_log (L) is the keyboard-only system log.
-const HIDDEN_ACTIONS := ["restart_seed", "new_seed", "debug_level_up", "debug_toggle_companion",
-    "toggle_log"]
+const HIDDEN_ACTIONS := ["restart_seed", "new_seed", "debug_level_up", "debug_toggle_companion"]
 ## PR 6 settings migration: saved overrides of a renamed action move to its
-## new name; actions in REMOVED_ACTIONS are dropped (see migrate()).
+## new name; actions in REMOVED_ACTIONS are dropped (see migrate()). PR 6
+## also dropped toggle_log overrides while it was hidden; since PR 8 they are
+## kept again.
 const RENAMED_ACTIONS := {"use_skill_1": "ability_1", "use_skill_2": "ability_2"}
-const REMOVED_ACTIONS := ["use_item", "swap_weapon", "next_consumable", "toggle_log"]
+const REMOVED_ACTIONS := ["use_item", "swap_weapon", "next_consumable"]
 ## Bindings that can never be removed: pause keeps Esc and Start whatever the
 ## player adds to it.
 const LOCKED := {"pause": ["keycode:4194305", "joy_button:6"]}
@@ -373,7 +374,7 @@ static func overrides() -> Dictionary:
 
 ## PR 6: saved [input] overrides from before the input trim. use_skill_1/2
 ## become ability_1/2 (unless the save already names the new action);
-## use_item, swap_weapon, next_consumable and toggle_log are dropped. Pure:
+## use_item, swap_weapon and next_consumable are dropped. Pure:
 ## returns a new dictionary. A migrated binding that collides with a new
 ## default (old X on use_skill_2 vs use_consumable) makes apply_overrides()
 ## fall back to the defaults, as for any conflicting save.

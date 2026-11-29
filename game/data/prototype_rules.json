@@ -234,7 +234,7 @@
       "delay": 0.5,
       "inset": 24,
       "failsafe_seconds": 15,
-      "locking_kinds": ["normal", "elite", "boss", "trap"]
+      "locking_kinds": ["normal", "elite", "boss", "trap", "challenge"]
     }
   },
   "input": {

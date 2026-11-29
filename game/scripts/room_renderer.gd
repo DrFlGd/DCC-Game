@@ -41,6 +41,7 @@ const Settings = preload("res://scripts/core/settings.gd")
 const Accessibility = preload("res://scripts/core/accessibility.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const StatusSystem = preload("res://scripts/status_system.gd")
+const Waves = preload("res://scripts/waves.gd")
 
 const TILE := 16.0
 const COLUMNS := Layout.COLUMNS
@@ -94,6 +95,8 @@ const ENEMY_SHOT_RIM := Color("#16040f")
 const ENEMY_SHOT_BODY := Color("#ff3fa0")
 const ENEMY_SHOT_CORE := Color("#ffd2ec")
 const LOW_HP_COLOR := Color(0.85, 0.05, 0.08)
+## PR 4: incoming spawn sigils.
+const SPAWN_SIGIL := Color("#ff4f7e")
 
 ## Room-to-window mapping from Layout.compute(); Game keeps it current.
 var layout: Dictionary = Layout.compute(Layout.CANVAS)
@@ -491,6 +494,7 @@ func _draw_obstacle(prop: Dictionary) -> void:
 
 func _draw_actors() -> void:
     Hazards.draw_all(self, combat.hazards, ThemeDB.fallback_font)
+    _draw_spawn_sigils()
     _draw_particles()
     for foe in RunState.current_room().get("enemies", []):
         _draw_enemy(foe)
@@ -511,6 +515,35 @@ func _draw_actors() -> void:
     if player.invulnerability > 0.0:
         draw_arc(at, 12.0, 0.0, TAU, 24, Color(1, 1, 1, 0.42), 1.0)
     _draw_fx()
+
+
+## PR 4: an incoming spawn's telegraph (WaveDirector): a glowing floor sigil
+## that fills in, a spinning rune ring, a drop shadow that tightens and the
+## enemy's silhouette fading in. Elites glow in their tint. The enemy is not in
+## `enemies` yet, so it can neither hurt nor be hurt.
+func _draw_spawn_sigils() -> void:
+    var t: float = float(Time.get_ticks_msec()) / 1000.0
+    for entry in RunState.current_room().get("incoming", []):
+        var foe: Dictionary = entry["foe"]
+        var at: Vector2 = entry["pos"]
+        var ratio: float = Waves.telegraph_ratio(entry)
+        var radius: float = maxf(9.0, float(foe.get("radius", 6.0)) + 5.0)
+        var tint: String = String(foe.get("tint", ""))
+        var glow: Color = Color(tint) if tint != "" else SPAWN_SIGIL
+        draw_circle(at, radius + 2.0, Color(0.0, 0.0, 0.0, 0.25 + 0.25 * ratio))
+        draw_circle(at, radius * (0.35 + 0.65 * ratio), Color(glow, 0.22 + 0.25 * ratio))
+        draw_arc(at, radius, 0.0, TAU, 28, Color(glow, 0.9), 1.5)
+        var spin: float = Accessibility.steady(t * 3.0, 0.0)
+        for i in range(4):
+            var angle: float = spin + TAU * float(i) / 4.0
+            var tip: Vector2 = at + Vector2.RIGHT.rotated(angle) * (radius + 3.0)
+            draw_line(tip, at + Vector2.RIGHT.rotated(angle) * (radius - 3.0), Color(glow, 0.95), 1.5)
+        draw_arc(at, radius + 3.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color(1, 1, 1, 0.85), 1.0)
+        var definition: Dictionary = catalogue["enemies"].get(String(foe["definition"]), {})
+        var sheet: Dictionary = _sheet(String(definition.get("sprite", "")))
+        if sheet["texture"] != null and ratio > 0.35:
+            _draw_actor_sprite(sheet["texture"], at, sheet["render"], 4,
+                Color(1, 1, 1, clampf((ratio - 0.35) * 1.4, 0.0, 0.7)), "")
 
 
 func _sheet(sprite: String) -> Dictionary:

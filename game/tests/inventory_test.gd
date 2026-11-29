@@ -317,13 +317,33 @@ func _test_chest_to_inventory() -> void:
         if not Pickups.current().has(entry):
             continue
         game.items.try_interact()
-    check(Pickups.current().size() <= 1, "chest loot moved into the inventory (swaps leave the old item)")
+    # Each weapon/active swap leaves the replaced item on the floor; two drops
+    # for the same slot leave the earlier one there too.
+    var swaps := 0
     for id in expected:
+        if Inventory.needs_interact(id):
+            swaps += 1
+    check(Pickups.current().size() <= swaps, "chest loot moved into the inventory (swaps leave the old item)")
+    var floor_ids: Array = []
+    for entry in Pickups.current():
+        floor_ids.append(entry["id"])
+    for i in expected.size():
+        var id: String = expected[i]
         var kind: String = Inventory.kind_of(id)
         var owned: bool = rs.inventory["melee"] == id or rs.inventory["ranged"] == id \
             or rs.inventory["active"] == id or Inventory.passive_count(id) > 0 \
             or Inventory.consumable_count(id) > 0
-        check(owned, "%s (%s) is in the inventory" % [id, kind])
+        var replaced := false
+        for later in expected.slice(i + 1):
+            if Inventory.needs_interact(id) and _slot(later) == _slot(id) and floor_ids.has(id):
+                replaced = true
+        check(owned or replaced, "%s (%s) is in the inventory (or swapped out by a later drop)" % [id, kind])
+
+
+func _slot(id: String) -> String:
+    if Inventory.kind_of(id) == "weapon":
+        return String(ContentDB.weapon(id).get("slot", ""))
+    return Inventory.kind_of(id)
 
 
 func _test_boss_loot_box() -> void:

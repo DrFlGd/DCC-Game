@@ -142,8 +142,8 @@
         2
       ],
       "hp": [
-        3,
-        18
+        5,
+        45
       ],
       "ac": [
         10,
@@ -169,8 +169,8 @@
         4
       ],
       "boss_hp": [
-        40,
-        60
+        100,
+        160
       ]
     },
     "2": {
@@ -180,8 +180,8 @@
         4
       ],
       "hp": [
-        8,
-        30
+        12,
+        75
       ],
       "ac": [
         10,
@@ -207,8 +207,8 @@
         5
       ],
       "boss_hp": [
-        80,
-        110
+        180,
+        260
       ]
     },
     "3": {
@@ -218,8 +218,8 @@
         6
       ],
       "hp": [
-        10,
-        45
+        16,
+        110
       ],
       "ac": [
         12,
@@ -245,8 +245,8 @@
         6
       ],
       "boss_hp": [
-        120,
-        160
+        260,
+        360
       ]
     },
     "4": {
@@ -256,8 +256,8 @@
         9
       ],
       "hp": [
-        20,
-        70
+        30,
+        160
       ],
       "ac": [
         13,
@@ -283,8 +283,8 @@
         8
       ],
       "boss_hp": [
-        160,
-        220
+        360,
+        500
       ]
     },
     "5": {
@@ -294,8 +294,8 @@
         13
       ],
       "hp": [
-        35,
-        110
+        50,
+        240
       ],
       "ac": [
         14,
@@ -321,8 +321,8 @@
         10
       ],
       "boss_hp": [
-        220,
-        320
+        500,
+        700
       ]
     }
   },
@@ -350,8 +350,8 @@
       }
     ],
     "budget": {
-      "base": 5,
-      "per_depth": 3,
+      "base": 10,
+      "per_depth": 5,
       "tolerance": 0.1,
       "attempts": 12
     },
@@ -372,13 +372,54 @@
     "kind_multiplier": {
       "normal": 1.0,
       "elite": 1.5,
-      "trap": 0.5,
-      "boss": 0.5
+      "challenge": 1.6,
+      "boss": 0.35
+    },
+    "waves": {
+      "_doc": "Gameplay rework PR 4 (ENCOUNTER_RULES §3.1): a combat room spends its threat budget in waves. count by intensity (kind_count overrides per kind), split = share of the budget per wave, min_per_wave non-summon enemies per wave. A later wave starts when at most trigger_alive non-summon enemies of the room are alive, or their remaining threat is at most trigger_threat_ratio of the current wave's, or trigger_seconds passed since the current wave started; never sooner than min_gap s after the previous wave landed, and breather s after a wave is wiped out. Every later spawn shows a telegraph of telegraph[0]..[1] s (harmless and invulnerable) at a precomputed candidate that is at least crawler_distance px from the crawler and later_portal_distance px from every door.",
+      "count": {
+        "light": 2,
+        "standard": 3,
+        "heavy": 3
+      },
+      "kind_count": {
+        "elite": 3,
+        "challenge": 3,
+        "boss": 1
+      },
+      "split": {
+        "1": [
+          1.0
+        ],
+        "2": [
+          0.45,
+          0.55
+        ],
+        "3": [
+          0.28,
+          0.36,
+          0.36
+        ]
+      },
+      "min_per_wave": 2,
+      "trigger_alive": 1,
+      "trigger_threat_ratio": 0.25,
+      "trigger_seconds": 12.0,
+      "min_gap": 1.0,
+      "breather": 0.6,
+      "telegraph": [
+        0.65,
+        0.9
+      ],
+      "spawn_dormancy": 0.25,
+      "candidates": 6,
+      "crawler_distance": 96,
+      "later_portal_distance": 56
     },
     "min_enemies": {
       "normal": 2,
       "elite": 2,
-      "trap": 0,
+      "challenge": 2,
       "boss": 1
     },
     "max_enemies": {
@@ -626,7 +667,7 @@
       "resistances": {},
       "sprite": "rat",
       "level": 1,
-      "hp": 7,
+      "hp": 16,
       "ac": 12,
       "xp": 25,
       "abilities": [],
@@ -690,7 +731,7 @@
       },
       "sprite": "spitting_rat",
       "level": 1,
-      "hp": 5,
+      "hp": 12,
       "ac": 12,
       "xp": 50,
       "abilities": [
@@ -755,7 +796,7 @@
       "resistances": {},
       "sprite": "hulking_rat",
       "level": 2,
-      "hp": 17,
+      "hp": 38,
       "ac": 13,
       "xp": 100,
       "abilities": [
@@ -839,7 +880,7 @@
       },
       "sprite": "shellback_charger",
       "level": 3,
-      "hp": 14,
+      "hp": 32,
       "ac": 15,
       "xp": 90,
       "abilities": [
@@ -910,7 +951,7 @@
       },
       "sprite": "spore_puffer",
       "level": 2,
-      "hp": 12,
+      "hp": 26,
       "ac": 10,
       "xp": 60,
       "abilities": [
@@ -979,7 +1020,7 @@
       "resistances": {},
       "sprite": "nest_mother",
       "level": 3,
-      "hp": 16,
+      "hp": 36,
       "ac": 12,
       "xp": 120,
       "abilities": [
@@ -1040,7 +1081,7 @@
       "resistances": {},
       "sprite": "rat_pup",
       "level": 1,
-      "hp": 3,
+      "hp": 5,
       "ac": 10,
       "xp": 0,
       "abilities": [],
@@ -1102,7 +1143,7 @@
       "resistances": {},
       "sprite": "bell_acolyte",
       "level": 4,
-      "hp": 10,
+      "hp": 22,
       "ac": 13,
       "xp": 90,
       "abilities": [
@@ -1193,7 +1234,7 @@
       },
       "sprite": "rubble_golem",
       "level": 5,
-      "hp": 40,
+      "hp": 85,
       "ac": 14,
       "xp": 150,
       "abilities": [],
@@ -1260,7 +1301,7 @@
       },
       "sprite": "lobber",
       "level": 4,
-      "hp": 12,
+      "hp": 26,
       "ac": 12,
       "xp": 100,
       "abilities": [
@@ -1331,9 +1372,9 @@
       },
       "sprite": "brute_boss",
       "level": 3,
-      "hp": 42,
+      "hp": 110,
       "hp_by_band": {
-        "3": 120
+        "3": 280
       },
       "ac": 15,
       "xp": 250,
@@ -1433,9 +1474,9 @@
       },
       "sprite": "sump_warden",
       "level": 5,
-      "hp": 90,
+      "hp": 220,
       "hp_by_band": {
-        "3": 140
+        "3": 320
       },
       "ac": 14,
       "xp": 450,

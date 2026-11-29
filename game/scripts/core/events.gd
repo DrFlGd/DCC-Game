@@ -27,9 +27,17 @@ signal floor_started(depth: int, floor: Dictionary)
 ## that paid for the transition (empty for the floor's start room).
 ## `first_visit` is true the first time this room is entered on this floor.
 signal room_entered(room_id: int, kind: String, ledger_entry: Dictionary, first_visit: bool)
-## Every enemy in `room_id` is dead. Emitted once, when the last one dies.
-## Feature stub: loot/reward rules may hook here.
+## Every enemy in `room_id` is dead, including every wave. Emitted once, when
+## the last one dies. ItemSystem hangs the room-clear reward on it.
 signal room_cleared(room_id: int)
+## Gameplay rework PR 4: wave `wave` (1-based) of `total` in `room_id` began:
+## wave 1 when the crawler first walks in (or a challenge altar is used),
+## later waves when their spawn telegraphs start (WaveDirector). PR 5 ratings
+## hook here.
+signal wave_started(room_id: int, wave: int, total: int)
+## Every enemy of wave `wave` (and its summons) in `room_id` is dead. Emitted
+## before room_cleared for the last wave.
+signal wave_cleared(room_id: int, wave: int, total: int)
 ## The collapse clock moved from `before` to `after` ticks. Only emitted when
 ## the value actually changes; `reason` is human readable.
 signal ticks_changed(before: int, after: int, reason: String)

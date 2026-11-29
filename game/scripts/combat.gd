@@ -34,6 +34,7 @@ const StatusSystem = preload("res://scripts/status_system.gd")
 const EffectRunner = preload("res://scripts/effect_runner.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const Waves = preload("res://scripts/waves.gd")
 
 ## The starting nail pistol's numbers (weapons.json is the source of truth;
 ## gameplay rework PR 3: 380 px/s over 600 px, every shot that touches lands).
@@ -572,7 +573,8 @@ func _damage_enemy(foe: Dictionary, amount: int, context: Dictionary) -> int:
     Events.enemy_killed.emit(String(foe["definition"]), int(foe.get("xp", definition["xp"])),
         Vector2(foe["pos"]))
     _on_enemy_death(foe)
-    if foes.is_empty():
+    # PR 4: the room is clear once its last wave is down (none still to come).
+    if foes.is_empty() and Waves.pending(RunState.current_room()) == 0:
         Events.room_cleared.emit(RunState.current_room_id)
     if triggers and _credits_player(context):
         EffectRunner.fire(self, "on_kill", {"target": foe, "slot": String(context.get("slot", "")),
@@ -891,6 +893,7 @@ func _summon(foe: Dictionary, attack: Dictionary) -> void:
         var minion: Dictionary = Enemies.make_instance(catalogue, minion_id, spot,
             int(foe.get("band", 1)), "", "%s_s%d" % [foe["instance_id"], serial])
         minion["summoner"] = String(foe["instance_id"])
+        minion["wave"] = int(foe.get("wave", 0))
         minion["xp"] = 0
         minion["attack_cooldown"] = 0.4
         minion["dormant"] = 0.3

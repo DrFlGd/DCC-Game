@@ -133,10 +133,26 @@ func _plan_for(seed_value: int, room_id: int, kind: String, depth: int) -> Dicti
 func _test_budgets_and_composition() -> void:
     var defs: Dictionary = catalogue["enemies"]
     var cfg: Dictionary = Enemies.settings(catalogue)
-    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 8, "depth 1 standard budget 8")
-    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 30, "depth 6 heavy budget 30")
-    check(Enemies.threat_budget(catalogue, "boss", 1) == 4, "depth 1 boss escort budget 4")
+    # Gameplay rework PR 4: budget (10 + 5 x depth) x intensity x kind, spent in waves.
+    check(Enemies.threat_budget(catalogue, "normal", 1, "standard") == 15, "depth 1 standard budget 15")
+    check(Enemies.threat_budget(catalogue, "normal", 6, "heavy") == 52, "depth 6 heavy budget 52")
+    check(Enemies.threat_budget(catalogue, "boss", 1) == 5, "depth 1 boss escort budget 5")
+    check(Enemies.threat_budget(catalogue, "challenge", 1, "standard") == 24, "depth 1 challenge budget 24")
     check(Enemies.threat_budget(catalogue, "start", 3) == 0, "start rooms get no budget")
+    check(Enemies.threat_budget(catalogue, "trap", 3) == 0, "trap gauntlets hold no enemies")
+    check(Enemies.wave_count(catalogue, "normal", "light") == 2
+        and Enemies.wave_count(catalogue, "normal", "standard") == 3
+        and Enemies.wave_count(catalogue, "normal", "heavy") == 3
+        and Enemies.wave_count(catalogue, "elite", "light") == 3
+        and Enemies.wave_count(catalogue, "challenge", "light") == 3
+        and Enemies.wave_count(catalogue, "boss", "standard") == 1, "wave counts by intensity and kind")
+    for budget in [7, 15, 22, 52]:
+        for count in [1, 2, 3]:
+            var shares: Array[int] = Enemies.wave_budgets(catalogue, budget, count)
+            var sum := 0
+            for share in shares:
+                sum += share
+            check(shares.size() == count and sum == budget, "wave shares add up (%d / %d)" % [budget, count])
     var previous_mean := -1.0
     for depth in range(1, 7):
         var band: int = Enemies.band_for_depth(catalogue, depth)
@@ -152,45 +168,63 @@ func _test_budgets_and_composition() -> void:
                 var spent: int = int(plan["spent"])
                 total += spent
                 rooms += 1
-                check(absf(float(spent - budget)) <= float(budget) * 0.1 + 0.001,
-                    "%s: spent %d within 10%% of budget %d" % [label, spent, budget])
-                var picks: Array = plan["picks"]
+                var waves: Array = plan["waves"]
+                check(waves.size() == Enemies.wave_count(catalogue, "normal", String(plan["intensity"])),
+                    "%s: %d waves for a %s room" % [label, waves.size(), plan["intensity"]])
+                check(spent <= budget + 2 * waves.size() + 2 and spent >= int(float(budget) * 0.8),
+                    "%s: spent %d close to budget %d" % [label, spent, budget])
                 var sum := 0
-                var roles: Dictionary = {}
-                var ids: Dictionary = {}
-                for pick in picks:
-                    var data: Dictionary = defs[pick["id"]]
-                    sum += int(pick["threat"])
-                    roles[pick["role"]] = int(roles.get(pick["role"], 0)) + 1
-                    ids[pick["id"]] = int(ids.get(pick["id"], 0)) + 1
-                    check(depth >= int(data["min_depth"]) and depth <= int(data["max_depth"]),
-                        "%s: %s eligible at this depth" % [label, pick["id"]])
-                    check(not bool(data["boss"]) and not bool(data.get("summon_only", false)),
-                        "%s: no bosses or summons in the pool" % label)
-                check(sum == spent, "%s: spent equals the picks' threat" % label)
-                check(picks.size() >= 2 and picks.size() <= max_count,
-                    "%s: count %d within 2..%d" % [label, picks.size(), max_count])
-                for role in caps:
-                    check(int(roles.get(role, 0)) <= int(caps[role]), "%s: %s cap" % [label, role])
-                for enemy_id in ids:
-                    check(int(ids[enemy_id]) <= 3, "%s: repetition cap" % label)
-                if band == 1:
-                    check(roles.has("chaser"), "%s: band I room has a chaser" % label)
-                elif picks.size() >= 3:
-                    check(roles.has("chaser") or roles.has("charger"), "%s: pressure role" % label)
-                if band <= 2:
-                    check(int(roles.get("ranged", 0)) < picks.size(), "%s: not all ranged" % label)
-                if roles.has("support"):
-                    check(picks.size() - int(roles["support"]) >= 2, "%s: support has company" % label)
-                if depth < 3:
-                    check(not roles.has("summoner") and not roles.has("charger"),
-                        "%s: no band II roles before depth 3" % label)
+                for wave in waves:
+                    var picks: Array = wave["picks"]
+                    var roles: Dictionary = {}
+                    var ids: Dictionary = {}
+                    var wave_sum := 0
+                    for pick in picks:
+                        var data: Dictionary = defs[pick["id"]]
+                        wave_sum += int(pick["threat"])
+                        roles[pick["role"]] = int(roles.get(pick["role"], 0)) + 1
+                        ids[pick["id"]] = int(ids.get(pick["id"], 0)) + 1
+                        check(depth >= int(data["min_depth"]) and depth <= int(data["max_depth"]),
+                            "%s: %s eligible at this depth" % [label, pick["id"]])
+                        check(not bool(data["boss"]) and not bool(data.get("summon_only", false)),
+                            "%s: no bosses or summons in the pool" % label)
+                    sum += wave_sum
+                    # Rule 5 overspend: 2, or one chaser (<= 4) next to an elite.
+                    var allowance: int = 4 if picks.any(func(pick): return String(pick["elite"]) != "") else 2
+                    check(wave_sum == int(wave["spent"]) and wave_sum <= int(wave["budget"]) + allowance,
+                        "%s: wave spent %d within its share %d + 2" % [label, wave_sum, int(wave["budget"])])
+                    check(picks.size() >= 2 and picks.size() <= max_count,
+                        "%s: wave count %d within 2..%d" % [label, picks.size(), max_count])
+                    for role in caps:
+                        check(int(roles.get(role, 0)) <= int(caps[role]), "%s: %s cap" % [label, role])
+                    for enemy_id in ids:
+                        check(int(ids[enemy_id]) <= 3, "%s: repetition cap" % label)
+                    if band == 1:
+                        check(roles.has("chaser"), "%s: band I wave has a chaser" % label)
+                    elif picks.size() >= 3:
+                        check(roles.has("chaser") or roles.has("charger"), "%s: pressure role" % label)
+                    if band <= 2:
+                        check(int(roles.get("ranged", 0)) < picks.size(), "%s: not all ranged" % label)
+                    if roles.has("support"):
+                        check(picks.size() - int(roles["support"]) >= 2, "%s: support has company" % label)
+                    if depth < 3:
+                        check(not roles.has("summoner") and not roles.has("charger"),
+                            "%s: no band II roles before depth 3" % label)
+                check(sum == spent and plan["picks"].size() == _pick_total(waves),
+                    "%s: spent and picks are the waves' totals" % label)
         var mean: float = float(total) / float(rooms)
         check(mean > previous_mean, "mean threat rises with depth (%d: %.2f)" % [depth, mean])
         previous_mean = mean
     var first: Dictionary = _plan_for(424242, 5, "normal", 4)
     var second: Dictionary = _plan_for(424242, 5, "normal", 4)
     check(str(first) == str(second), "composition is deterministic")
+
+
+func _pick_total(waves: Array) -> int:
+    var count := 0
+    for wave in waves:
+        count += Array(wave["picks"]).size()
+    return count
 
 
 func _test_boss_and_elite_rooms() -> void:
@@ -226,6 +260,10 @@ func _test_boss_and_elite_rooms() -> void:
                 count += 1
                 check(catalogue["elites"]["modifiers"].has(String(pick["elite"])), "known modifier")
         check(count == 1, "elite room has exactly one elite")
+        # PR 4: the elite arrives with the last of the room's three waves.
+        var last: Array = plan["waves"].back()["picks"]
+        check(plan["waves"].size() == 3 and last.any(func(pick): return String(pick["elite"]) != ""),
+            "the elite is in the last wave")
         elites += count
         var normal: Dictionary = _plan_for(300 + seed_index, 7, "normal", 2)
         for pick in normal["picks"]:
@@ -271,8 +309,20 @@ func _test_spawn_constraints() -> void:
                         and float(foe["attack_cooldown"]) <= 1.0, "first cooldown 0.4-1.0 s")
                     if bool(foe["boss"]):
                         continue
+                    # PR 4: wave 1 keeps the S3 door distance (the crawler walks
+                    # in); later waves keep waves.later_portal_distance and pick
+                    # their spot away from the crawler at spawn time.
                     var keep_out: float = Enemies.portal_distance(catalogue,
-                        catalogue["enemies"][foe["definition"]])
+                        catalogue["enemies"][foe["definition"]]) if int(foe["wave"]) == 0 \
+                        else float(Enemies.wave_settings(catalogue)["later_portal_distance"])
+                    check(Array(foe["spawn_candidates"]).size() >= 1
+                        and Vector2(foe["spawn_candidates"][0]) == Vector2(foe["pos"]),
+                        "the first spawn candidate is the planned position")
+                    for candidate in foe["spawn_candidates"]:
+                        check(Contents.can_occupy(candidate, radius, blocked),
+                            "every spawn candidate fits outside obstacles")
+                    check(float(foe["telegraph"]) >= 0.6 and float(foe["telegraph"]) <= 0.9,
+                        "spawn telegraph 0.6-0.9 s")
                     for direction in room["neighbors"]:
                         check(point.distance_to(Enemies.PORTAL_CENTERS[direction]) >= keep_out,
                             "%s spawns >= %d px from portal %s" % [foe["definition"], keep_out, direction])
@@ -282,20 +332,22 @@ func _test_spawn_constraints() -> void:
                         check(point.distance_to(boss_pos) >= float(spawn["escort_boss_gap"]),
                             "escort keeps its distance from the boss")
                     for j in range(i):
+                        if int(foes[j]["wave"]) != int(foe["wave"]):
+                            continue
                         check(point.distance_to(foes[j]["pos"]) >= radius + float(foes[j]["radius"])
                             + float(spawn["gap"]) - 0.01, "spawns keep the S2 gap")
 
 
 func _test_scaling_and_elites() -> void:
     var scavenger: Dictionary = Enemies.make_instance(catalogue, "rat_scavenger", Vector2.ZERO, 3)
-    check(int(scavenger["veteran"]) == 2 and int(scavenger["max_hp"]) == 11, "veteran HP x1.25^2")
+    check(int(scavenger["veteran"]) == 2 and int(scavenger["max_hp"]) == 25, "veteran HP x1.25^2 (16 -> 25)")
     check(int(scavenger["xp"]) == 56 and int(scavenger["threat"]) == 4, "veteran XP x1.5^2, threat +2")
     check(int(scavenger["attack_bonus_add"]) == 2 and int(scavenger["damage_bonus_add"]) == 2,
         "veteran attack and damage bonus")
     var bite: Dictionary = Enemies.attack_by_id(catalogue["enemies"]["rat_scavenger"], "bite")
     check(is_equal_approx(Enemies.wind_up_of(scavenger, bite), 0.26 * 0.81), "veteran wind-up x0.9^2")
     var golem: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2.ZERO, 3, "bulwark")
-    check(int(golem["max_hp"]) == 105, "bulwark elite HP 40 x1.75 x1.5")
+    check(int(golem["max_hp"]) == 223, "bulwark elite HP 85 x1.75 x1.5")
     check(int(golem["xp"]) == 375 and int(golem["threat"]) == 12, "elite XP x2.5 and threat x2")
     check(int(golem["shield"]) == 8 and is_equal_approx(float(golem["knockback_resist"]), 1.0),
         "bulwark shield 8 and knockback resist +0.25 (capped at 1)")
@@ -308,11 +360,11 @@ func _test_scaling_and_elites() -> void:
     check(volatile["name"] == "Volatile Shellback Charger" and float(volatile["speed"]) > 32.0,
         "volatile prefix and speed")
     var brute: Dictionary = Enemies.make_instance(catalogue, "armored_brute", Enemies.MID, 3, "bulwark")
-    check(int(brute["max_hp"]) == 120 and int(brute["shield"]) == 8 and bool(brute["boss"]),
+    check(int(brute["max_hp"]) == 280 and int(brute["shield"]) == 8 and bool(brute["boss"]),
         "boss elites keep their band HP and gain the modifier's shield")
-    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 90
-        and int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 3)["max_hp"]) == 140,
-        "sump warden HP 90 / 140 by band")
+    check(int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 2)["max_hp"]) == 220
+        and int(Enemies.make_instance(catalogue, "sump_warden", Enemies.MID, 3)["max_hp"]) == 320,
+        "sump warden HP 220 / 320 by band")
     var golem_plain: Dictionary = Enemies.make_instance(catalogue, "rubble_golem", Vector2(100, 100), 3)
     check(is_equal_approx(Enemies.apply_knockback(golem_plain, Vector2.RIGHT, 40.0, {}), 10.0),
         "knockback scaled by knockback_resist 0.75")

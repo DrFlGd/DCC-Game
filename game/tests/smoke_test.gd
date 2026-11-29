@@ -189,9 +189,14 @@ func run_tests() -> void:
             var encounter: Array[Dictionary] = Enemies.generate_encounter(catalog,
                 String(room["kind"]), 1100+offset_seed, room_id, obstacle_map["blocked"])
             if room["kind"] == "normal":
-                # Depth 1 is band I: 2 <= count <= encounters.max_enemies["1"] (4).
-                check(encounter.size() >= 2 and encounter.size() <=
-                    int(catalog["encounters"]["max_enemies"]["1"]), "normal room has multiple enemies")
+                # PR 4: 2-3 waves; each wave holds 2..encounters.max_enemies["1"] (4)
+                # at depth 1 (band I).
+                var waves: Array = Enemies.generate_waves(catalog, "normal", 1100 + offset_seed,
+                    room_id, obstacle_map["blocked"])["waves"]
+                check(waves.size() >= 2 and waves.size() <= 3, "normal room has 2-3 waves")
+                for wave in waves:
+                    check(wave.size() >= 2 and wave.size() <=
+                        int(catalog["encounters"]["max_enemies"]["1"]), "every wave has multiple enemies")
             if room["kind"] == "boss":
                 check(encounter.size() >= 2, "boss room has mixed encounter")
             for foe in encounter:

@@ -8,7 +8,7 @@ const OPPOSITE := {"N": "S", "S": "N", "E": "W", "W": "E"}
 const RECORDED := ["run_started", "floor_started", "room_entered", "ticks_changed",
     "enemy_damaged", "enemy_killed", "xp_gained", "room_cleared", "projectile_fired",
     "melee_swung", "player_damaged", "player_died", "boss_defeated", "floor_cleared",
-    "run_ended", "message", "game_state_changed"]
+    "run_ended", "message", "game_state_changed", "wave_started", "wave_cleared"]
 var failures := 0
 var seen: Dictionary = {}
 
@@ -110,18 +110,34 @@ func _run() -> void:
         "shot and swing telemetry")
     game.combat.clear_projectiles()
 
-    # Scripted kill of every enemy in the room.
+    # Scripted kill of every enemy in the room, wave by wave (PR 4).
     seen.clear()
     var foes: Array = rs.current_room()["enemies"]
+    var total_waves: int = int(rs.current_room()["wave_total"])
     var expected: int = foes.size()
+    for wave in rs.current_room()["waves"]:
+        expected += Array(wave).size()
     var xp_value: int = 0
     for foe in foes:
         xp_value += int(game.catalogue["enemies"][foe["definition"]]["xp"])
-    for _i in range(200):
+    for wave in rs.current_room()["waves"]:
+        for foe in wave:
+            xp_value += int(game.catalogue["enemies"][foe["definition"]]["xp"])
+    check(total_waves >= 2, "a normal room comes in waves")
+    for _i in range(600):
         if foes.is_empty():
-            break
+            if not game.waves.start_next_wave():
+                break
+            game.waves.land_all_now()
+            foes = rs.current_room()["enemies"]
+            continue
         game.combat.hit_enemy(0, 30, 6, 2)
-    check(expected > 0 and foes.is_empty(), "scripted attacks clear the room")
+    check(expected > 0 and foes.is_empty() and rs.current_room()["waves"].is_empty(),
+        "scripted attacks clear the room")
+    check(_count("wave_started") == total_waves - 1 and _last("wave_started") == [target,
+        total_waves, total_waves], "wave_started(room, wave, total) for every later wave")
+    check(_count("wave_cleared") == total_waves and _last("wave_cleared") == [target,
+        total_waves, total_waves], "wave_cleared(room, wave, total) for every wave")
     check(_count("enemy_killed") == expected, "enemy_killed once per enemy")
     check(_last("enemy_killed")[1] > 0 and _last("enemy_killed")[2] is Vector2,
         "enemy_killed(definition_id, xp, position)")

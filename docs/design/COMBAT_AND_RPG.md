@@ -417,7 +417,7 @@ Deviations from the earlier foundation notes:
 
 - It is its own pure module (`companion_ai.gd`), not the enemy AI with `faction: "ally"`. It reuses that module's pathing, line of sight and attack schema, but follower behaviour shares little with the enemy state machine.
 - When stuck it **teleports** beside the crawler after 1.5 s. The earlier note had it despawn after 5 s and respawn at the next room entry.
-- It never blocks doors, the crawler's attacks never touch it (so there is no knockback from the crawler), and it costs no collapse ticks. All three hold.
+- It never blocks doors, the crawler's attacks never touch it (so there is no knockback from the crawler), and it costs no collapse time. All three hold.
 - **Not built:**
   - statuses on the companion (`StatusSystem` targets stay `"player"` or an enemy);
   - ground hazards, puddles, death bursts and pulls hitting it;

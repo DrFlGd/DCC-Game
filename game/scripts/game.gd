@@ -3,7 +3,7 @@ extends Node2D
 ##
 ## Owns floor generation, room loading, door transitions (exit gate), the multi-floor descent, restarts, the F9 debug shortcut and the
 ## wiring of CharacterMenu and the full-screen menus. It composes the Player,
-## Combat, RoomRenderer, Hud, CharacterMenu, TitleScreen, IntermissionScreen,
+## Combat, RoomRenderer, Hud, BroadcastOverlay (art direction PR), CharacterMenu, TitleScreen, IntermissionScreen,
 ## SummaryScreen and SettingsScreen children (from Main.tscn, or created here
 ## when Game is instanced from script).
 ##
@@ -60,6 +60,7 @@ const Combat = preload("res://scripts/combat.gd")
 const RoomRenderer = preload("res://scripts/room_renderer.gd")
 const Biomes = preload("res://scripts/biomes.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
+const BroadcastOverlay = preload("res://scripts/ui/broadcast_overlay.gd")
 const RunRules = preload("res://scripts/core/run_rules.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const TitleScreen = preload("res://scripts/ui/title_screen.gd")
@@ -103,6 +104,7 @@ var player: Player
 var combat: Combat
 var renderer: RoomRenderer
 var hud: Hud
+var broadcast: BroadcastOverlay
 var character_menu: CharacterMenu
 var title_screen: TitleScreen
 var intermission_screen: IntermissionScreen
@@ -158,6 +160,8 @@ func _ready() -> void:
     player = _ensure_child("Player", Player) as Player
     combat = _ensure_child("Combat", Combat) as Combat
     hud = _ensure_child("Hud", Hud) as Hud
+    broadcast = _ensure_child("BroadcastOverlay", BroadcastOverlay) as BroadcastOverlay
+    broadcast.hud = hud
     character_menu = _ensure_child("CharacterMenu", CharacterMenu) as CharacterMenu
     title_screen = _ensure_child("TitleScreen", TitleScreen) as TitleScreen
     intermission_screen = _ensure_child("IntermissionScreen", IntermissionScreen) \
@@ -599,6 +603,9 @@ func _relayout() -> void:
     layout = Layout.compute(get_viewport_rect().size)
     renderer.layout = layout
     hud.layout = layout
+    if broadcast != null:
+        broadcast.layout = layout
+        broadcast.apply_settings()
 
 
 func _input(event: InputEvent) -> void:

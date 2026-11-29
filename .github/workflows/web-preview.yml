@@ -8,7 +8,7 @@ name: Web preview
 #   pull request closed   -> pr-N/ is removed from gh-pages
 # Pull requests from forks are built but never deployed (their token cannot
 # write). One-time setup: Settings -> Pages -> Build and deployment ->
-# "Deploy from a branch", branch gh-pages, folder / (root).
+# Source "GitHub Actions"; pages.yml then serves gh-pages after each run.
 # Each build also boots the page in headless Chromium (tools/web_capture.js);
 # its screenshots are uploaded as the "web-shots" artifact and the result is
 # shown in the PR comment, but a failed smoke run does not block the deploy.
